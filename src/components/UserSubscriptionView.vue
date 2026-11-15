@@ -1,0 +1,10 @@
+<script setup>
+import Tag from 'primevue/tag'
+import Skeleton from 'primevue/skeleton'
+import Message from 'primevue/message'
+import { useWorkspaceStore } from '../stores/workspace.js'
+import { useLocale } from '../i18n.js'
+const workspace = useWorkspaceStore(), { t, locale } = useLocale()
+const date = value => new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', { dateStyle: 'long' }).format(new Date(value))
+</script>
+<template><section class="admin-page"><div class="page-heading"><div><span class="section-kicker">{{ t('Your workspace') }}</span><h1>{{ t('Subscription') }}</h1><p>{{ t('Your active plan is separate from your account role and individual purchases.') }}</p></div></div><div v-if="!workspace.overview" class="admin-surface subscription-surface"><Skeleton width="100%" height="180px" /></div><div v-else class="admin-surface subscription-surface"><span class="section-kicker">{{ t('Current plan') }}</span><div class="subscription-plan"><span class="metric-icon"><i class="pi pi-star"></i></span><h2>{{ t('plan.' + workspace.overview.profile.plan) }}</h2><Tag :value="t(workspace.overview.profile.plan === 'guest' ? 'No active subscription' : 'Active')" :severity="workspace.overview.profile.plan === 'guest' ? 'secondary' : 'success'" /></div><p>{{ t('plan.description.' + workspace.overview.profile.plan) }}</p><p v-if="workspace.overview.profile.plan_ends_at" class="muted">{{ t('Access until') }} {{ date(workspace.overview.profile.plan_ends_at) }}</p><div class="subscription-role"><span>{{ t('Account role') }}</span><Tag v-for="role in workspace.overview.profile.roles" :key="role" :value="t(role)" severity="secondary" /></div><Message severity="info" :closable="false">{{ t('Plan checkout and renewals are not configured. Your existing access is shown above.') }}</Message></div></section></template>

@@ -1,0 +1,3 @@
+@layer legacy, primevue, app;
+@import './style.css' layer(legacy);
+@import './platform.css' layer(legacy);

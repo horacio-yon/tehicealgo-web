@@ -1,0 +1,43 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from './stores/auth.js'
+import { sessionGuard } from './services/navigation.js'
+const AdminLayout = () => import('./layouts/AdminLayout.vue')
+const AdminOverview = () => import('./components/AdminOverview.vue')
+const AdminTemplatesView = () => import('./components/AdminTemplatesView.vue')
+const AdminModuleView = () => import('./components/AdminModuleView.vue')
+const UserDashboardLayout = () => import('./layouts/UserDashboardLayout.vue')
+const UserWorkspaceView = () => import('./components/UserWorkspaceView.vue')
+const UserActivityView = () => import('./components/UserActivityView.vue')
+const UserSubscriptionView = () => import('./components/UserSubscriptionView.vue')
+const UserSettingsView = () => import('./components/UserSettingsView.vue')
+const ProjectEditor = () => import('./components/ProjectEditor.vue')
+
+const empty = { render: () => null }
+export const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    { path: '/', component: empty, meta: { screen: 'home' } },
+    ...['login', 'register', 'forgot-password', 'reset-password', 'catalog'].map(screen => ({ path: '/' + screen, component: empty, meta: { screen, guestOnly: ['login', 'register'].includes(screen) } })),
+    { path: '/dashboard', component: UserDashboardLayout, meta: { screen: 'workspace', requiresAuth: true }, children: [
+      { path: '', component: UserWorkspaceView, props: { mode: 'home' }, meta: { title: 'Home' } },
+      { path: 'templates', component: UserWorkspaceView, props: { mode: 'projects' }, meta: { title: 'My templates' } },
+      { path: 'explore', component: UserWorkspaceView, props: { mode: 'explore' }, meta: { title: 'Explore' } },
+      { path: 'publications', component: UserWorkspaceView, props: { mode: 'publications' }, meta: { title: 'My publications' } },
+      { path: 'purchases', component: UserActivityView, props: { kind: 'purchases' }, meta: { title: 'Purchases' } },
+      { path: 'downloads', component: UserActivityView, props: { kind: 'downloads' }, meta: { title: 'Downloads' } },
+      { path: 'subscription', component: UserSubscriptionView, meta: { title: 'Subscription' } },
+      { path: 'settings', component: UserSettingsView, meta: { title: 'Settings' } },
+    ] },
+    { path: '/editor/projects/:id(\\d+)', component: ProjectEditor, meta: { screen: 'editor', requiresAuth: true } },
+    { path: '/admin', component: AdminLayout, meta: { screen: 'admin', requiresAuth: true, admin: true }, children: [
+      { path: '', name: 'admin', component: AdminOverview, meta: { title: 'Overview' } },
+      { path: 'templates', component: AdminTemplatesView, props: { mode: 'templates' }, meta: { title: 'Manage templates' } },
+      { path: 'categories', component: AdminTemplatesView, props: { mode: 'categories' }, meta: { title: 'Categories' } },
+      { path: 'tags', component: AdminTemplatesView, props: { mode: 'tags' }, meta: { title: 'Tags' } },
+      ...['users', 'roles', 'purchases', 'payments', 'plans', 'settings'].map(section => ({ path: section, component: AdminModuleView, props: { section }, meta: { title: section[0].toUpperCase() + section.slice(1) } })),
+    ] },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+  scrollBehavior(to, from, saved) { return saved || (to.path !== from.path ? { top: 0 } : undefined) },
+})
+router.beforeEach(to => sessionGuard(to, useAuthStore()))
