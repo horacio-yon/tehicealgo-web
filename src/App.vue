@@ -58,7 +58,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 <template>
   <RouterView v-if="['admin', 'workspace', 'editor'].includes(screen)" />
   <div v-else class="workspace" :class="{ 'catalog-layout': screen === 'catalog', 'landing-layout': screen === 'home' }">
-    <div class="preferences" role="group" :aria-label="t('Language')">
+    <div v-if="screen !== 'home'" class="preferences" role="group" :aria-label="t('Language')">
       <button v-for="language in ['es', 'en']" :key="language" :aria-pressed="locale === language" @click="setLocale(language)">{{ language.toUpperCase() }}</button>
       <button @click="toggleTheme" :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')">{{ theme === 'dark' ? '☀' : '☾' }}</button>
     </div>
