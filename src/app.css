@@ -1,3 +1,66 @@
 @layer legacy, primevue, app;
 @import './style.css' layer(legacy);
 @import './platform.css' layer(legacy);
+
+:root {
+  --app-page-background: var(--p-surface-100);
+  --app-surface-card: var(--p-surface-0);
+  --app-surface-chrome: var(--p-surface-50);
+  --app-surface-border: var(--p-surface-300);
+  --app-text-muted: var(--p-surface-700);
+  --app-surface-shadow: 0 2px 10px rgb(39 42 38 / 5%);
+  --app-info-background: var(--p-surface-50);
+  --app-info-color: var(--p-surface-800);
+  --app-info-border: var(--p-surface-300);
+  --app-control-height: 42px;
+  --app-control-font-size: 13px;
+}
+
+[data-theme='dark'] {
+  --app-page-background: var(--p-surface-950);
+  --app-surface-card: var(--p-surface-900);
+  --app-surface-chrome: var(--p-surface-900);
+  --app-surface-border: var(--p-surface-700);
+  --app-text-muted: var(--p-surface-400);
+  --app-surface-shadow: none;
+  --app-info-background: var(--p-surface-800);
+  --app-info-color: var(--p-surface-50);
+  --app-info-border: var(--p-surface-600);
+}
+
+body:has(.user-shell) {
+  background: var(--app-page-background);
+  color: var(--p-text-color);
+}
+
+.user-shell {
+  --p-text-muted-color: var(--app-text-muted);
+  background: var(--app-page-background);
+}
+
+.user-shell .admin-sidebar,
+.user-shell .admin-topbar {
+  background: var(--app-surface-chrome);
+  border-color: var(--app-surface-border);
+}
+
+.user-shell .admin-surface,
+.user-shell .metric-card,
+.user-shell .workspace-template-card {
+  background: var(--app-surface-card);
+  border-color: var(--app-surface-border);
+  box-shadow: var(--app-surface-shadow);
+}
+
+.page-container {
+  width: 100%;
+  margin-inline: auto;
+}
+
+.page-container--wide {
+  max-width: 1440px;
+}
+
+.page-container--narrow {
+  max-width: 780px;
+}
