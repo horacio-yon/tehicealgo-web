@@ -22,6 +22,7 @@ import { catalogService, formatPrice } from '../services/catalog.js'
 import TemplateThumbnail from './TemplateThumbnail.vue'
 import WorkspaceTemplateActions from './WorkspaceTemplateActions.vue'
 import PublicationDialog from './PublicationDialog.vue'
+import PageContainer from './PageContainer.vue'
 const props = defineProps({ mode: { type: String, default: 'home' } })
 const { t, locale } = useLocale(), workspace = useWorkspaceStore(), auth = useAuthStore(), router = useRouter(), route = useRoute(), toast = useToast(), confirm = useConfirm()
 const projects = computed(() => ['projects','publications'].includes(props.mode))
@@ -103,19 +104,328 @@ onMounted(() => {
 onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
 </script>
 <template>
-  <section class="admin-page user-workspace-page">
-    <div class="page-heading"><div><span class="section-kicker">{{ props.mode === 'home' ? t('Hello,') + ' ' + auth.user?.name?.split(' ')[0] : t('Your workspace') }}</span><h1>{{ heading }}</h1><p>{{ t(projects ? 'Your projects, independent versions and publications in one place.' : 'Find a template, make it your own and build your next website.') }}</p></div><RouterLink v-if="props.mode !== 'explore'" to="/dashboard/explore" class="p-button p-component"><i class="pi pi-compass"></i>{{ t('Explore') }}</RouterLink></div>
-    <div v-if="props.mode === 'home'" class="metric-grid"><article v-for="[key, label, icon] in metrics" :key="key" class="metric-card"><div class="metric-top"><span>{{ t(label) }}</span><span class="metric-icon"><i :class="['pi', icon]"></i></span></div><Skeleton v-if="!workspace.overview" width="5rem" height="2.5rem" /><strong v-else>{{ workspace.overview.metrics[key] }}</strong><small>{{ t('Based on your current access') }}</small></article></div>
-    <Message v-if="error" severity="error" :closable="false"><div class="error-retry"><span>{{ t(error) }}</span><Button :label="t('Try again')" text @click="load()" /></div></Message>
-    <div class="workspace-collection-toolbar"><form class="workspace-filters" @submit.prevent="load(true)"><span class="search-input"><i class="pi pi-search"></i><InputText v-model="search" :placeholder="t('Search templates')" :aria-label="t('Search')" maxlength="100" /></span><Select v-model="category" :options="categories" option-label="name" option-value="slug" :placeholder="t('All categories')" show-clear filter :aria-label="t('Category')" @change="load(true)" /><Select v-model="tier" :options="tiers" option-label="label" option-value="value" :placeholder="t('All templates')" show-clear :aria-label="t('Collection')" @change="load(true)" /><Select v-if="props.mode === 'projects'" v-model="status" :options="statusOptions" option-label="label" option-value="value" :placeholder="t('All statuses')" show-clear :aria-label="t('Status')" @change="load(true)" /><Button type="submit" icon="pi pi-search" :aria-label="t('Search')" :loading="loading" outlined severity="secondary" /><Button type="button" icon="pi pi-filter-slash" :aria-label="t('Clear filters')" :title="t('Clear filters')" text severity="secondary" :disabled="loading" @click="clear" /></form><SelectButton :model-value="view" :options="['grid','list']" :allow-empty="false" :aria-label="t('View mode')" @update:model-value="changeView"><template #option="{ option }"><i :class="option === 'grid' ? 'pi pi-th-large' : 'pi pi-list'" :aria-label="t(option === 'grid' ? 'Grid view' : 'List view')"></i></template></SelectButton></div>
-    <div class="workspace-results" :aria-busy="loading"><div class="workspace-result-count"><span>{{ total }} {{ t(projects ? 'projects' : 'templates') }}</span><span v-if="loading" role="status">{{ t('Loading your collection') }}</span></div>
-      <div v-if="loading && !items.length" class="workspace-template-grid"><div v-for="index in 6" :key="index" class="workspace-template-card"><Skeleton width="100%" height="200px" /><div class="workspace-card-body"><Skeleton width="70%" height="1.3rem" /><Skeleton width="100%" height="3rem" /></div></div></div>
-      <div v-else-if="!items.length && !error" class="admin-surface table-empty"><span class="empty-icon"><i class="pi pi-inbox"></i></span><h3>{{ t(projects ? 'No projects yet' : 'No templates found.') }}</h3><p>{{ t(projects ? 'Choose an authorized template to create your first project.' : 'Try another search or clear the filters.') }}</p><RouterLink v-if="projects" to="/dashboard/explore" class="p-button p-component">{{ t('Explore') }}</RouterLink><Button v-else :label="t('Clear filters')" text @click="clear" /></div>
-      <div v-else-if="view === 'grid'" class="workspace-template-grid"><article v-for="item in items" :key="item.id" class="workspace-template-card"><TemplateThumbnail :thumbnail="item.thumbnail" :name="item.name" /><div class="workspace-card-body"><div class="workspace-card-meta"><span>{{ item.category?.name || t('Uncategorized') }}</span><Tag :value="t(item.is_premium ? 'Premium' : 'Free')" :severity="item.is_premium ? 'warn' : 'secondary'" /></div><h2>{{ item.name }}</h2><p class="workspace-card-description">{{ item.description }}</p><div class="workspace-card-status"><Tag :value="t(item.status)" :severity="statusSeverity(item.status)" rounded /><span v-if="projects" class="muted">{{ t('Revision') }} {{ item.last_revision }}</span><span v-else-if="item.is_premium" class="muted">{{ t(formatPrice(item.prices?.[0], locale === 'es' ? 'es-PE' : 'en-US')) }}</span></div><WorkspaceTemplateActions :item="item" :project="projects" :busy="busy" @edit="edit(item)" @preview="openPreview(item)" @publish="publish(item)" @download="download(item)" @unpublish="unpublish(item)" @access="accessItem = item" /><a v-if="item.publication?.live" :href="item.publication.url" target="_blank" rel="noopener noreferrer" class="publication-link">{{ item.publication.subdomain }} <i class="pi pi-arrow-up-right"></i></a></div></article></div>
-      <div v-else class="admin-surface"><DataTable :value="items" data-key="id" :loading="loading" scrollable :table-style="{ minWidth: '750px' }"><Column :header="t('Name')"><template #body="{ data }"><div class="workspace-list-name"><TemplateThumbnail :thumbnail="data.thumbnail" :name="data.name" /><div><strong>{{ data.name }}</strong><small>{{ data.category?.name || t('Uncategorized') }}</small></div></div></template></Column><Column :header="t('Status')"><template #body="{ data }"><Tag :value="t(data.status)" :severity="statusSeverity(data.status)" rounded /></template></Column><Column :header="t('Collection')"><template #body="{ data }">{{ t(data.is_premium ? 'Premium' : 'Free') }}</template></Column><Column :header="t('Actions')"><template #body="{ data }"><WorkspaceTemplateActions :item="data" :project="projects" :busy="busy" compact @edit="edit(data)" @preview="openPreview(data)" @publish="publish(data)" @download="download(data)" @unpublish="unpublish(data)" @access="accessItem = data" /></template></Column></DataTable></div>
-    </div><Paginator v-if="total > rows" :first="page * rows" :rows="rows" :total-records="total" :rows-per-page-options="[12,24,48]" @page="paginate" />
-    <Dialog v-model:visible="previewOpen" modal :header="previewItem?.name || t('Preview')" class="workspace-preview-dialog" :style="{ width: '1100px' }" :breakpoints="{ '1150px': '95vw' }" @hide="closePreview"><Message v-if="previewError" severity="error" :closable="false">{{ t(previewError) }} <Button :label="t('Try again')" text @click="openPreview(previewItem)" /></Message><div class="workspace-preview-pane"><Skeleton v-if="previewLoading || frameLoading" width="100%" height="100%" /><iframe v-if="previewUrl" :key="previewUrl" :src="previewUrl" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="t('Isolated template preview')" @load="frameLoading = false"></iframe></div><template #footer><Button icon="pi pi-refresh" :label="t('Refresh preview')" text severity="secondary" :disabled="previewLoading" @click="openPreview(previewItem)" /><Button :label="t('Close')" severity="secondary" @click="previewOpen = false" /></template></Dialog>
-    <PublicationDialog v-model="publicationOpen" :project="publicationProject" @published="load()" />
-    <Dialog :visible="!!accessItem" modal :header="t('Access options')" :style="{ width: '500px' }" :breakpoints="{ '600px': '95vw' }" @update:visible="value => { if (!value) accessItem = null }"><p>{{ t('Template access depends on your active plan and the rights in a verified purchase.') }}</p><Message severity="info" :closable="false">{{ t('Checkout is not configured. No payment or access grant will be simulated.') }}</Message><template #footer><RouterLink to="/dashboard/subscription" class="p-button p-component">{{ t('View my subscription') }}</RouterLink><Button :label="t('Close')" severity="secondary" text @click="accessItem = null" /></template></Dialog>
-  </section>
+  <PageContainer variant="wide">
+    <section class="admin-page user-workspace-page">
+      <div class="page-heading">
+        <div>
+          <span class="section-kicker">
+            {{ props.mode === 'home' ? t('Hello,') + ' ' + auth.user?.name?.split(' ')[0] : t('Your workspace') }}
+          </span>
+          <h1>{{ heading }}</h1>
+          <p>
+            {{ t(projects ? 'Your projects, independent versions and publications in one place.' : 'Find a template, make it your own and build your next website.') }}
+          </p>
+        </div>
+        <RouterLink
+          v-if="props.mode !== 'explore'"
+          to="/dashboard/explore"
+          class="p-button p-component"
+        >
+          <i class="pi pi-compass" aria-hidden="true"></i>
+          {{ t('Explore') }}
+        </RouterLink>
+      </div>
+
+      <div v-if="props.mode === 'home'" class="metric-grid">
+        <article v-for="[key, label, icon] in metrics" :key="key" class="metric-card">
+          <div class="metric-top">
+            <span>{{ t(label) }}</span>
+            <span class="metric-icon"><i :class="['pi', icon]" aria-hidden="true"></i></span>
+          </div>
+          <Skeleton v-if="!workspace.overview" width="5rem" height="2.5rem" />
+          <strong v-else>{{ workspace.overview.metrics[key] }}</strong>
+        </article>
+      </div>
+      <p v-if="props.mode === 'home'" class="metric-note">
+        {{ t('Based on your current access') }}
+      </p>
+
+      <Message v-if="error" severity="error" :closable="false">
+        <div class="error-retry">
+          <span>{{ t(error) }}</span>
+          <Button :label="t('Try again')" text @click="load()" />
+        </div>
+      </Message>
+
+      <div class="workspace-collection-toolbar">
+        <form class="workspace-filters" @submit.prevent="load(true)">
+          <span class="search-input">
+            <i class="pi pi-search" aria-hidden="true"></i>
+            <InputText
+              v-model="search"
+              :placeholder="t('Search templates')"
+              :aria-label="t('Search')"
+              maxlength="100"
+            />
+          </span>
+          <Select
+            v-model="category"
+            :options="categories"
+            option-label="name"
+            option-value="slug"
+            :placeholder="t('All categories')"
+            show-clear
+            filter
+            :aria-label="t('Category')"
+            @change="load(true)"
+          />
+          <Select
+            v-model="tier"
+            :options="tiers"
+            option-label="label"
+            option-value="value"
+            :placeholder="t('All templates')"
+            show-clear
+            :aria-label="t('Collection')"
+            @change="load(true)"
+          />
+          <Select
+            v-if="props.mode === 'projects'"
+            v-model="status"
+            :options="statusOptions"
+            option-label="label"
+            option-value="value"
+            :placeholder="t('All statuses')"
+            show-clear
+            :aria-label="t('Status')"
+            @change="load(true)"
+          />
+          <Button
+            type="submit"
+            icon="pi pi-search"
+            :aria-label="t('Search')"
+            :title="t('Search')"
+            :loading="loading"
+            outlined
+            severity="secondary"
+          />
+          <Button
+            type="button"
+            icon="pi pi-filter-slash"
+            :aria-label="t('Clear filters')"
+            :title="t('Clear filters')"
+            text
+            severity="secondary"
+            :disabled="loading"
+            @click="clear"
+          />
+        </form>
+        <SelectButton
+          :model-value="view"
+          :options="['grid', 'list']"
+          :allow-empty="false"
+          :aria-label="t('View mode')"
+          @update:model-value="changeView"
+        >
+          <template #option="{ option }">
+            <i
+              :class="option === 'grid' ? 'pi pi-th-large' : 'pi pi-list'"
+              :aria-label="t(option === 'grid' ? 'Grid view' : 'List view')"
+            ></i>
+          </template>
+        </SelectButton>
+      </div>
+
+      <div class="workspace-results" :aria-busy="loading">
+        <div class="workspace-result-count">
+          <span>{{ t(projects ? 'projectCount' : 'templateCount', total) }}</span>
+          <span v-if="loading" role="status">{{ t('Loading your collection') }}</span>
+        </div>
+        <div v-if="loading && !items.length" class="workspace-template-grid">
+          <div v-for="index in 6" :key="index" class="workspace-template-card">
+            <Skeleton width="100%" height="200px" />
+            <div class="workspace-card-body">
+              <Skeleton width="70%" height="1.3rem" />
+              <Skeleton width="100%" height="3rem" />
+            </div>
+          </div>
+        </div>
+        <div v-else-if="!items.length && !error" class="admin-surface table-empty">
+          <span class="empty-icon"><i class="pi pi-inbox" aria-hidden="true"></i></span>
+          <h3>{{ t(projects ? 'No projects yet' : 'No templates found.') }}</h3>
+          <p>{{ t(projects ? 'Choose an authorized template to create your first project.' : 'Try another search or clear the filters.') }}</p>
+          <RouterLink v-if="projects" to="/dashboard/explore" class="p-button p-component">
+            {{ t('Explore') }}
+          </RouterLink>
+          <Button v-else :label="t('Clear filters')" text @click="clear" />
+        </div>
+        <div v-else-if="view === 'grid'" class="workspace-template-grid">
+          <article v-for="item in items" :key="item.id" class="workspace-template-card">
+            <TemplateThumbnail :thumbnail="item.thumbnail" :name="item.name" />
+            <div class="workspace-card-body">
+              <div class="workspace-card-meta">
+                <Tag
+                  class="workspace-category-tag"
+                  :value="item.category?.name || t('Uncategorized')"
+                  severity="secondary"
+                />
+                <Tag
+                  :value="t(item.is_premium ? 'Premium' : 'Free')"
+                  :severity="item.is_premium ? 'warn' : 'secondary'"
+                />
+              </div>
+              <h2>{{ item.name }}</h2>
+              <p class="workspace-card-description">{{ item.description }}</p>
+              <div class="workspace-card-status">
+                <Tag :value="t(item.status)" :severity="statusSeverity(item.status)" rounded />
+                <span v-if="projects" class="muted">
+                  {{ t('Revision') }} {{ item.last_revision }}
+                </span>
+                <span v-else-if="item.is_premium" class="muted">
+                  {{ t(formatPrice(item.prices?.[0], locale === 'es' ? 'es-PE' : 'en-US')) }}
+                </span>
+              </div>
+              <WorkspaceTemplateActions
+                :item="item"
+                :project="projects"
+                :busy="busy"
+                @edit="edit(item)"
+                @preview="openPreview(item)"
+                @publish="publish(item)"
+                @download="download(item)"
+                @unpublish="unpublish(item)"
+                @access="accessItem = item"
+              />
+              <a
+                v-if="item.publication?.live"
+                :href="item.publication.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="publication-link"
+              >
+                {{ item.publication.subdomain }}
+                <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+              </a>
+            </div>
+          </article>
+        </div>
+        <div v-else class="admin-surface">
+          <DataTable
+            class="workspace-list-table"
+            :value="items"
+            data-key="id"
+            :loading="loading"
+            scrollable
+            :table-style="{ minWidth: '750px' }"
+          >
+            <Column :header="t('Name')">
+              <template #body="{ data }">
+                <div class="workspace-list-name">
+                  <TemplateThumbnail :thumbnail="data.thumbnail" :name="data.name" />
+                  <div>
+                    <strong>{{ data.name }}</strong>
+                    <Tag
+                      class="workspace-category-tag"
+                      :value="data.category?.name || t('Uncategorized')"
+                      severity="secondary"
+                    />
+                  </div>
+                </div>
+              </template>
+            </Column>
+            <Column :header="t('Status')">
+              <template #body="{ data }">
+                <Tag :value="t(data.status)" :severity="statusSeverity(data.status)" rounded />
+              </template>
+            </Column>
+            <Column :header="t('Collection')">
+              <template #body="{ data }">
+                <Tag
+                  :value="t(data.is_premium ? 'Premium' : 'Free')"
+                  :severity="data.is_premium ? 'warn' : 'secondary'"
+                />
+              </template>
+            </Column>
+            <Column :header="t('Actions')">
+              <template #body="{ data }">
+                <WorkspaceTemplateActions
+                  :item="data"
+                  :project="projects"
+                  :busy="busy"
+                  compact
+                  @edit="edit(data)"
+                  @preview="openPreview(data)"
+                  @publish="publish(data)"
+                  @download="download(data)"
+                  @unpublish="unpublish(data)"
+                  @access="accessItem = data"
+                />
+              </template>
+            </Column>
+          </DataTable>
+        </div>
+      </div>
+      <Paginator
+        v-if="total > rows"
+        :first="page * rows"
+        :rows="rows"
+        :total-records="total"
+        :rows-per-page-options="[12, 24, 48]"
+        @page="paginate"
+      />
+
+      <Dialog
+        v-model:visible="previewOpen"
+        modal
+        :header="previewItem?.name || t('Preview')"
+        class="workspace-preview-dialog"
+        :style="{ width: '1100px' }"
+        :breakpoints="{ '1150px': '95vw' }"
+        @hide="closePreview"
+      >
+        <Message v-if="previewError" severity="error" :closable="false">
+          {{ t(previewError) }}
+          <Button :label="t('Try again')" text @click="openPreview(previewItem)" />
+        </Message>
+        <div class="workspace-preview-pane">
+          <Skeleton v-if="previewLoading || frameLoading" width="100%" height="100%" />
+          <iframe
+            v-if="previewUrl"
+            :key="previewUrl"
+            :src="previewUrl"
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            :title="t('Isolated template preview')"
+            @load="frameLoading = false"
+          ></iframe>
+        </div>
+        <template #footer>
+          <Button
+            icon="pi pi-refresh"
+            :label="t('Refresh preview')"
+            text
+            severity="secondary"
+            :disabled="previewLoading"
+            @click="openPreview(previewItem)"
+          />
+          <Button :label="t('Close')" severity="secondary" @click="previewOpen = false" />
+        </template>
+      </Dialog>
+
+      <PublicationDialog
+        v-model="publicationOpen"
+        :project="publicationProject"
+        @published="load()"
+      />
+      <Dialog
+        :visible="!!accessItem"
+        modal
+        :header="t('Access options')"
+        :style="{ width: '500px' }"
+        :breakpoints="{ '600px': '95vw' }"
+        @update:visible="value => { if (!value) accessItem = null }"
+      >
+        <p>{{ t('Template access depends on your active plan and the rights in a verified purchase.') }}</p>
+        <Message severity="info" :closable="false">
+          {{ t('Checkout is not configured. No payment or access grant will be simulated.') }}
+        </Message>
+        <template #footer>
+          <RouterLink to="/dashboard/subscription" class="p-button p-component">
+            {{ t('View my subscription') }}
+          </RouterLink>
+          <Button :label="t('Close')" severity="secondary" text @click="accessItem = null" />
+        </template>
+      </Dialog>
+    </section>
+  </PageContainer>
 </template>

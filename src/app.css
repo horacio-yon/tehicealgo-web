@@ -28,12 +28,12 @@
   --app-info-border: var(--p-surface-600);
 }
 
-body:has(.user-shell) {
+body:has(.user-shell.admin-shell) {
   background: var(--app-page-background);
   color: var(--p-text-color);
 }
 
-.user-shell {
+.user-shell.admin-shell {
   --p-text-muted-color: var(--app-text-muted);
   background: var(--app-page-background);
 }
@@ -49,6 +49,10 @@ body:has(.user-shell) {
 .user-shell .workspace-template-card {
   background: var(--app-surface-card);
   border-color: var(--app-surface-border);
+  box-shadow: var(--app-surface-shadow);
+}
+
+.user-shell.admin-shell .workspace-template-card:hover {
   box-shadow: var(--app-surface-shadow);
 }
 
@@ -99,5 +103,208 @@ body:has(.user-shell) {
     align-items: flex-start;
     flex-direction: column;
     gap: 14px;
+  }
+}
+
+.user-shell.admin-shell .section-kicker,
+.user-shell.admin-shell .nav-group-label,
+.user-shell.admin-shell .admin-brand small,
+.user-shell.admin-shell .account-name small,
+.user-shell.admin-shell .user-sidebar-profile,
+.user-shell.admin-shell .admin-bottom,
+.user-shell.admin-shell .workspace-result-count,
+.user-shell.admin-shell .workspace-card-meta,
+.user-shell.admin-shell .workspace-card-status,
+.user-shell.admin-shell .publication-link {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .p-tag {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.user-shell.admin-shell .account-avatar {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .admin-topbar .p-selectbutton,
+.user-shell.admin-shell .admin-topbar .p-selectbutton .p-togglebutton {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .metric-top {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .workspace-card-description {
+  font-size: 13px;
+}
+
+.user-shell.admin-shell .workspace-list-name strong {
+  font-size: 13px;
+}
+
+.user-shell.admin-shell .workspace-list-name small {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .workspace-card-actions > .p-button {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .workspace-card-actions .field-help {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .workspace-thumbnail .thumbnail-message {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .metric-note {
+  margin: -12px 0 24px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.user-shell.admin-shell .workspace-filters .p-inputtext,
+.user-shell.admin-shell .workspace-filters .p-select,
+.user-shell.admin-shell .workspace-filters .p-button {
+  height: var(--app-control-height);
+  font-size: var(--app-control-font-size);
+}
+
+.user-shell.admin-shell .workspace-filters .p-inputtext {
+  padding-block: 0.5rem;
+}
+
+.user-shell.admin-shell .workspace-filters .p-select-label {
+  align-items: center;
+  font-size: var(--app-control-font-size);
+}
+
+.user-shell.admin-shell .workspace-filters > .p-button {
+  width: var(--app-control-height);
+  flex: 0 0 var(--app-control-height);
+  justify-content: center;
+}
+
+.user-shell.admin-shell .workspace-category-tag {
+  max-width: 100%;
+}
+
+.user-shell.admin-shell .workspace-category-tag .p-tag-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-shell.admin-shell .workspace-list-table .p-datatable-thead > tr > th:last-child,
+.user-shell.admin-shell .workspace-list-table .p-datatable-tbody > tr > td:last-child {
+  text-align: center;
+}
+
+.user-shell.admin-shell .workspace-list-table .p-datatable-thead > tr > th {
+  font-size: 12px;
+}
+
+.user-shell.admin-shell .workspace-list-table .workspace-card-actions {
+  justify-content: center;
+}
+
+.thumbnail-unavailable:focus-visible {
+  outline: 3px solid var(--p-primary-500);
+  outline-offset: -3px;
+}
+
+.user-shell.admin-shell .settings-groups {
+  display: grid;
+  gap: 20px;
+}
+
+.user-shell.admin-shell .settings-card {
+  max-width: none;
+}
+
+.user-shell.admin-shell .settings-card-content {
+  padding: 0 24px;
+}
+
+.user-shell.admin-shell .settings-card .settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-account-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+}
+
+.settings-avatar {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  font-size: 16px;
+}
+
+.settings-account-profile > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.settings-account-profile strong {
+  font-size: 17px;
+}
+
+.settings-account-profile > div > span {
+  color: var(--app-text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.subscription-surface .subscription-message.p-message-info {
+  background: var(--app-info-background);
+  border-color: var(--app-info-border);
+  color: var(--app-info-color);
+}
+
+.subscription-surface .subscription-message.p-message-info .p-message-text {
+  color: inherit;
+}
+
+.subscription-surface .subscription-message.p-message-info .p-message-icon {
+  color: var(--p-primary-600);
+}
+
+[data-theme='dark'] .subscription-surface .subscription-message.p-message-info .p-message-icon {
+  color: var(--p-primary-300);
+}
+
+@media (max-width: 639px) {
+  .user-shell.admin-shell .workspace-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .user-shell.admin-shell .workspace-filters .search-input {
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .user-shell.admin-shell .workspace-filters .p-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .user-shell.admin-shell .workspace-filters > .p-button {
+    width: 100%;
+  }
+
+  .user-shell.admin-shell .settings-card-content {
+    padding: 0 18px;
   }
 }

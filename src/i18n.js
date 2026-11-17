@@ -9,8 +9,10 @@ export function readPreference(key, fallback) {
 const initialLocale = readPreference('manage-template.locale', 'es')
 export const i18n = createI18n({ legacy: false, locale: Object.hasOwn(messages, initialLocale) ? initialLocale : 'es', fallbackLocale: 'en', messages, missingWarn: false, fallbackWarn: false, messageResolver: (dictionary, key) => dictionary?.[key] ?? null })
 const locale = i18n.global.locale
-export function translate(key, language = locale.value) {
+export function translate(key, languageOrCount = locale.value, count) {
   if (!key) return ''
+  const language = typeof languageOrCount === 'string' ? languageOrCount : locale.value
+  const pluralCount = typeof languageOrCount === 'number' ? languageOrCount : count
   if (language === 'es') {
     const fields = { name: 'nombre', email: 'correo electrónico', password: 'contraseña', password_confirmation: 'confirmación de contraseña', q: 'búsqueda', category: 'categoría', tags: 'etiquetas', page: 'página', per_page: 'cantidad por página' }
     const required = key.match(/^The (.+) field is required\.$/)
@@ -35,7 +37,13 @@ export function translate(key, language = locale.value) {
     if (key === 'The password field confirmation does not match.') return 'Las contraseñas no coinciden.'
     if (key === 'The email has already been taken.' || key === 'The email field has already been taken.') return 'Este correo electrónico ya está registrado.'
   }
-  return Object.hasOwn(messages[language] || {}, key) || Object.hasOwn(messages.en, key) ? i18n.global.t(key, {}, { locale: language }) : key
+  if (!Object.hasOwn(messages[language] || {}, key) && !Object.hasOwn(messages.en, key)) {
+    return key
+  }
+
+  return pluralCount === undefined
+    ? i18n.global.t(key, {}, { locale: language })
+    : i18n.global.t(key, pluralCount, { locale: language })
 }
 export function setLocale(language) {
   if (!Object.hasOwn(messages, language)) return
