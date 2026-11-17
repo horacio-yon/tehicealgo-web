@@ -64,3 +64,40 @@ body:has(.user-shell) {
 .page-container--narrow {
   max-width: 780px;
 }
+
+.user-shell .settings-row {
+  align-items: center;
+  padding: 22px 0;
+}
+
+.settings-row-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-row-copy strong {
+  display: block;
+  font-size: 14px;
+}
+
+.settings-row-copy p {
+  margin: 6px 0 0;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings-row-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  max-width: 100%;
+}
+
+@media (max-width: 639px) {
+  .user-shell .settings-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+}
