@@ -1,7 +1,7 @@
 :root {
   font-family:Inter,'Segoe UI',sans-serif;
   color:#202c27;
-  background:#fafbf8;
+  background:var(--p-surface-50);
   font-synthesis:none;
   text-rendering:optimizeLegibility;
   -webkit-font-smoothing:antialiased;
@@ -235,11 +235,11 @@ label {
 
 input {
   width:100%;
-  border:1px solid #dce1d9;
+  border:1px solid var(--p-form-field-border-color);
   border-radius:7px;
   padding:13px 14px;
-  color:#23382b;
-  background:#fff;
+  color:var(--p-form-field-color);
+  background:var(--p-form-field-background);
   outline:none
 }
 
@@ -431,18 +431,18 @@ footer span {
   grid-template-columns: 2fr 1.3fr 1fr 1fr auto;
   align-items: end;
   padding: 24px;
-  border: 1px solid #dce4d8;
+  border: 1px solid var(--p-content-border-color);
   border-radius: 12px;
-  background: #fff;
+  background: var(--p-content-background);
   gap: 16px;
 }
 select {
   font: inherit;
   padding: 13px 12px;
-  border: 1px solid #dce1d9;
+  border: 1px solid var(--p-form-field-border-color);
   border-radius: 7px;
-  color: #23382b;
-  background: #fff;
+  color: var(--p-form-field-color);
+  background: var(--p-form-field-background);
   width: 100%;
 }
 .catalog-search-button {
@@ -493,8 +493,8 @@ select {
   gap: 24px;
 }
 .template-card {
-  background: #fff;
-  border: 1px solid #dce4d8;
+  background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -606,10 +606,10 @@ select {
 }
 .template-detail {
   margin-top: 36px;
-  border: 1px solid #dce4d8;
+  border: 1px solid var(--p-content-border-color);
   border-radius: 12px;
   padding: 30px;
-  background: #fff;
+  background: var(--p-content-background);
   overflow-wrap: anywhere;
 }
 .close-detail {
@@ -658,7 +658,7 @@ select {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-.preferences{position:fixed;z-index:20;right:24px;top:14px;display:flex;gap:4px;padding:5px;background:#fff;border:1px solid #dce4d8;border-radius:12px;box-shadow:0 4px 24px #172e2310}
+.preferences{position:fixed;z-index:20;right:24px;top:14px;display:flex;gap:4px;padding:5px;background:var(--p-content-background);border:1px solid var(--p-content-border-color);border-radius:12px;box-shadow:0 4px 24px #172e2310}
 .preferences button{width:auto;padding:7px 10px;background:transparent;color:#53665a;font-size:11px;border-radius:7px}
 .preferences button[aria-pressed=true]{background:#173e30;color:#fff}
 .catalog-layout .brand-panel{padding-top:26px;padding-bottom:26px}

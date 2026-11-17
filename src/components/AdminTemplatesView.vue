@@ -15,6 +15,7 @@ import Message from 'primevue/message'
 import FileUpload from 'primevue/fileupload'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
+import { useRouter } from 'vue-router'
 import { useLocale } from '../i18n.js'
 import { adminService } from '../services/admin.js'
 import { useAuthStore } from '../stores/auth.js'
@@ -22,14 +23,17 @@ import { formatPrice } from '../services/catalog.js'
 import { useWorkspaceStore } from '../stores/workspace.js'
 import { workspaceService, isolatedPreviewUrl } from '../services/workspace.js'
 const props = defineProps({ mode: { type: String, default: 'templates' } })
-const { t, locale } = useLocale(), confirm = useConfirm(), toast = useToast(), auth = useAuthStore()
+const { t, locale } = useLocale(), confirm = useConfirm(), toast = useToast(), auth = useAuthStore(), router = useRouter()
 const isTemplates = computed(() => props.mode === 'templates')
 const items = ref([]), categories = ref([]), tags = ref([]), total = ref(0), page = ref(1), rows = ref(20)
 const query = ref(''), status = ref(null), tier = ref(null), sortField = ref('id'), sortOrder = ref(-1)
 const loading = ref(false), busy = ref(false), error = ref(''), errors = ref({}), editing = ref(null), visible = ref(false), formError = ref('')
 const defaults = () => ({ name: '', slug: '', description: '', category_id: null, tag_ids: [], is_premium: false, status: 'draft', price_amount_minor: null, price_currency: 'USD', can_customize: true, can_publish: false, can_download: false })
 const form = reactive(defaults())
-const versions = ref([]), archive = ref(null), entrypoint = ref('index.html'), editableSchema = ref('[]'), uploadError = ref(''), uploadKey = ref(0), projectPreview = ref(''), previewVisible = ref(false)
+const versions = ref([]), archive = ref(null), entrypoint = ref('index.html'), editableSchema = ref('[]'), uploadError = ref(''), uploadKey = ref(0), projectPreview = ref(''), previewVisible = ref(false), previewHasExternalResources = ref(false), embeddedSchemaLoaded = ref(false)
+const versionLoading = ref(false)
+const testProjects = ref([]), testProjectsLoading = ref(false)
+const originalSchema = ref('[]')
 const workspace = useWorkspaceStore()
 let request = 0
 const heading = computed(() => t(isTemplates.value ? 'Manage templates' : props.mode === 'categories' ? 'Categories' : 'Tags'))
@@ -38,6 +42,18 @@ const tierOptions = computed(() => [{ value: 'free', label: t('Free') }, { value
 const currencyScale = computed(() => 10 ** new Intl.NumberFormat('en-US', { style: 'currency', currency: form.price_currency }).resolvedOptions().maximumFractionDigits)
 const currencyOptions = computed(() => [...new Set(['USD', 'EUR', 'PEN', form.price_currency])])
 const price = computed({ get: () => form.price_amount_minor === null ? null : form.price_amount_minor / currencyScale.value, set: value => { form.price_amount_minor = value === null ? null : Math.round(value * currencyScale.value) } })
+const schemaSyntaxError = computed(() => {
+  try {
+    return Array.isArray(JSON.parse(editableSchema.value)) ? '' : 'The editable schema must be a JSON array.'
+  } catch {
+    return 'The editable schema contains invalid JSON.'
+  }
+})
+const schemaDirty = computed(() => editableSchema.value !== originalSchema.value)
+const standaloneHtmlSelected = computed(() => /\.html?$/i.test(archive.value?.name || ''))
+const currentPackageLabel = computed(() => versions.value[0]
+  ? `${t('Saved package version')} ${versions.value[0].number}`
+  : t('No file chosen'))
 const statusSeverity = value => ({ draft: 'secondary', published: 'success', archived: 'warn' })[value] || 'secondary'
 function notify(summary) { toast.add({ severity: 'success', summary: t(summary), life: 3500 }) }
 async function load(reset = false) {
@@ -55,9 +71,22 @@ async function lookup(kind, search = '') {
   try { const result = await adminService.list(kind, { per_page: 50, q: search, sort: 'name', direction: 'asc' }); if (kind === 'categories') categories.value = result.data; else tags.value = result.data }
   catch (failure) { formError.value = failure.message }
 }
-function edit(item = null) {
+async function edit(item = null) {
   editing.value = item?.id || null
-  archive.value = null; versions.value = []; entrypoint.value = 'index.html'; editableSchema.value = '[]'; uploadError.value = ''; uploadKey.value++
+  archive.value = null
+  versions.value = []
+  testProjects.value = []
+  testProjectsLoading.value = false
+  entrypoint.value = 'index.html'
+  editableSchema.value = '[]'
+  originalSchema.value = '[]'
+  uploadError.value = ''
+  uploadKey.value++
+  projectPreview.value = ''
+  previewVisible.value = false
+  previewHasExternalResources.value = false
+  embeddedSchemaLoaded.value = false
+  versionLoading.value = false
   Object.assign(form, defaults())
   if (item) {
     Object.assign(form, { name: item.name, slug: item.slug })
@@ -69,38 +98,379 @@ function edit(item = null) {
     }
   }
   errors.value = {}; formError.value = ''; visible.value = true
-  if (isTemplates.value && item) loadVersions()
+  if (isTemplates.value && item) {
+    await Promise.all([loadVersions(item.id), loadTestProjects(item.id)])
+  }
 }
-async function loadVersions() {
+async function loadVersions(templateId = editing.value) {
+  if (!templateId) {
+    versions.value = []
+    entrypoint.value = 'index.html'
+    editableSchema.value = '[]'
+    originalSchema.value = '[]'
+    return
+  }
+
+  versionLoading.value = true
   try {
-    const response = await adminService.versions(editing.value); versions.value = response.data
-    if (versions.value[0]) { entrypoint.value = versions.value[0].entrypoint; editableSchema.value = JSON.stringify(versions.value[0].editable_schema, null, 2) }
-  } catch (failure) { uploadError.value = failure.message }
+    const response = await adminService.versions(templateId)
+    if (editing.value !== templateId) return
+
+    versions.value = response.data
+    const latestVersion = versions.value[0]
+    entrypoint.value = latestVersion?.entrypoint || 'index.html'
+    editableSchema.value = JSON.stringify(latestVersion?.editable_schema ?? [], null, 2)
+    originalSchema.value = editableSchema.value
+  } catch (failure) {
+    if (editing.value === templateId) {
+      uploadError.value = failure.message
+      toast.add({
+        severity: 'error',
+        summary: t('Could not load template versions'),
+        detail: uploadFailureMessage(failure),
+        life: 7000,
+      })
+    }
+  } finally {
+    if (editing.value === templateId) versionLoading.value = false
+  }
+}
+async function loadTestProjects(templateId = editing.value) {
+  if (!templateId || !auth.canManageTemplates) {
+    testProjects.value = []
+    return
+  }
+
+  testProjectsLoading.value = true
+  try {
+    const response = await adminService.testProjects(templateId)
+    if (editing.value === templateId) testProjects.value = response.data
+  } catch (failure) {
+    if (editing.value === templateId) {
+      toast.add({
+        severity: 'error',
+        summary: t('Could not load test projects'),
+        detail: uploadFailureMessage(failure),
+        life: 7000,
+      })
+    }
+  } finally {
+    if (editing.value === templateId) testProjectsLoading.value = false
+  }
+}
+function selectUpload(event) {
+  archive.value = event.files?.[0] || event.originalEvent?.target?.files?.[0] || null
+  uploadError.value = ''
+  projectPreview.value = ''
+  previewVisible.value = false
+  previewHasExternalResources.value = false
+  embeddedSchemaLoaded.value = false
+  editableSchema.value = '[]'
+  originalSchema.value = '[]'
+
+  if (!archive.value) return
+
+  entrypoint.value = standaloneHtmlSelected.value ? archive.value.name : ''
+  previewUploadedVersion(true)
+}
+function parseEditableSchema() {
+  if (schemaSyntaxError.value) throw new Error(schemaSyntaxError.value)
+  return JSON.parse(editableSchema.value)
+}
+function uploadFormData(schema) {
+  const body = new FormData()
+  body.append('archive', archive.value)
+  body.append('entrypoint', entrypoint.value)
+  body.append('editable_schema', JSON.stringify(schema))
+
+  return body
+}
+function uploadFailureMessage(failure) {
+  const messages = Object.values(failure.errors || {}).flat()
+  return messages.length ? messages.map(message => t(message)).join(' ') : failure.message
+}
+function showUploadFailure(failure) {
+  uploadError.value = uploadFailureMessage(failure)
+  toast.add({ severity: 'error', summary: t('Upload failed'), detail: uploadError.value, life: 7000 })
+}
+async function previewUploadedVersion(loadEmbeddedSchema = false) {
+  if (!archive.value) return
+
+  busy.value = true
+  uploadError.value = ''
+
+  try {
+    const schema = loadEmbeddedSchema ? [] : parseEditableSchema()
+    const response = await adminService.previewVersion(editing.value, uploadFormData(schema))
+
+    if (loadEmbeddedSchema && response.data.embedded_schema) {
+      editableSchema.value = JSON.stringify(response.data.editable_schema, null, 2)
+      originalSchema.value = editableSchema.value
+      embeddedSchemaLoaded.value = true
+    } else if (!loadEmbeddedSchema) {
+      editableSchema.value = JSON.stringify(response.data.editable_schema, null, 2)
+    }
+
+    entrypoint.value = response.data.entrypoint
+    await workspace.ensure()
+    projectPreview.value = isolatedPreviewUrl(
+      response.data.url,
+      workspace.overview.capabilities.preview_origin,
+    )
+    previewHasExternalResources.value = response.data.has_external_resources
+    previewVisible.value = true
+  } catch (failure) {
+    showUploadFailure(failure)
+  } finally {
+    busy.value = false
+  }
 }
 async function uploadVersion() {
   if (!archive.value) return
   busy.value = true; uploadError.value = ''
   try {
-    let schema
-    try { schema = JSON.parse(editableSchema.value) } catch { throw new Error('The editable schema must be a JSON array.') }
-    if (!Array.isArray(schema)) throw new Error('The editable schema must be a JSON array.')
-    const body = new FormData(); body.append('archive', archive.value); body.append('entrypoint', entrypoint.value); body.append('editable_schema', JSON.stringify(schema))
-    await adminService.uploadVersion(editing.value, body); archive.value = null; uploadKey.value++; await loadVersions(); notify('Project version uploaded')
-  } catch (failure) { uploadError.value = Object.values(failure.errors || {}).flat().map(message => t(message)).join(' ') || failure.message }
+    await adminService.uploadVersion(editing.value, uploadFormData(parseEditableSchema()))
+    archive.value = null
+    uploadKey.value++
+    previewVisible.value = false
+    projectPreview.value = ''
+    previewHasExternalResources.value = false
+    embeddedSchemaLoaded.value = false
+    await loadVersions()
+    notify('Project version uploaded')
+  } catch (failure) { showUploadFailure(failure) }
   finally { busy.value = false }
+}
+async function persistSchema(showSuccess = true) {
+  if (!versions.value[0] || schemaSyntaxError.value) {
+    uploadError.value = schemaSyntaxError.value || 'Save a version before editing its configuration.'
+    return false
+  }
+
+  busy.value = true; uploadError.value = ''
+  try {
+    await adminService.updateVersionSchema(editing.value, versions.value[0].id, parseEditableSchema())
+    await loadVersions()
+    if (showSuccess) notify('Editable configuration saved')
+    return true
+  } catch (failure) {
+    uploadError.value = uploadFailureMessage(failure)
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+async function restoreSchema() {
+  confirm.require({
+    header: t('Restore original configuration'),
+    message: t('Restore the configuration captured at upload?'),
+    rejectLabel: t('Cancel'),
+    acceptLabel: t('Restore'),
+    accept: async () => {
+      busy.value = true; uploadError.value = ''
+      try {
+        await adminService.restoreVersionSchema(editing.value, versions.value[0].id)
+        await loadVersions()
+        notify('Original configuration restored')
+      } catch (failure) {
+        uploadError.value = uploadFailureMessage(failure)
+      } finally {
+        busy.value = false
+      }
+    },
+  })
 }
 async function previewContent() {
   busy.value = true; uploadError.value = ''
-  try { await workspace.ensure(); const result = await workspaceService.previewTemplate(editing.value); projectPreview.value = isolatedPreviewUrl(result.data.url, workspace.overview.capabilities.preview_origin); previewVisible.value = true }
+  try {
+    if (schemaDirty.value && !await persistSchema(false)) return
+    await workspace.ensure()
+    const result = await workspaceService.previewTemplate(editing.value)
+    projectPreview.value = isolatedPreviewUrl(result.data.url, workspace.overview.capabilities.preview_origin)
+    previewVisible.value = true
+  }
   catch (failure) { uploadError.value = failure.message }
   finally { busy.value = false }
+}
+async function tryVisualEditor() {
+  if (!editing.value || !versions.value.length) return
+
+  busy.value = true
+  uploadError.value = ''
+
+  try {
+    if (schemaSyntaxError.value) throw new Error(schemaSyntaxError.value)
+    const schema = parseEditableSchema()
+    if (!schema.length) throw new Error('This version has no configurable properties.')
+    if (schemaDirty.value) {
+      if (!await persistSchema(false)) return
+      busy.value = true
+    }
+
+    const result = await adminService.createTestProject(editing.value, {
+      name: t('Prueba de edición'),
+    })
+    testProjects.value = [result.data, ...testProjects.value]
+    await router.push(`/editor/projects/${result.data.id}`)
+  } catch (failure) {
+    const detail = uploadFailureMessage(failure)
+    uploadError.value = detail
+    toast.add({
+      severity: 'error',
+      summary: t('Could not open visual editor'),
+      detail,
+      life: 7000,
+    })
+  } finally {
+    busy.value = false
+  }
+}
+async function createTestProjectFromRow(item) {
+  if (!auth.canManageTemplates) return
+
+  busy.value = true
+  try {
+    const versionResponse = await adminService.versions(item.id)
+    const latestVersion = versionResponse.data[0]
+    if (!latestVersion) throw new Error('Save a version before editing its configuration.')
+    if (!latestVersion.editable_schema?.length) {
+      throw new Error('This version has no configurable properties.')
+    }
+
+    const result = await adminService.createTestProject(item.id, {
+      name: t('Prueba de edición'),
+    })
+    await router.push(`/editor/projects/${result.data.id}`)
+  } catch (failure) {
+    const detail = uploadFailureMessage(failure)
+    toast.add({
+      severity: 'error',
+      summary: t('Could not open visual editor'),
+      detail,
+      life: 7000,
+    })
+  } finally {
+    busy.value = false
+  }
+}
+async function openExistingTestProject(item) {
+  if (!auth.canManageTemplates) return
+
+  busy.value = true
+  try {
+    const response = await adminService.testProjects(item.id)
+    const testProject = response.data[0]
+    if (!testProject) {
+      toast.add({
+        severity: 'info',
+        summary: t('No test projects yet'),
+        detail: t('Create a test project first.'),
+        life: 5000,
+      })
+      return
+    }
+
+    await router.push(`/editor/projects/${testProject.id}`)
+  } catch (failure) {
+    toast.add({
+      severity: 'error',
+      summary: t('Could not open visual editor'),
+      detail: uploadFailureMessage(failure),
+      life: 7000,
+    })
+  } finally {
+    busy.value = false
+  }
+}
+async function previewTemplateItem(item) {
+  if (!auth.canManageTemplates) return
+
+  busy.value = true
+  try {
+    await workspace.ensure()
+    const result = await workspaceService.previewTemplate(item.id)
+    projectPreview.value = isolatedPreviewUrl(
+      result.data.url,
+      workspace.overview.capabilities.preview_origin,
+    )
+    previewHasExternalResources.value = false
+    previewVisible.value = true
+  } catch (failure) {
+    toast.add({
+      severity: 'error',
+      summary: t('Preview is not available.'),
+      detail: uploadFailureMessage(failure),
+      life: 7000,
+    })
+  } finally {
+    busy.value = false
+  }
+}
+async function previewTestProject(testProject) {
+  busy.value = true
+  uploadError.value = ''
+
+  try {
+    await workspace.ensure()
+    const response = await workspaceService.project(testProject.id)
+    if (!response.preview) throw new Error('Preview is not available.')
+    projectPreview.value = isolatedPreviewUrl(
+      response.preview.url,
+      workspace.overview.capabilities.preview_origin,
+    )
+    previewHasExternalResources.value = false
+    previewVisible.value = true
+  } catch (failure) {
+    toast.add({
+      severity: 'error',
+      summary: t('Could not preview test project'),
+      detail: uploadFailureMessage(failure),
+      life: 7000,
+    })
+  } finally {
+    busy.value = false
+  }
+}
+function removeTestProject(testProject) {
+  confirm.require({
+    header: t('Confirm deletion'),
+    message: t('Delete test project?') + ' ' + testProject.name,
+    icon: 'pi pi-exclamation-triangle',
+    rejectLabel: t('Cancel'),
+    acceptLabel: t('Delete'),
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: async () => {
+      busy.value = true
+      try {
+        await adminService.deleteTestProject(editing.value, testProject.id)
+        testProjects.value = testProjects.value.filter(project => project.id !== testProject.id)
+        notify('Test project deleted')
+      } catch (failure) {
+        toast.add({
+          severity: 'error',
+          summary: t('The request could not be completed.'),
+          detail: uploadFailureMessage(failure),
+          life: 7000,
+        })
+      } finally {
+        busy.value = false
+      }
+    },
+  })
 }
 async function save() {
   busy.value = true; formError.value = ''; errors.value = {}
   try {
     const result = await adminService.save(props.mode, editing.value, isTemplates.value ? { ...form } : { name: form.name, slug: form.slug })
-    if (isTemplates.value && !editing.value) { editing.value = result.data.id; await loadVersions() } else visible.value = false
-    notify('Changes saved'); await load()
+    if (isTemplates.value) {
+      editing.value = result.data.id
+      await loadVersions(result.data.id)
+    } else {
+      visible.value = false
+    }
+    notify('Changes saved')
+    await load()
   } catch (failure) { formError.value = failure.message; errors.value = failure.errors || {} }
   finally { busy.value = false }
 }
@@ -131,12 +501,45 @@ onUnmounted(() => { request++ })
     <Message v-if="error" severity="error" :closable="false"><div class="error-retry"><span>{{ t(error) }}</span><Button :label="t('Try again')" size="small" severity="danger" text @click="load()" /></div></Message>
     <div class="admin-surface">
       <form class="table-toolbar" @submit.prevent="load(true)"><span class="search-input"><i class="pi pi-search"></i><InputText v-model="query" :placeholder="t('Search by name or slug')" :aria-label="t('Search')" maxlength="100" /></span><Select v-if="isTemplates" v-model="status" :options="statusOptions" option-label="label" option-value="value" :placeholder="t('All statuses')" show-clear :aria-label="t('Status')" @change="load(true)" /><Select v-if="isTemplates" v-model="tier" :options="tierOptions" option-label="label" option-value="value" :placeholder="t('All templates')" show-clear :aria-label="t('Collection')" @change="load(true)" /><Button type="submit" icon="pi pi-search" :label="t('Search')" :loading="loading" severity="secondary" outlined /><Button type="button" icon="pi pi-filter-slash" :label="t('Clear filters')" :disabled="loading" severity="secondary" text @click="clear" /></form>
-      <DataTable :value="items" data-key="id" lazy paginator :rows="rows" :first="(page - 1) * rows" :total-records="total" :rows-per-page-options="[10,20,50]" :loading="loading" :sort-field="sortField" :sort-order="sortOrder" :row-hover="true" scrollable :table-style="{ minWidth: isTemplates ? '760px' : '500px' }" @page="paginate" @sort="sort">
+      <DataTable :value="items" data-key="id" lazy paginator :rows="rows" :first="(page - 1) * rows" :total-records="total" :rows-per-page-options="[10,20,50]" :loading="loading" :sort-field="sortField" :sort-order="sortOrder" :row-hover="true" scrollable :table-style="{ minWidth: isTemplates ? '980px' : '500px' }" @page="paginate" @sort="sort">
         <template #empty><div class="table-empty"><span class="empty-icon"><i class="pi pi-inbox"></i></span><h3>{{ t('No results yet') }}</h3><p>{{ t('Create your first item or adjust the filters.') }}</p><Button :label="t('Clear filters')" text @click="clear" /></div></template>
         <Column field="name" :header="t('Name')" sortable><template #body="{ data }"><div class="table-name"><span class="item-monogram">{{ data.name.slice(0, 1).toUpperCase() }}</span><span><strong>{{ data.name }}</strong><small>/{{ data.slug }}</small></span></div></template></Column>
         <Column v-if="isTemplates" :header="t('Category')"><template #body="{ data }"><span class="muted">{{ data.category?.name || t('Uncategorized') }}</span></template></Column>
         <Column v-if="isTemplates" field="status" :header="t('Status')" sortable><template #body="{ data }"><Tag :value="t(data.status)" :severity="statusSeverity(data.status)" rounded /></template></Column>
         <Column v-if="isTemplates" :header="t('Price')"><template #body="{ data }"><span>{{ data.is_premium ? t(formatPrice(data.prices.find(price => price.is_active), locale === 'es' ? 'es-PE' : 'en-US')) : t('Free') }}</span></template></Column>
+        <Column v-if="isTemplates && auth.canManageTemplates" :header="t('Test project')">
+          <template #body="{ data }">
+            <div class="template-project-actions">
+              <Button
+                icon="pi pi-plus"
+                :label="t('Create test project')"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="busy"
+                @click="createTestProjectFromRow(data)"
+              />
+              <Button
+                icon="pi pi-pencil"
+                :label="t('Edit test project')"
+                size="small"
+                severity="secondary"
+                text
+                :disabled="busy"
+                @click="openExistingTestProject(data)"
+              />
+              <Button
+                icon="pi pi-eye"
+                :label="t('Preview')"
+                size="small"
+                severity="secondary"
+                text
+                :disabled="busy"
+                @click="previewTemplateItem(data)"
+              />
+            </div>
+          </template>
+        </Column>
         <Column :header="t('Actions')" align-frozen="right" frozen><template #body="{ data }"><div class="row-actions"><Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="t('Edit') + ': ' + data.name" :disabled="busy" @click="edit(data)" /><Button v-if="isTemplates" icon="pi pi-copy" text rounded severity="secondary" :aria-label="t('Duplicate') + ': ' + data.name" :disabled="busy" @click="duplicate(data)" /><Button icon="pi pi-trash" text rounded severity="danger" :aria-label="t('Delete') + ': ' + data.name" :disabled="busy" @click="remove(data)" /></div></template></Column>
       </DataTable>
     </div>
@@ -152,9 +555,212 @@ onUnmounted(() => { request++ })
         <Message v-if="!editing" severity="secondary" :closable="false">{{ t('Save the template details first to upload its project files.') }}</Message></template>
         <div v-if="Object.keys(errors).some(key => !['name','slug','description'].includes(key))" class="field-error" role="alert"><p v-for="(messages, key) in errors" :key="key">{{ messages.map(message => t(message)).join(' ') }}</p></div>
       </form>
-      <section v-if="isTemplates && editing" class="admin-editor-form template-version-form"><div class="editor-section-heading"><span class="step-number">03</span><div><h3>{{ t('Project files and versions') }}</h3><p>{{ t('Each upload creates an immutable version. Existing projects keep their original version.') }}</p></div></div><Message v-if="uploadError" severity="error" :closable="false">{{ t(uploadError) }}</Message><div class="form-field"><label>{{ t('Project ZIP') }}</label><FileUpload :key="uploadKey" mode="basic" accept=".zip" :max-file-size="20971520" custom-upload :auto="false" :choose-label="t('Choose ZIP')" :disabled="busy" @select="archive = $event.files[0]" /><small class="field-help">{{ t('Maximum 20 MB compressed. HTML, CSS, JavaScript and bundled assets only.') }}</small></div><div class="form-field"><label for="version-entrypoint">{{ t('HTML entrypoint') }}</label><InputText id="version-entrypoint" v-model="entrypoint" maxlength="200" :disabled="busy" /></div><div class="form-field"><label for="editable-schema">{{ t('Editable properties JSON') }}</label><Textarea id="editable-schema" v-model="editableSchema" rows="7" :disabled="busy" class="schema-input" /><small class="field-help">{{ t('Use data-editable markers with matching keys. Supported types: text, color and image.') }}</small></div><div class="version-actions"><Button type="button" icon="pi pi-upload" :label="t('Upload new version')" :disabled="!archive" :loading="busy" @click="uploadVersion" /><Button v-if="versions.length" type="button" icon="pi pi-eye" :label="t('Preview')" severity="secondary" outlined :disabled="busy" @click="previewContent" /></div><div v-if="versions.length" class="template-version-list"><div v-for="version in versions.slice(0,5)" :key="version.id"><span>{{ t('Version') }} {{ version.number }} / {{ version.entrypoint }}</span><Tag :value="t('thumbnail.' + version.thumbnail_status)" :severity="version.thumbnail_status === 'ready' ? 'success' : 'secondary'" /></div></div></section>
+      <section v-if="isTemplates && editing && auth.canManageTemplates" class="admin-editor-form template-version-form">
+        <div class="editor-section-heading">
+          <span class="step-number">03</span>
+          <div>
+            <h3>{{ t('Project files and versions') }}</h3>
+            <p>{{ t('Each upload creates an immutable version. Existing projects keep their original version.') }}</p>
+          </div>
+        </div>
+        <Message v-if="uploadError" severity="error" :closable="false">{{ t(uploadError) }}</Message>
+        <div class="form-field">
+          <label>{{ t('Project package') }}</label>
+          <FileUpload
+            :key="uploadKey"
+            mode="basic"
+            accept=".zip,.html,.htm"
+            :max-file-size="20971520"
+            custom-upload
+            :auto="false"
+            :choose-label="t('Choose ZIP or HTML')"
+            :disabled="busy || versionLoading"
+            @select="selectUpload"
+          >
+            <template #filelabel="{ class: fileLabelClass }">
+              <span :class="fileLabelClass">{{ archive?.name || currentPackageLabel }}</span>
+            </template>
+          </FileUpload>
+          <small class="field-help">{{ t('Upload size and asset limits') }}</small>
+          <small v-if="!archive && versions.length" class="field-help">
+            {{ t('Current HTML entrypoint') }}: {{ versions[0].entrypoint }}.
+            {{ t('Upload a new package only to replace the base code.') }}
+          </small>
+        </div>
+        <div v-if="!standaloneHtmlSelected" class="form-field">
+          <label for="version-entrypoint">{{ t('HTML entrypoint') }}</label>
+          <InputText
+            id="version-entrypoint"
+            v-model="entrypoint"
+            maxlength="200"
+            placeholder="index.html"
+            :disabled="busy || versionLoading"
+          />
+        </div>
+        <div class="form-field">
+          <label for="editable-schema">{{ t('Editable properties JSON') }}</label>
+          <Textarea
+            id="editable-schema"
+            v-model="editableSchema"
+            rows="10"
+            :disabled="busy || versionLoading"
+            :invalid="!!schemaSyntaxError"
+            class="schema-input"
+            spellcheck="false"
+            @input="uploadError = ''"
+          />
+          <small v-if="schemaSyntaxError" class="field-error" role="alert">{{ t(schemaSyntaxError) }}</small>
+          <small v-if="embeddedSchemaLoaded" class="field-help">{{ t('Editable schema loaded from the ZIP.') }}</small>
+          <small class="field-help">{{ t('HTML binding guide') }}</small>
+          <small v-if="versions.length" class="field-help">{{ t('Original package files stay unchanged.') }}</small>
+        </div>
+        <div class="version-actions">
+          <Button
+            v-if="versions.length"
+            type="button"
+            icon="pi pi-external-link"
+            :label="t('Probar edición visual')"
+            severity="secondary"
+            outlined
+            :disabled="busy || versionLoading"
+            :loading="busy"
+            @click="tryVisualEditor"
+          />
+          <Button
+            type="button"
+            icon="pi pi-upload"
+            :label="t('Upload new version')"
+            :disabled="!archive || !!schemaSyntaxError"
+            :loading="busy"
+            @click="uploadVersion"
+          />
+          <Button
+            v-if="archive"
+            type="button"
+            icon="pi pi-eye"
+            :label="t('Preview package')"
+            severity="secondary"
+            outlined
+            :disabled="busy || !!schemaSyntaxError"
+            :loading="busy"
+            @click="previewUploadedVersion()"
+          />
+          <Button
+            v-if="versions.length"
+            type="button"
+            icon="pi pi-save"
+            :label="t('Save JSON configuration')"
+            severity="secondary"
+            outlined
+            :disabled="busy || !!archive || !schemaDirty || !!schemaSyntaxError"
+            :loading="busy"
+            @click="persistSchema()"
+          />
+          <Button
+            v-if="versions.length"
+            type="button"
+            icon="pi pi-replay"
+            :label="t('Restore original configuration')"
+            severity="secondary"
+            text
+            :disabled="busy || !!archive"
+            @click="restoreSchema"
+          />
+          <Button
+            v-if="versions.length"
+            type="button"
+            icon="pi pi-eye"
+            :label="t('Save and preview')"
+            severity="secondary"
+            outlined
+            :disabled="busy || !!archive || !!schemaSyntaxError"
+            @click="previewContent"
+          />
+        </div>
+        <div v-if="versions.length" class="test-projects-section">
+          <div class="editor-section-heading">
+            <span class="step-number">04</span>
+            <div>
+              <h3>{{ t('Test projects') }}</h3>
+              <p>{{ t('Create projects to test without a customer plan') }}</p>
+            </div>
+          </div>
+          <Message v-if="testProjectsLoading" severity="secondary" :closable="false">
+            {{ t('Loading test projects') }}
+          </Message>
+          <Message v-else-if="!testProjects.length" severity="secondary" :closable="false">
+            {{ t('No test projects yet') }}
+          </Message>
+          <div v-else class="template-version-list admin-test-projects">
+            <div v-for="testProject in testProjects" :key="testProject.id">
+              <span>
+                <strong>{{ testProject.name }}</strong>
+                <small>{{ t('Revision') }} {{ testProject.last_revision }}</small>
+              </span>
+              <div class="row-actions">
+                <Button
+                  icon="pi pi-pencil"
+                  text
+                  rounded
+                  severity="secondary"
+                  :aria-label="t('Edit test project') + ': ' + testProject.name"
+                  :disabled="busy"
+                  @click="router.push(`/editor/projects/${testProject.id}`)"
+                />
+                <Button
+                  icon="pi pi-eye"
+                  text
+                  rounded
+                  severity="secondary"
+                  :aria-label="t('Preview') + ': ' + testProject.name"
+                  :disabled="busy"
+                  @click="previewTestProject(testProject)"
+                />
+                <Button
+                  icon="pi pi-trash"
+                  text
+                  rounded
+                  severity="danger"
+                  :aria-label="t('Delete') + ': ' + testProject.name"
+                  :disabled="busy"
+                  @click="removeTestProject(testProject)"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-if="versions.length" class="template-version-list">
+          <div v-for="version in versions.slice(0, 5)" :key="version.id">
+            <span>{{ t('Version') }} {{ version.number }} / {{ version.entrypoint }}</span>
+            <Tag
+              :value="t('thumbnail.' + version.thumbnail_status)"
+              :severity="version.thumbnail_status === 'ready' ? 'success' : 'secondary'"
+            />
+          </div>
+        </div>
+      </section>
       <template #footer><Button :label="t('Cancel')" severity="secondary" outlined :disabled="busy" @click="visible = false" /><Button type="submit" form="admin-item-form" icon="pi pi-check" :label="t('Save changes')" :loading="busy" /></template>
     </Dialog>
-    <Dialog v-model:visible="previewVisible" modal :header="t('Preview')" :style="{ width: '1100px' }" :breakpoints="{ '1150px': '95vw' }" @hide="projectPreview = ''"><div class="workspace-preview-pane"><iframe v-if="projectPreview" :src="projectPreview" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="t('Isolated template preview')"></iframe></div></Dialog>
+    <Dialog
+      v-model:visible="previewVisible"
+      modal
+      :header="t('Preview')"
+      :style="{ width: '1100px' }"
+      :breakpoints="{ '1150px': '95vw' }"
+      @hide="projectPreview = ''"
+    >
+      <Message v-if="previewHasExternalResources" severity="warn" :closable="false">
+        {{ t('External resources found. This preview needs an internet connection; the package will not work offline until those resources are included locally.') }}
+      </Message>
+      <div class="workspace-preview-pane">
+        <iframe
+          v-if="projectPreview"
+          :src="projectPreview"
+          sandbox="allow-scripts"
+          referrerpolicy="no-referrer"
+          :title="t('Isolated template preview')"
+        ></iframe>
+      </div>
+    </Dialog>
   </section>
 </template>

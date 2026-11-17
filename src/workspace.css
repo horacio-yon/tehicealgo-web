@@ -11,3 +11,20 @@ body:has(.project-editor) {overflow:hidden;background:var(--p-surface-100);color
 @media(max-width:900px) {.editor-body {grid-template-columns:minmax(0,1fr)}.editor-properties {display:none}.editor-topbar .mobile-properties-button {display:inline-flex}.editor-topbar-start .admin-brand-mark {display:none}.editor-topbar {height:70px}.editor-title strong {max-width:150px}.editor-preview-scroll {padding:16px}.editor-preview-toolbar {padding-inline:16px}.editor-statusbar {padding-inline:16px}.editor-feedback {padding-inline:16px}}
 @media(max-width:650px) {.workspace-template-grid {grid-template-columns:1fr}.workspace-collection-toolbar {gap:12px;flex-direction:column;align-items:stretch}.workspace-collection-toolbar>.p-selectbutton {align-self:flex-end}.workspace-filters .p-select {min-width:120px;flex:1}.workspace-card-body {padding:19px}.workspace-template-card:hover {transform:none}.workspace-preview-dialog .p-dialog-content {padding:12px}.workspace-plan-badge {display:none!important}.workspace-preview-pane {height:65vh;min-height:260px}.subscription-surface {padding:22px}.editor-title strong {max-width:100px;font-size:11px}.editor-title small {font-size:9px}.editor-topbar {padding-inline:7px;gap:5px}.editor-topbar-start,.editor-topbar-actions {gap:3px}.editor-topbar-actions>.p-selectbutton {display:none}.editor-topbar .p-button {font-size:10px;padding:8px}.editor-topbar .p-button .pi {font-size:12px}.editor-topbar-start>.p-button {padding:8px}.editor-preview-toolbar>span {font-size:10px}.editor-preview-scroll {padding:10px}.editor-statusbar {font-size:9px;gap:5px}.editor-feedback {padding-inline:10px}}
 @media(prefers-reduced-motion:reduce) {.workspace-template-card,.editor-viewport {transition:none}}
+@media(min-width:901px) {.editor-body {grid-template-columns:350px minmax(0,1fr)}}
+.color-property {display:flex;flex-direction:column;gap:9px;width:100%}
+.color-property-toolbar {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.color-property .p-colorpicker-preview {width:36px;height:36px;border-radius:7px}
+.color-property>.p-inputtext {width:100%;min-width:0}
+.rgba-color-fields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.rgba-color-channel {display:flex;flex-direction:column;gap:4px;min-width:0;text-align:center}
+.rgba-color-channel>span {font-size:10px;color:var(--p-text-muted-color)}
+.rgba-color-channel input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 4px;
+  text-align: center;
+  font-size: 12px;
+}

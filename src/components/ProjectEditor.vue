@@ -23,8 +23,25 @@ const form = reactive({ name: '', overrides: {} }), baseline = ref('')
 const dirty = computed(() => !!project.value && JSON.stringify(form) !== baseline.value)
 const viewportStyle = computed(() => ({ width: device.value === 'mobile' ? '390px' : device.value === 'tablet' ? '768px' : '100%', maxWidth: '100%' }))
 let hydrating = false, previewSequence = 0, loadSequence = 0, debounce, refreshTimer, closed = false
-const payload = () => ({ name: form.name, overrides: { ...form.overrides }, expected_revision: project.value.last_revision })
-async function hydrate(record) { hydrating = true; project.value = record; form.name = record.name; form.overrides = { ...record.overrides }; baseline.value = JSON.stringify(form); await nextTick(); hydrating = false }
+const payload = () => ({
+  name: form.name,
+  overrides: Object.fromEntries(
+    Object.entries(form.overrides).filter(([key]) => project.value.editable_schema.some(field => field.key === key)),
+  ),
+  expected_revision: project.value.last_revision,
+})
+async function hydrate(record) {
+  hydrating = true
+  project.value = {
+    ...record,
+    editable_schema: Array.isArray(record.editable_schema) ? record.editable_schema : [],
+  }
+  form.name = record.name
+  form.overrides = { ...record.overrides }
+  baseline.value = JSON.stringify(form)
+  await nextTick()
+  hydrating = false
+}
 function applyPreview(preview) {
   if (!preview) throw new Error('Preview is not available.')
   frameLoading.value = true
@@ -36,6 +53,7 @@ async function load() {
   try {
     await workspace.ensure()
     const response = await workspaceService.project(id)
+    console.log('[ProjectEditor] editable_schema:', response.data?.editable_schema)
     if (closed || sequence !== loadSequence) return
     await hydrate(response.data)
     try { applyPreview(response.preview) } catch (failure) { previewError.value = failure.message }

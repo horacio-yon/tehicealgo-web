@@ -4,8 +4,37 @@ export const adminService = {
   save: (kind, id, body) => api('/api/v1/admin/' + kind + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body }),
   remove: (kind, id) => api('/api/v1/admin/' + kind + '/' + id, { method: 'DELETE' }),
   duplicate: id => api('/api/v1/admin/templates/' + id + '/duplicate', { method: 'POST' }),
+  testProjects: templateId => api('/api/v1/admin/templates/' + templateId + '/test-projects'),
+  createTestProject: (templateId, body) => api(
+    '/api/v1/admin/templates/' + templateId + '/test-projects',
+    { method: 'POST', body },
+  ),
+  deleteTestProject: (templateId, projectId) => api(
+    '/api/v1/admin/templates/' + templateId + '/test-projects/' + projectId,
+    { method: 'DELETE' },
+  ),
+  users: query => api('/api/v1/admin/users?' + new URLSearchParams(query)),
+  userProjects: (userId, query) => api(
+    '/api/v1/admin/users/' + userId + '/projects?' + new URLSearchParams(query),
+  ),
+  deleteUserProject: (userId, projectId) => api(
+    '/api/v1/admin/users/' + userId + '/projects/' + projectId,
+    { method: 'DELETE' },
+  ),
   overview: () => api('/api/v1/admin/overview'),
   versions: id => api('/api/v1/admin/templates/' + id + '/versions'),
+  previewVersion: (id, body) => api(
+    '/api/v1/admin/templates/' + id + '/versions/preview',
+    { method: 'POST', body },
+  ),
   uploadVersion: (id, body) => api('/api/v1/admin/templates/' + id + '/versions', { method: 'POST', body }),
+  updateVersionSchema: (templateId, versionId, editableSchema) => api(
+    '/api/v1/admin/templates/' + templateId + '/versions/' + versionId + '/editable-schema',
+    { method: 'PUT', body: { editable_schema: editableSchema } },
+  ),
+  restoreVersionSchema: (templateId, versionId) => api(
+    '/api/v1/admin/templates/' + templateId + '/versions/' + versionId + '/editable-schema/restore',
+    { method: 'POST' },
+  ),
   regenerateThumbnail: id => api('/api/v1/admin/templates/' + id + '/thumbnail', { method: 'POST' }),
 }

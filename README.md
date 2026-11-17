@@ -4,9 +4,11 @@ Vue client for the Manage Template SaaS platform. All user-facing copy is transl
 
 ## Resume checkpoint
 
-The latest work adds an authenticated customer workspace and a standalone visual editor, while retaining the existing public site and PrimeVue administration interface.
+The latest work adds an authenticated customer workspace, standalone visual editing, and ZIP/HTML template upload
+with editable JSON configuration. The existing public site and PrimeVue administration remain.
 
-The user requested that further commands, tests, migrations and application processes not be executed. No additional verification should be implied for the final edits. Manual testing will be performed by the user, who can provide screenshots or logs.
+The frontend tests and production build have been run after the template upload/editor changes. The backend suite also
+passes. No browser-based responsive or end-to-end verification is claimed.
 
 ## Stack
 
@@ -59,6 +61,20 @@ Image uploads are sent to the backend for validation and recoding, then remain p
 
 Preview messages are accepted only from the current iframe and known editable property keys. Preview URLs must match the configured isolated origin and cannot point to the application host. Parent frame restrictions and the server sandbox policy provide complementary controls.
 
+## Administrator template files and JSON configuration
+
+The template form accepts a validated ZIP or standalone HTML file. ZIP entrypoints resolve to root
+`index.html`/`index.htm` or the only HTML file. Select an entrypoint if multiple candidates exist.
+
+Standalone HTML cannot include sibling assets. Local or remote CSS, script, image, font, and other resource references
+require a ZIP. The form accepts an editable-property JSON array using the `data-editable` contract. The backend detects
+root `editable-schema.json` and uses it as the uploaded configuration.
+
+Administrators can edit the latest version's JSON, save it without rewriting source files, restore the upload
+configuration, and preview saved values in the isolated iframe. Definitions use `key`, `label`, `type`, and `default`,
+with optional color `property`. HTML targets use `data-editable="key"`. Only text, hexadecimal color, and packaged
+image values are applied.
+
 ## Code map
 
 - `src/stores/workspace.js`: account overview, refresh and logout-safe state.
@@ -86,7 +102,8 @@ The optional backend `WorkspaceDemoSeeder` defines additional Gold and Platinum 
 
 ## Verification status
 
-Before the final source changes, the frontend suite passed 17 tests and the production build completed successfully. Later security and editor changes have not been rerun, following the user's instruction. No completed browser-based responsive or end-to-end verification is claimed.
+After the template upload/editor changes, the frontend suite passed 18 tests and the production build succeeded.
+Browser-based responsive and end-to-end verification remains outstanding.
 
 Manual review should cover session restoration, ES/EN and themes, mobile navigation, role/plan restrictions, template version upload, project creation, live property/image editing, stale-save conflicts, publication, isolated previews and authenticated downloads. Missing renderer output must display an unavailable state rather than a decorative fallback.
 
@@ -98,4 +115,5 @@ Manual review should cover session restoration, ES/EN and themes, mobile navigat
 - Saved revisions exist in the backend, but a complete revision browsing/restoration interface remains pending.
 - Production preview/publication hosting, isolated worker provisioning and actual browser verification remain pending.
 
-Both project READMEs are the handoff checkpoints. Preserve these limitations when continuing development and obtain the user's new instruction before resuming command execution.
+Both project READMEs are handoff checkpoints. Preserve the documented limitations; browser-based verification remains
+outstanding.

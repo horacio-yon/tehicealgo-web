@@ -4,6 +4,7 @@ import { sessionGuard } from './services/navigation.js'
 const AdminLayout = () => import('./layouts/AdminLayout.vue')
 const AdminOverview = () => import('./components/AdminOverview.vue')
 const AdminTemplatesView = () => import('./components/AdminTemplatesView.vue')
+const AdminUsersView = () => import('./components/AdminUsersView.vue')
 const AdminModuleView = () => import('./components/AdminModuleView.vue')
 const UserDashboardLayout = () => import('./layouts/UserDashboardLayout.vue')
 const UserWorkspaceView = () => import('./components/UserWorkspaceView.vue')
@@ -34,7 +35,13 @@ export const router = createRouter({
       { path: 'templates', component: AdminTemplatesView, props: { mode: 'templates' }, meta: { title: 'Manage templates' } },
       { path: 'categories', component: AdminTemplatesView, props: { mode: 'categories' }, meta: { title: 'Categories' } },
       { path: 'tags', component: AdminTemplatesView, props: { mode: 'tags' }, meta: { title: 'Tags' } },
-      ...['users', 'roles', 'purchases', 'payments', 'plans', 'settings'].map(section => ({ path: section, component: AdminModuleView, props: { section }, meta: { title: section[0].toUpperCase() + section.slice(1) } })),
+      { path: 'users', component: AdminUsersView, meta: { title: 'Users' } },
+      ...['roles', 'purchases', 'payments', 'plans', 'settings'].map(section => ({
+        path: section,
+        component: AdminModuleView,
+        props: { section },
+        meta: { title: section[0].toUpperCase() + section.slice(1) },
+      })),
     ] },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
