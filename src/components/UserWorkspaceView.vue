@@ -36,6 +36,12 @@ const heading = computed(() => t(({ home: 'Your next project starts here.', proj
 const statusOptions = computed(() => ['draft','customized','published'].map(value => ({ value, label: t(value) })))
 const tiers = computed(() => ['free','premium'].map(value => ({ value, label: t(value === 'free' ? 'Free' : 'Premium') })))
 const metrics = [['available','Available templates','pi-compass'], ['customized','My projects','pi-pencil'], ['purchased','Purchased templates','pi-shopping-bag'], ['published','Published projects','pi-globe']]
+const emptyTitle = computed(() => t(props.mode === 'publications' ? 'No publications yet' : projects.value ? 'No projects yet' : 'No templates found.'))
+const emptyDescription = computed(() => t(props.mode === 'publications'
+  ? 'Projects you publish will appear here.'
+  : projects.value
+    ? 'Choose an authorized template to create your first project.'
+    : 'Try another search or clear the filters.'))
 const statusSeverity = value => ({ published: 'success', customized: 'info', draft: 'secondary', suspended: 'warn' })[value] || 'secondary'
 function changeView(value) { view.value = value; try { localStorage.setItem('manage-template.workspace-view', value) } catch { /* Storage is optional. */ } }
 function message(failure) { toast.add({ severity: 'error', summary: t('The request could not be completed.'), detail: t(failure.message), life: 6000 }) }
@@ -106,7 +112,7 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
 <template>
   <PageContainer variant="wide">
     <section class="admin-page user-workspace-page">
-      <div class="page-heading">
+      <div class="page-heading" :class="{ 'workspace-welcome': props.mode === 'home' }">
         <div>
           <span class="section-kicker">
             {{ props.mode === 'home' ? t('Hello,') + ' ' + auth.user?.name?.split(' ')[0] : t('Your workspace') }}
@@ -127,11 +133,12 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
       </div>
 
       <div v-if="props.mode === 'home'" class="metric-grid">
-        <article v-for="[key, label, icon] in metrics" :key="key" class="metric-card">
+        <article v-for="[key, label, icon] in metrics" :key="key" class="metric-card" :class="`metric-card--${key}`">
           <div class="metric-top">
-            <span>{{ t(label) }}</span>
             <span class="metric-icon"><i :class="['pi', icon]" aria-hidden="true"></i></span>
+            <span class="metric-indicator" aria-hidden="true"></span>
           </div>
+          <span class="metric-label">{{ t(label) }}</span>
           <Skeleton v-if="!workspace.overview" width="5rem" height="2.5rem" />
           <strong v-else>{{ workspace.overview.metrics[key] }}</strong>
         </article>
@@ -146,6 +153,14 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
           <Button :label="t('Try again')" text @click="load()" />
         </div>
       </Message>
+
+      <div v-if="props.mode === 'home'" class="workspace-collection-heading">
+        <div>
+          <span class="section-kicker">{{ t('Your workspace') }}</span>
+          <h2>{{ t('Explore the collection') }}</h2>
+        </div>
+        <span class="workspace-collection-count">{{ t('templateCount', total) }}</span>
+      </div>
 
       <div class="workspace-collection-toolbar">
         <form class="workspace-filters" @submit.prevent="load(true)">
@@ -240,10 +255,10 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
             </div>
           </div>
         </div>
-        <div v-else-if="!items.length && !error" class="admin-surface table-empty">
+        <div v-else-if="!items.length && !error" class="admin-surface table-empty workspace-empty">
           <span class="empty-icon"><i class="pi pi-inbox" aria-hidden="true"></i></span>
-          <h3>{{ t(projects ? 'No projects yet' : 'No templates found.') }}</h3>
-          <p>{{ t(projects ? 'Choose an authorized template to create your first project.' : 'Try another search or clear the filters.') }}</p>
+          <h3>{{ emptyTitle }}</h3>
+          <p>{{ emptyDescription }}</p>
           <RouterLink v-if="projects" to="/dashboard/explore" class="p-button p-component">
             {{ t('Explore') }}
           </RouterLink>
