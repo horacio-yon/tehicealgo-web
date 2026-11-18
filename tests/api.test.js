@@ -64,3 +64,21 @@ test('uploads multipart files with CSRF while preserving the browser-generated b
   assert.equal(calls[1].options.headers['X-XSRF-TOKEN'], 'file-token')
   assert.equal(calls[1].options.headers.Authorization, undefined)
 })
+
+test('preserves caller headers when adding the CSRF token', async () => {
+  const calls = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=csrf-token' }
+  globalThis.fetch = async (path, options) => {
+    calls.push({ path, options })
+    return calls.length === 1 ? new Response(null, { status: 204 }) : Response.json({ data: { recovered: true } })
+  }
+
+  await api('/api/v1/guest/session/recover', {
+    method: 'POST',
+    body: { claim_token: 'a'.repeat(64) },
+    headers: { 'X-Guest-Device': 'device-12345678-1234-4234-8234-123456789abc' },
+  })
+
+  assert.equal(calls[1].options.headers['X-Guest-Device'], 'device-12345678-1234-4234-8234-123456789abc')
+  assert.equal(calls[1].options.headers['X-XSRF-TOKEN'], 'csrf-token')
+})

@@ -12,6 +12,7 @@ const UserActivityView = () => import('./components/UserActivityView.vue')
 const UserSubscriptionView = () => import('./components/UserSubscriptionView.vue')
 const UserSettingsView = () => import('./components/UserSettingsView.vue')
 const ProjectEditor = () => import('./components/ProjectEditor.vue')
+const GuestProjectEditor = () => import('./components/GuestProjectEditor.vue')
 
 const empty = { render: () => null }
 export const router = createRouter({
@@ -30,6 +31,7 @@ export const router = createRouter({
       { path: 'settings', component: UserSettingsView, meta: { title: 'Settings' } },
     ] },
     { path: '/editor/projects/:id(\\d+)', component: ProjectEditor, meta: { screen: 'editor', requiresAuth: true } },
+    { path: '/guest/projects/:id(\\d+)', component: GuestProjectEditor, meta: { screen: 'guest-editor' } },
     { path: '/admin', component: AdminLayout, meta: { screen: 'admin', requiresAuth: true, admin: true }, children: [
       { path: '', name: 'admin', component: AdminOverview, meta: { title: 'Overview' } },
       { path: 'templates', component: AdminTemplatesView, props: { mode: 'templates' }, meta: { title: 'Manage templates' } },

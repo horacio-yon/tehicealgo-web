@@ -21,8 +21,8 @@ async function send(path, options = {}) {
   return data
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
-  const headers = {}
+export async function api(path, { method = 'GET', body, headers: requestHeaders = {} } = {}) {
+  const headers = { ...requestHeaders }
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   if (method !== 'GET') {
     await send('/sanctum/csrf-cookie')

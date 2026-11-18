@@ -2,7 +2,9 @@
 import { useLocale } from "../i18n.js"
 const { t, locale, setLocale } = useLocale()
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { catalogService, formatPrice } from '../services/catalog'
+import { guestService } from '../services/guest.js'
 
 function displayPrice(price) { return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US')) }
 
@@ -19,6 +21,9 @@ const detailError = ref('')
 const fieldErrors = ref({})
 const resultsContainer = ref(null)
 const resultsMinHeight = ref(480)
+const router = useRouter()
+const creatingGuestGift = ref(false)
+const createGuestError = ref('')
 let listRequest = 0
 let detailRequest = 0
 
@@ -56,6 +61,20 @@ async function openTemplate(template) {
     if (request === detailRequest) detailError.value = failure.message
   } finally {
     if (request === detailRequest) detailLoading.value = false
+  }
+}
+
+async function createGuestGift() {
+  if (!selected.value || selected.value.is_premium || !selected.value.capabilities?.anonymous_guest_create || creatingGuestGift.value) return
+  creatingGuestGift.value = true
+  createGuestError.value = ''
+  try {
+    const result = await guestService.create(selected.value.id, selected.value.name)
+    await router.push('/guest/projects/' + result.data.id)
+  } catch (failure) {
+    createGuestError.value = failure.message
+  } finally {
+    creatingGuestGift.value = false
   }
 }
 
@@ -110,7 +129,7 @@ onUnmounted(() => { listRequest++; detailRequest++ })
       <button class="text-button close-detail" @click="closeDetail">Close details ×</button>
       <p v-if="detailLoading" role="status">Loading template details…</p>
       <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
-      <template v-if="selected"><span class="eyebrow">{{ t("TEMPLATE DETAILS") }}</span><h2 id="template-detail-heading">{{ selected.name }}</h2><p>{{ selected.description }}</p><p>{{ selected.category?.name || t('Uncategorized') }} · {{ selected.tags.map(tag => tag.name).join(', ') }}</p><div v-for="price in selected.prices" :key="price.id" class="price-option"><strong>{{ displayPrice(price) }}</strong><span>{{ [price.rights.customize && t('Customize'), price.rights.publish && t('Publish'), price.rights.download && t('Download')].filter(Boolean).join(' · ') }}</span></div><p class="availability-note">{{ t("Preview, purchasing and customization will become available in a later release.") }}</p></template>
+      <template v-if="selected"><span class="eyebrow">{{ t("TEMPLATE DETAILS") }}</span><h2 id="template-detail-heading">{{ selected.name }}</h2><p>{{ selected.description }}</p><p>{{ selected.category?.name || t('Uncategorized') }} · {{ selected.tags.map(tag => tag.name).join(', ') }}</p><div v-for="price in selected.prices" :key="price.id" class="price-option"><strong>{{ displayPrice(price) }}</strong><span>{{ [price.rights.customize && t('Customize'), price.rights.publish && t('Publish'), price.rights.download && t('Download')].filter(Boolean).join(' · ') }}</span></div><p v-if="createGuestError" class="catalog-error" role="alert">{{ t(createGuestError) }}</p><button v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create" type="button" class="catalog-search-button guest-create-button" :disabled="creatingGuestGift" @click="createGuestGift">{{ creatingGuestGift ? t('guest.creatingGift') : t('guest.createGift') }}</button><p v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create" class="availability-note">{{ t('guest.temporaryGiftNote') }}</p><p v-else-if="selected.is_premium" class="availability-note">{{ t("Preview, purchasing and customization will become available in a later release.") }}</p></template>
     </section>
   </section>
 </template>
