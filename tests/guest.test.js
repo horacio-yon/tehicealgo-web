@@ -8,6 +8,7 @@ const originalFetch = globalThis.fetch
 const originalDocument = globalThis.document
 const originalLocalStorage = globalThis.localStorage
 const originalSessionStorage = globalThis.sessionStorage
+const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
 function fakeStorage() {
   const values = new Map()
   return {
@@ -23,6 +24,20 @@ afterEach(() => {
     if (value === undefined) delete globalThis[key]
     else globalThis[key] = value
   }
+  if (originalCrypto) Object.defineProperty(globalThis, 'crypto', originalCrypto)
+  else delete globalThis.crypto
+})
+
+test('guest device id fallback remains valid when Web Crypto is unavailable', async () => {
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined })
+  globalThis.localStorage = fakeStorage()
+  const { getGuestDeviceId: getFallbackDeviceId } = await import('../src/services/guest.js?without-web-crypto')
+
+  const id = getFallbackDeviceId()
+
+  assert.match(id, /^[A-Za-z0-9-]{20,80}$/)
+  assert.notEqual(id, 'device-')
+  assert.equal(globalThis.localStorage.getItem('manage-template.guest-device-id'), id)
 })
 
 test('guest countdown reaches zero exactly at the server expiry instant', () => {

@@ -23,10 +23,24 @@ export function getGuestDeviceId() {
   } catch { /* Private browsing may block persistent storage. */ }
 
   if (!memoryDeviceId) {
-    memoryDeviceId = globalThis.crypto?.randomUUID?.()
-      || 'device-' + Array.from(globalThis.crypto?.getRandomValues?.(new Uint8Array(16)) || [])
-        .map(value => value.toString(16).padStart(2, '0')).join('')
-      || 'device-' + Math.random().toString(36).slice(2) + Date.now().toString(36)
+    const validDeviceId = value => typeof value === 'string' && /^[A-Za-z0-9-]{20,80}$/.test(value)
+    try {
+      const randomUuid = globalThis.crypto?.randomUUID?.()
+      if (validDeviceId(randomUuid)) memoryDeviceId = randomUuid
+    } catch { /* Fall through to other random sources. */ }
+
+    if (!memoryDeviceId) {
+      try {
+        const randomBytes = globalThis.crypto?.getRandomValues?.(new Uint8Array(16))
+        const randomHex = Array.from(randomBytes || [])
+          .map(value => value.toString(16).padStart(2, '0')).join('')
+        if (randomHex.length === 32) memoryDeviceId = `device-${randomHex}`
+      } catch { /* Fall through when Web Crypto is unavailable. */ }
+    }
+
+    if (!memoryDeviceId) {
+      memoryDeviceId = `device-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
+    }
   }
   try { storage?.setItem(deviceIdKey, memoryDeviceId) } catch { /* The in-memory ID still works for this tab. */ }
 
