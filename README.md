@@ -90,6 +90,8 @@ Keep API calls in the service layer and access decisions in Laravel. Reuse the c
 
 See [the backend README](../manage_template/README.md) for the API, data model, preview/publication configuration, security limits and renderer deployment requirements. OpenAPI is maintained in the backend at `public/openapi.json`.
 
+For local setup, migration and seeder commands, feature flags, and the three development listeners, see the [local development guide](../manage_template/docs/DESARROLLO_LOCAL.md).
+
 The development frontend is normally served at `http://localhost:5173`, the application API at `http://localhost:8000`, and isolated previews at `http://127.0.0.1:8001`. The isolated host requires its own application listener and must remain separate from the authenticated application origin. No application listener or worker was started during the final documentation pass.
 
 Published local addresses use `{subdomain}.sites.localhost:8001` by default. Local hostname resolution and production DNS/TLS must be configured for the corresponding environment. Do not change existing environment files without checking their current settings.
