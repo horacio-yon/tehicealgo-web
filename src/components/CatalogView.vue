@@ -1,10 +1,11 @@
 <script setup>
 import { useLocale } from "../i18n.js"
 const { t, locale, setLocale } = useLocale()
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { catalogService, formatPrice } from '../services/catalog'
 import { guestService } from '../services/guest.js'
+import TemplateExperienceDetail from './TemplateExperienceDetail.vue'
 
 function displayPrice(price) { return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US')) }
 
@@ -14,6 +15,7 @@ const tags = ref([])
 const templates = ref([])
 const meta = ref(null)
 const selected = ref(null)
+const detailTrigger = ref(null)
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
@@ -49,7 +51,8 @@ async function load(page = 1) {
   }
 }
 
-async function openTemplate(template) {
+async function openTemplate(template, event) {
+  detailTrigger.value = event?.currentTarget || null
   const request = ++detailRequest
   detailError.value = ''
   selected.value = null
@@ -83,6 +86,7 @@ function closeDetail() {
   selected.value = null
   detailError.value = ''
   detailLoading.value = false
+  nextTick(() => detailTrigger.value?.focus())
 }
 
 function clearFilters() {
@@ -119,13 +123,14 @@ onUnmounted(() => { listRequest++; detailRequest++ })
       <div v-if="templates.length" class="template-grid">
         <article v-for="(template, index) in templates" :key="template.id" class="template-card">
           <div class="template-art" :class="'art-' + index % 3" aria-hidden="true"><span>{{ template.category?.name || t('Web template') }}</span><strong>{{ template.name }}</strong><div class="art-line"></div><div class="art-blocks"><i></i><i></i><i></i></div></div>
-          <div class="template-card-body"><div class="template-title"><h2>{{ template.name }}</h2><span class="tier-badge" :class="{ premium: template.is_premium }">{{ template.is_premium ? t('Premium') : t('Free') }}</span></div><p>{{ template.description }}</p><div class="template-card-bottom"><span>{{ template.is_premium ? template.prices.length ? displayPrice(template.prices[0]) : t('Pricing unavailable') : t('Free') }}</span><button class="text-button" @click="openTemplate(template)">View details →</button></div></div>
+          <div class="template-card-body"><div class="template-title"><h2>{{ template.name }}</h2><span class="tier-badge" :class="{ premium: template.is_premium }">{{ template.is_premium ? t('Premium') : t('Free') }}</span></div><p>{{ template.description }}</p><div class="template-card-bottom"><span>{{ template.is_premium ? template.prices.length ? displayPrice(template.prices[0]) : t('Pricing unavailable') : t('Free') }}</span><button class="text-button" @click="openTemplate(template, $event)">{{ t('View details') }} →</button></div></div>
         </article>
       </div>
       <div v-else-if="!loading && !error" class="catalog-empty"><h2>{{ t("No templates found.") }}</h2><p>{{ t("Try another search or clear the filters. Only published templates appear here.") }}</p><button type="button" class="text-button" @click="clearFilters">{{ t("Clear filters") }}</button></div>
       <nav v-if="meta && meta.last_page > 1" class="catalog-pagination" :aria-label='t("Catalog pages")'><button :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">← Previous</button><span>{{ t("Page") }} {{ meta.current_page }} {{ t("of") }} {{ meta.last_page }}</span><button :disabled="meta.current_page >= meta.last_page" @click="load(meta.current_page + 1)">Next →</button></nav>
     </div>
-    <section v-if="selected || detailLoading || detailError" class="template-detail" aria-labelledby="template-detail-heading" aria-live="polite">
+    <TemplateExperienceDetail v-if="selected?.capabilities?.product_details" :template="selected" @close="closeDetail" />
+    <section v-else-if="selected || detailLoading || detailError" class="template-detail" aria-labelledby="template-detail-heading" aria-live="polite">
       <button class="text-button close-detail" @click="closeDetail">Close details ×</button>
       <p v-if="detailLoading" role="status">Loading template details…</p>
       <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
