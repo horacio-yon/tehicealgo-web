@@ -13,12 +13,14 @@ const UserSubscriptionView = () => import('./components/UserSubscriptionView.vue
 const UserSettingsView = () => import('./components/UserSettingsView.vue')
 const ProjectEditor = () => import('./components/ProjectEditor.vue')
 const GuestProjectEditor = () => import('./components/GuestProjectEditor.vue')
+const PlanPricingView = () => import('./components/PlanPricingView.vue')
 
 const empty = { render: () => null }
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: empty, meta: { screen: 'home' } },
+    { path: '/pricing', component: PlanPricingView, meta: { screen: 'pricing', title: 'Plans and prices' } },
     ...['login', 'register', 'forgot-password', 'reset-password', 'catalog'].map(screen => ({ path: '/' + screen, component: empty, meta: { screen, guestOnly: ['login', 'register'].includes(screen) } })),
     { path: '/dashboard', component: UserDashboardLayout, meta: { screen: 'workspace', requiresAuth: true }, children: [
       { path: '', component: UserWorkspaceView, props: { mode: 'home' }, meta: { title: 'Home' } },

@@ -13,6 +13,8 @@ export const catalogService = {
   list: (filters) => api('/api/v1/templates?' + catalogQuery(filters)),
   detail: (slug) => api('/api/v1/templates/' + encodeURIComponent(slug)),
   experience: (slug, locale = 'es') => api('/api/v1/templates/' + encodeURIComponent(slug) + '/experience?locale=' + encodeURIComponent(locale)),
+  planAvailability: () => api('/api/v1/plans/availability'),
+  plans: (locale = 'es') => api('/api/v1/plans?locale=' + encodeURIComponent(locale)),
   categories: () => api('/api/v1/categories?per_page=48'),
   tags: () => api('/api/v1/tags?per_page=48'),
 }

@@ -6,6 +6,7 @@ import { catalogService, formatPrice } from '../services/catalog.js'
 const { t, locale, setLocale } = useLocale()
 const { theme, toggleTheme } = useTheme()
 const templates = ref([])
+const plansAvailable = ref(false)
 const loading = ref(true)
 const error = ref('')
 const g = key => t('gifts.' + key)
@@ -16,7 +17,11 @@ async function load() {
   catch (failure) { error.value = failure.message }
   finally { loading.value = false }
 }
-onMounted(load)
+async function loadPlanAvailability() {
+  try { plansAvailable.value = (await catalogService.planAvailability()).available === true }
+  catch { plansAvailable.value = false }
+}
+onMounted(() => { load(); loadPlanAvailability() })
 </script>
 
 <template>
@@ -24,7 +29,7 @@ onMounted(load)
     <a class="gift-skip" href="#collection">{{ g('all') }}</a>
     <nav class="gift-nav" :aria-label="t('Navigation')">
       <a class="gift-brand" href="/" aria-label="Manage Template"><span class="gift-logo">m<span>✳</span></span><span>manage<br><b>template</b></span></a>
-      <div class="gift-links"><a href="/catalog">{{ t('Collection') }}</a><a href="#how">{{ g('how') }}</a><a href="#plans">{{ t('Plans') }}</a></div>
+      <div class="gift-links"><a href="/catalog">{{ t('Collection') }}</a><a href="#how">{{ g('how') }}</a><a v-if="plansAvailable" href="/pricing">{{ t('Plans') }}</a></div>
       <div class="gift-controls"><div class="gift-languages" :aria-label="t('Language')"><button v-for="language in ['es','en']" :key="language" :aria-pressed="locale === language" @click="setLocale(language)">{{ language.toUpperCase() }}</button></div><button class="gift-theme" :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')" @click="toggleTheme"><i :class="['pi', theme === 'dark' ? 'pi-sun' : 'pi-moon']" aria-hidden="true"></i></button><a class="gift-login" href="/login">{{ t('Sign in') }} ↗</a></div>
     </nav>
     <header class="gift-hero">
@@ -40,11 +45,20 @@ onMounted(load)
       <p v-else class="gift-state">{{ t('No templates found.') }}</p>
     </section>
     <section id="how" class="gift-process gift-section"><div class="gift-process-intro"><span class="gift-kicker">{{ g('processLabel') }}</span><h2>{{ g('processTitle') }}</h2><span class="process-doodle" aria-hidden="true">♡ ↗</span></div><div><article v-for="step in [1,2,3]" :key="step" class="gift-step"><span>0{{ step }}</span><div><h3>{{ g('step'+step) }}</h3><p>{{ g('body'+step) }}</p></div></article><p class="gift-availability"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ g('availability') }}</p></div></section>
-    <section id="plans" class="gift-section gift-plans"><div><span class="gift-kicker">{{ g('plansLabel') }}</span><h2>{{ g('plansTitle') }}</h2><p>{{ g('plansBody') }}</p><a class="gift-text-link" href="/catalog">{{ g('explore') }} ↗</a></div><div class="gift-plan-list"><article><h3>{{ g('guest') }}</h3><span>{{ g('guestBody') }}</span></article><article v-for="plan in ['Gold','Platinum']" :key="plan"><h3>{{ plan }}</h3><span>{{ g('soon') }}</span></article></div></section>
+    <section v-if="plansAvailable" id="plans" class="gift-section gift-plans"><div><span class="gift-kicker">{{ g('plansLabel') }}</span><h2>{{ g('plansTitle') }}</h2><p>{{ g('plansBody') }}</p></div><div class="gift-plan-list"><a class="gift-pricing-card" href="/pricing"><span>{{ g('plansLabel') }}</span><strong>{{ g('viewPlans') }}</strong><small>{{ g('pricingNote') }}</small><i aria-hidden="true">↗</i></a></div></section>
     <section class="gift-section gift-faq"><h2>{{ g('faqTitle') }}</h2><div><details v-for="n in [1,2,3]" :key="n"><summary>{{ g('q'+n) }}<span aria-hidden="true">+</span></summary><p>{{ g('a'+n) }}</p></details></div></section>
     <section class="gift-final"><span aria-hidden="true">✳</span><h2>{{ g('final') }}</h2><a class="gift-button" href="/catalog">{{ g('explore') }} ↗</a></section>
-    <footer class="gift-footer"><div><a class="gift-brand" href="/">m. / Manage Template</a><p>{{ g('footer') }}</p></div><nav :aria-label="t('Navigation')"><a href="/catalog">{{ t('Collection') }}</a><a href="#plans">{{ t('Plans') }}</a><a href="/login">{{ t('Sign in') }}</a></nav><small>© {{ new Date().getFullYear() }} Manage Template</small></footer>
+    <footer class="gift-footer"><div><a class="gift-brand" href="/">m. / Manage Template</a><p>{{ g('footer') }}</p></div><nav :aria-label="t('Navigation')"><a href="/catalog">{{ t('Collection') }}</a><a v-if="plansAvailable" href="/pricing">{{ t('Plans') }}</a><a href="/login">{{ t('Sign in') }}</a></nav><small>© {{ new Date().getFullYear() }} Manage Template</small></footer>
   </div>
 </template>
 
 <style src="./gift-landing.css"></style>
+<style scoped>
+.gift-pricing-card{position:relative;display:grid;gap:14px;min-height:150px;align-content:center;padding:28px 60px 28px 25px;border:1px solid var(--gift-line);border-radius:12px;color:var(--gift-ink);background:var(--gift-soft)}
+.gift-pricing-card:hover{transform:translateY(-3px)}
+.gift-pricing-card:focus-visible{outline:3px solid var(--gift-accent);outline-offset:5px}
+.gift-pricing-card>span{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--gift-muted)}
+.gift-pricing-card>strong{font:26px Georgia}
+.gift-pricing-card>small{font-size:11px;line-height:1.6;color:var(--gift-muted)}
+.gift-pricing-card>i{position:absolute;right:24px;top:calc(50% - 10px);font-style:normal;font-size:24px;color:var(--gift-accent)}
+</style>
