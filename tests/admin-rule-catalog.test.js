@@ -106,6 +106,61 @@ test('the catalog screen follows the backend flag and exposes no checkout action
   assert.doesNotMatch(component, /checkout\.methods|createCheckout|paymentGateway|Buy now/i)
 })
 
+test('Spanish catalog copy has no replacement characters in words or malformed punctuation', async () => {
+  const locale = JSON.parse(
+    await readFile(new URL('../src/locales/es.json', import.meta.url), 'utf8'),
+  )
+  const malformedCopy = Object.entries(locale).filter(
+    ([, value]) =>
+      typeof value === 'string' &&
+      (/\p{L}\?\p{L}/u.test(value) ||
+        /(?:^|\s)\?(?=\p{Lu})/u.test(value) ||
+        /\s\?\s+\p{L}/u.test(value)),
+  )
+
+  assert.deepEqual(malformedCopy, [])
+})
+
+test('plan prices are easy to open from the plan row and appear before rules', async () => {
+  const component = await readFile(
+    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    'utf8',
+  )
+  const plansTab = component.indexOf('<TabPanel value="plans">')
+  const planRowPricesAction = component.indexOf(':label="t(\'Prices\')"', plansTab)
+  const planConfigDialog = component.indexOf('v-model:visible="planDialog"')
+  const pricesSection = component.indexOf("t('Plan price records')", planConfigDialog)
+  const assignedFeatureSetsSection = component.indexOf(
+    "t('Assigned feature sets')",
+    planConfigDialog,
+  )
+  const overridesSection = component.indexOf("t('Plan rule overrides')", planConfigDialog)
+
+  assert.ok(planRowPricesAction > plansTab)
+  assert.match(
+    component.slice(planRowPricesAction, planRowPricesAction + 220),
+    /@click="openPlan\(data\)"/,
+  )
+  assert.ok(pricesSection < assignedFeatureSetsSection)
+  assert.ok(pricesSection < overridesSection)
+})
+
+test('catalog notice uses the theme-aware information tokens for readable contrast', async () => {
+  const component = await readFile(
+    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    'utf8',
+  )
+  const noticeStyles = component.slice(
+    component.indexOf('.catalog-notice {'),
+    component.indexOf('.tab-count {'),
+  )
+
+  assert.match(noticeStyles, /border-bottom:\s*1px solid var\(--app-info-border\)/)
+  assert.match(noticeStyles, /background:\s*var\(--app-info-background\)/)
+  assert.match(noticeStyles, /color:\s*var\(--app-info-color\)/)
+  assert.match(noticeStyles, /\.catalog-notice \.pi\s*\{\s*color:\s*var\(--app-info-color\)/)
+})
+
 test('a disabled catalog endpoint is surfaced as a not-found API state', async (context) => {
   const previousFetch = globalThis.fetch
   context.after(() => {

@@ -787,10 +787,16 @@ onMounted(load)
                       :severity="data.is_public ? 'info' : 'secondary'"
                     /></div></template
               ></Column>
-              <Column :header="t('Actions')" style="width: 13rem"
+              <Column :header="t('Actions')" style="width: 17rem"
                 ><template #body="{ data }"
                   ><div class="table-actions">
-                    <Button :label="t('Configure')" size="small" @click="openPlan(data)" /><Button
+                    <Button
+                      :label="t('Prices')"
+                      icon="pi pi-tag"
+                      size="small"
+                      text
+                      @click="openPlan(data)"
+                    /><Button :label="t('Configure')" size="small" @click="openPlan(data)" /><Button
                       icon="pi pi-pencil"
                       :aria-label="`${t('Edit')} ${data.name}`"
                       text
@@ -1223,6 +1229,72 @@ onMounted(load)
         <section class="plan-config-section">
           <div class="surface-heading">
             <div>
+              <h3>{{ t('Plan price records') }}</h3>
+              <p>
+                {{
+                  t(
+                    'Amounts are stored in minor currency units. New entries are inactive and unconfirmed by default.',
+                  )
+                }}
+              </p>
+            </div>
+            <Button
+              :label="t('Add price record')"
+              icon="pi pi-plus"
+              size="small"
+              @click="editPrice()"
+            />
+          </div>
+          <DataTable
+            :value="prices"
+            data-key="id"
+            responsive-layout="scroll"
+            :empty-message="t('No price records. Price is pending until an amount is confirmed.')"
+          >
+            <Column field="currency" :header="t('Price')"
+              ><template #body="{ data }"
+                ><strong>{{ moneyMinor(data.amount_minor, data.currency) }}</strong
+                ><small class="price-currency">{{ data.currency }}</small></template
+              ></Column
+            >
+            <Column field="billing_mode" :header="t('Billing mode')"
+              ><template #body="{ data }"
+                >{{ t(data.billing_mode)
+                }}<small v-if="data.period_days" class="price-currency"
+                  >{{ data.period_days }} {{ t('days') }}</small
+                ></template
+              ></Column
+            >
+            <Column :header="t('Credits')"
+              ><template #body="{ data }">{{
+                data.credits_included ?? t('None')
+              }}</template></Column
+            >
+            <Column :header="t('Status')"
+              ><template #body="{ data }"
+                ><div class="status-stack">
+                  <Tag
+                    :value="t(data.is_active ? 'Active' : 'Inactive')"
+                    :severity="data.is_active ? 'success' : 'secondary'"
+                  /><Tag
+                    :value="t(data.is_confirmed ? 'Confirmed' : 'Unconfirmed')"
+                    :severity="data.is_confirmed ? 'info' : 'warn'"
+                  /></div></template
+            ></Column>
+            <Column :header="t('Actions')"
+              ><template #body="{ data }"
+                ><Button
+                  icon="pi pi-pencil"
+                  :label="t('Edit')"
+                  size="small"
+                  text
+                  @click="editPrice(data)" /></template
+            ></Column>
+          </DataTable>
+        </section>
+        <section class="plan-config-section">
+          <div class="surface-heading">
+            <div>
               <h3>{{ t('Assigned feature sets') }}</h3>
               <p>{{ t('Package rules are resolved before plan overrides.') }}</p>
             </div>
@@ -1389,72 +1461,6 @@ onMounted(load)
             </p>
           </div>
         </section>
-        <section class="plan-config-section">
-          <div class="surface-heading">
-            <div>
-              <h3>{{ t('Plan price records') }}</h3>
-              <p>
-                {{
-                  t(
-                    'Amounts are stored in minor currency units. New entries are inactive and unconfirmed by default.',
-                  )
-                }}
-              </p>
-            </div>
-            <Button
-              :label="t('Add price record')"
-              icon="pi pi-plus"
-              size="small"
-              @click="editPrice()"
-            />
-          </div>
-          <DataTable
-            :value="prices"
-            data-key="id"
-            responsive-layout="scroll"
-            :empty-message="t('No price records. Price is pending until an amount is confirmed.')"
-          >
-            <Column field="currency" :header="t('Price')"
-              ><template #body="{ data }"
-                ><strong>{{ moneyMinor(data.amount_minor, data.currency) }}</strong
-                ><small class="price-currency">{{ data.currency }}</small></template
-              ></Column
-            >
-            <Column field="billing_mode" :header="t('Billing mode')"
-              ><template #body="{ data }"
-                >{{ t(data.billing_mode)
-                }}<small v-if="data.period_days" class="price-currency"
-                  >{{ data.period_days }} {{ t('days') }}</small
-                ></template
-              ></Column
-            >
-            <Column :header="t('Credits')"
-              ><template #body="{ data }">{{
-                data.credits_included ?? t('None')
-              }}</template></Column
-            >
-            <Column :header="t('Status')"
-              ><template #body="{ data }"
-                ><div class="status-stack">
-                  <Tag
-                    :value="t(data.is_active ? 'Active' : 'Inactive')"
-                    :severity="data.is_active ? 'success' : 'secondary'"
-                  /><Tag
-                    :value="t(data.is_confirmed ? 'Confirmed' : 'Unconfirmed')"
-                    :severity="data.is_confirmed ? 'info' : 'warn'"
-                  /></div></template
-            ></Column>
-            <Column :header="t('Actions')"
-              ><template #body="{ data }"
-                ><Button
-                  icon="pi pi-pencil"
-                  :label="t('Edit')"
-                  size="small"
-                  text
-                  @click="editPrice(data)" /></template
-            ></Column>
-          </DataTable>
-        </section>
       </div>
       <template #footer
         ><Button :label="t('Done')" severity="secondary" outlined @click="closePlan"
@@ -1583,14 +1589,14 @@ onMounted(load)
   gap: 10px;
   align-items: flex-start;
   padding: 15px 20px;
-  border-bottom: 1px solid var(--p-content-border-color);
-  background: var(--p-surface-50);
-  color: var(--p-text-muted-color);
+  border-bottom: 1px solid var(--app-info-border);
+  background: var(--app-info-background);
+  color: var(--app-info-color);
   font-size: 12px;
   line-height: 1.6;
 }
 .catalog-notice .pi {
-  color: var(--p-primary-color);
+  color: var(--app-info-color);
   margin-top: 2px;
 }
 .tab-count {
