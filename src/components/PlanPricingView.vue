@@ -101,6 +101,37 @@ function benefitValue(benefit) {
   return planBenefitValue(benefit, locale.value, t)
 }
 
+function planTone(plan) {
+  const key = String(plan?.key || '').toLowerCase()
+  if (key === 'guest' || key === 'invitado') return 'guest'
+  if (key === 'gold' || key === 'platinum') return key
+  return 'standard'
+}
+
+function planIcon(plan) {
+  return {
+    guest: 'pi-compass',
+    gold: 'pi-crown',
+    platinum: 'pi-star',
+    standard: 'pi-sparkles',
+  }[planTone(plan)]
+}
+
+function planDescription(plan) {
+  if (typeof plan?.description === 'string' && plan.description.trim()) {
+    return plan.description
+  }
+
+  const descriptions = {
+    guest: 'plan.description.guest',
+    invitado: 'plan.description.guest',
+    gold: 'plan.description.gold',
+    platinum: 'plan.description.platinum',
+  }
+  const descriptionKey = descriptions[String(plan?.key || '').toLowerCase()]
+  return descriptionKey ? t(descriptionKey) : ''
+}
+
 function pricingAction(plan) {
   if (!auth.user && subscriptionOptionsState.value === 'anonymous') {
     return checkoutActionForPlan(plan.key, { gold_links: [], upgrade_available: false })
@@ -706,197 +737,213 @@ onUnmounted(() => {
     </nav>
 
     <main class="pricing-wrap pricing-main" aria-labelledby="pricing-title">
-      <header class="pricing-heading">
-        <span class="pricing-eyebrow">{{ t('Compare plans') }}</span>
-        <h1 id="pricing-title">{{ t('Plans and prices') }}</h1>
-        <p>{{ t('Compare plans and continue to a secure card checkout when it is available.') }}</p>
-      </header>
+      <section class="pricing-section" :aria-label="t('Public plans')">
+        <header class="pricing-heading">
+          <span class="pricing-eyebrow">{{ t('pricing.eyebrow') }}</span>
+          <h1 id="pricing-title">{{ t('pricing.headline') }}</h1>
+          <p>{{ t('pricing.description') }}</p>
+        </header>
+        <Message
+          v-if="returnConfirmation"
+          severity="success"
+          :closable="false"
+          role="status"
+          class="pricing-message"
+        >
+          {{ t('Your payment is confirmed and your access period is active.') }}
+        </Message>
+        <Message
+          v-if="checkoutState === 'succeeded'"
+          severity="success"
+          :closable="false"
+          role="status"
+          class="pricing-message"
+        >
+          {{ checkoutMessage }}
+        </Message>
 
-      <Message
-        v-if="returnConfirmation"
-        severity="success"
-        :closable="false"
-        role="status"
-        class="pricing-message"
-      >
-        {{ t('Your payment is confirmed and your access period is active.') }}
-      </Message>
-      <Message
-        v-if="checkoutState === 'succeeded'"
-        severity="success"
-        :closable="false"
-        role="status"
-        class="pricing-message"
-      >
-        {{ checkoutMessage }}
-      </Message>
-
-      <div v-if="state === 'loading'" class="pricing-state" role="status" aria-live="polite">
-        <ProgressSpinner aria-hidden="true" />
-        <span>{{ t('Loading plans...') }}</span>
-      </div>
-      <Message
-        v-else-if="state === 'error'"
-        severity="error"
-        :closable="false"
-        role="alert"
-        class="pricing-message"
-      >
-        <div class="pricing-message-content">
-          <span>{{ t('The public plan catalog could not be loaded.') }}</span><Button
-            text
-            :label="t('Try again')"
-            @click="load"
-          />
+        <div v-if="state === 'loading'" class="pricing-state" role="status" aria-live="polite">
+          <ProgressSpinner aria-hidden="true" />
+          <span>{{ t('Loading plans...') }}</span>
         </div>
-      </Message>
-      <Message
-        v-else-if="state === 'unavailable'"
-        severity="info"
-        :closable="false"
-        class="pricing-message"
-      >
-        {{ t('Plan information is not available yet.') }}
-      </Message>
-      <Message
-        v-else-if="state === 'empty'"
-        severity="info"
-        :closable="false"
-        class="pricing-message"
-      >
-        {{ t('No public plans are available yet.') }}
-      </Message>
+        <Message
+          v-else-if="state === 'error'"
+          severity="error"
+          :closable="false"
+          role="alert"
+          class="pricing-message"
+        >
+          <div class="pricing-message-content">
+            <span>{{ t('The public plan catalog could not be loaded.') }}</span><Button
+              text
+              class="pricing-inline-action"
+              :label="t('Try again')"
+              @click="load"
+            />
+          </div>
+        </Message>
+        <Message
+          v-else-if="state === 'unavailable'"
+          severity="info"
+          :closable="false"
+          class="pricing-message"
+        >
+          {{ t('Plan information is not available yet.') }}
+        </Message>
+        <Message
+          v-else-if="state === 'empty'"
+          severity="info"
+          :closable="false"
+          class="pricing-message"
+        >
+          {{ t('No public plans are available yet.') }}
+        </Message>
 
-      <section v-else class="pricing-grid" :aria-label="t('Public plans')">
-        <Card v-for="plan in plans" :key="plan.key" class="pricing-card">
-          <template #content>
-            <header class="pricing-card-heading">
-              <Tag v-if="plan.badge" :value="plan.badge" severity="contrast" />
-              <h2>{{ plan.name }}</h2>
-            </header>
+        <section v-else class="pricing-grid">
+          <Card
+            v-for="plan in plans"
+            :key="plan.key"
+            :class="['pricing-card', 'pricing-card--' + planTone(plan)]"
+          >
+            <template #content>
+              <header class="pricing-card-heading">
+                <span class="pricing-plan-icon" aria-hidden="true">
+                  <i :class="['pi', planIcon(plan)]"></i>
+                </span>
+                <div class="pricing-plan-copy">
+                  <div class="pricing-plan-title-row">
+                    <h2>{{ plan.name }}</h2>
+                    <Tag
+                      v-if="plan.badge"
+                      class="pricing-plan-badge"
+                      :value="plan.badge"
+                      severity="contrast"
+                    />
+                  </div>
+                  <p v-if="planDescription(plan)" class="pricing-plan-description">
+                    {{ planDescription(plan) }}
+                  </p>
+                </div>
+              </header>
 
-            <section class="pricing-price-block" :aria-label="t('Plan price')">
-              <strong v-if="priceState(plan) === 'free_reference'" class="pricing-price-status">{{
-                t('Free reference')
-              }}</strong>
-              <strong v-else-if="priceState(plan) === 'pending'" class="pricing-price-status">{{
-                t('Price pending')
-              }}</strong>
-              <div v-else class="pricing-price-list">
-                <article v-for="price in plan.prices" :key="price.id" class="pricing-price-entry">
-                  <strong>{{ displayPrice(price) }}</strong>
-                  <span>{{ billingMode(price.billing_mode) }}</span>
-                  <small v-if="displayPeriod(price)">{{ displayPeriod(price) }}</small>
-                  <small v-if="price.credits_included !== null"
-                    >{{ price.credits_included }}
-                    {{ t(price.credits_included === 1 ? 'credit' : 'credits') }}</small
-                  >
-                  <Button
-                    v-if="isCardCheckoutAvailable(price) && pricingAction(plan) === 'purchase'"
-                    class="pricing-continue-button"
-                    :label="t('Continue to payment')"
-                    icon="pi pi-arrow-right"
-                    icon-pos="right"
-                    :disabled="checkoutBusy || checkoutState === 'pending'"
-                    @click="startPayment(price, plan)"
-                  />
-                  <Button
-                    v-else-if="
-                      isCardCheckoutAvailable(price) && pricingAction(plan) === 'renew_gold'
-                    "
-                    class="pricing-continue-button"
-                    :label="t('Renew Gold')"
-                    :disabled="checkoutBusy || checkoutState === 'pending'"
-                    @click="startPayment(price, plan, 'renew_gold')"
-                  />
-                  <Button
-                    v-else-if="
-                      isCardCheckoutAvailable(price) && pricingAction(plan) === 'upgrade_platinum'
-                    "
-                    class="pricing-continue-button"
-                    :label="t('Upgrade to Platinum')"
-                    :disabled="checkoutBusy || checkoutState === 'pending'"
-                    @click="startPayment(price, plan, 'upgrade_platinum')"
-                  />
-                  <small
-                    v-else-if="
-                      isCardCheckoutAvailable(price) && subscriptionOptionsState === 'loading'
-                    "
-                    class="pricing-checkout-pending"
-                    >{{ t('Checking your subscription options...') }}</small
-                  >
-                  <small
-                    v-else-if="
-                      isCardCheckoutAvailable(price) &&
-                      subscriptionOptionsState === 'error' &&
-                      auth.user
-                    "
-                    class="pricing-checkout-pending"
-                    >{{
-                      t(
-                        'Subscription options could not be verified. Refresh the plan list and try again.',
-                      )
-                    }}</small
-                  >
-                  <small
-                    v-else-if="
-                      isCardCheckoutAvailable(price) &&
-                      goldLinks.length &&
-                      plan.key === 'platinum' &&
-                      !subscriptionOptions.upgrade_available
-                    "
-                    class="pricing-checkout-pending"
-                    >{{ t('A Platinum upgrade is not available for this account yet.') }}</small
-                  >
-                  <small v-if="!isCardCheckoutAvailable(price)" class="pricing-checkout-pending">{{
-                    t('Card checkout is not available for this price yet.')
-                  }}</small>
-                </article>
-              </div>
-              <p class="pricing-checkout-note">
-                {{
-                  t(
-                    'The amount is verified by Manage Template when the payment attempt is created.',
-                  )
-                }}
-              </p>
-            </section>
-
-            <section class="pricing-benefits" :aria-label="t('Included benefits')">
-              <h3>{{ t('Benefits') }}</h3>
-              <ul v-if="plan.benefits.length">
-                <li v-for="benefit in plan.benefits" :key="benefit.key">
-                  <i class="pi pi-check-circle" aria-hidden="true"></i>
-                  <span class="pricing-benefit-copy">
-                    <strong>{{ benefit.label }}</strong>
-                    <small v-if="benefit.description">{{ benefit.description }}</small>
+              <section class="pricing-price-block" :aria-label="t('Plan price')">
+                <strong v-if="priceState(plan) === 'free_reference'" class="pricing-price-status">{{
+                  t('Free reference')
+                }}</strong>
+                <strong v-else-if="priceState(plan) === 'pending'" class="pricing-price-status">{{
+                  t('Price pending')
+                }}</strong>
+                <div v-else class="pricing-price-list">
+                  <article v-for="price in plan.prices" :key="price.id" class="pricing-price-entry">
+                    <strong class="pricing-price-amount">{{ displayPrice(price) }}</strong>
+                    <div class="pricing-price-details">
+                      <span>{{ billingMode(price.billing_mode) }}</span>
+                      <small v-if="displayPeriod(price)">{{ displayPeriod(price) }}</small>
+                      <small v-if="price.credits_included !== null"
+                        >{{ price.credits_included }}
+                        {{ t(price.credits_included === 1 ? 'credit' : 'credits') }}</small
+                      >
+                    </div>
+                    <Button
+                      v-if="isCardCheckoutAvailable(price) && pricingAction(plan) === 'purchase'"
+                      class="pricing-continue-button"
+                      :label="t('Continue to payment')"
+                      icon="pi pi-arrow-right"
+                      icon-pos="right"
+                      :disabled="checkoutBusy || checkoutState === 'pending'"
+                      @click="startPayment(price, plan)"
+                    />
+                    <Button
+                      v-else-if="
+                        isCardCheckoutAvailable(price) && pricingAction(plan) === 'renew_gold'
+                      "
+                      class="pricing-continue-button"
+                      :label="t('Renew Gold')"
+                      :disabled="checkoutBusy || checkoutState === 'pending'"
+                      @click="startPayment(price, plan, 'renew_gold')"
+                    />
+                    <Button
+                      v-else-if="
+                        isCardCheckoutAvailable(price) && pricingAction(plan) === 'upgrade_platinum'
+                      "
+                      class="pricing-continue-button"
+                      :label="t('Upgrade to Platinum')"
+                      :disabled="checkoutBusy || checkoutState === 'pending'"
+                      @click="startPayment(price, plan, 'upgrade_platinum')"
+                    />
                     <small
-                      v-if="benefit.requires_template_capability"
-                      class="pricing-template-note"
-                      >{{ t('Template support may limit this plan maximum.') }}</small
+                      v-else-if="
+                        isCardCheckoutAvailable(price) && subscriptionOptionsState === 'loading'
+                      "
+                      class="pricing-checkout-pending"
+                      >{{ t('Checking your subscription options...') }}</small
                     >
-                  </span>
-                  <Tag :value="benefitValue(benefit)" severity="secondary" />
-                </li>
-              </ul>
-              <p v-else class="pricing-no-benefits">
-                {{ t('No public benefits are listed for this plan yet.') }}
-              </p>
-            </section>
-          </template>
-        </Card>
+                    <small
+                      v-else-if="
+                        isCardCheckoutAvailable(price) &&
+                        subscriptionOptionsState === 'error' &&
+                        auth.user
+                      "
+                      class="pricing-checkout-pending"
+                      >{{
+                        t(
+                          'Subscription options could not be verified. Refresh the plan list and try again.',
+                        )
+                      }}</small
+                    >
+                    <small
+                      v-else-if="
+                        isCardCheckoutAvailable(price) &&
+                        goldLinks.length &&
+                        plan.key === 'platinum' &&
+                        !subscriptionOptions.upgrade_available
+                      "
+                      class="pricing-checkout-pending"
+                      >{{ t('A Platinum upgrade is not available for this account yet.') }}</small
+                    >
+                    <small
+                      v-if="!isCardCheckoutAvailable(price)"
+                      class="pricing-checkout-pending"
+                      >{{ t('Card checkout is not available for this price yet.') }}</small
+                    >
+                  </article>
+                </div>
+              </section>
+
+              <section class="pricing-benefits" :aria-label="t('Included benefits')">
+                <h3>{{ t('Benefits') }}</h3>
+                <ul v-if="plan.benefits.length">
+                  <li v-for="benefit in plan.benefits" :key="benefit.key">
+                    <i class="pi pi-check-circle" aria-hidden="true"></i>
+                    <span class="pricing-benefit-copy">
+                      <span class="pricing-benefit-summary">
+                        <strong>{{ benefit.label }}</strong>
+                        <small class="pricing-benefit-value">{{ benefitValue(benefit) }}</small>
+                      </span>
+                      <small v-if="benefit.description">{{ benefit.description }}</small>
+                    </span>
+                  </li>
+                </ul>
+                <p v-else class="pricing-no-benefits">
+                  {{ t('No public benefits are listed for this plan yet.') }}
+                </p>
+              </section>
+            </template>
+          </Card>
+        </section>
+        <p
+          v-if="
+            state === 'ready' &&
+            plans.some((plan) =>
+              plan.benefits.some((benefit) => benefit.value_scope === 'plan_maximum'),
+            )
+          "
+          class="pricing-footnote"
+        >
+          <i class="pi pi-info-circle" aria-hidden="true"></i>
+          <span>{{ t('A plan maximum may be lower for a specific template.') }}</span>
+        </p>
       </section>
-      <p
-        v-if="
-          state === 'ready' &&
-          plans.some((plan) =>
-            plan.benefits.some((benefit) => benefit.value_scope === 'plan_maximum'),
-          )
-        "
-        class="pricing-footnote"
-      >
-        {{ t('A plan maximum may be lower for a specific template.') }}
-      </p>
     </main>
 
     <Dialog
@@ -1032,16 +1079,76 @@ onUnmounted(() => {
 
 <style scoped>
 .plan-pricing-page {
+  --pricing-muted-color: var(--app-text-muted, var(--p-text-muted-color));
+  --pricing-brand-accent: var(--p-primary-800);
+  --pricing-action-background: var(--p-primary-800);
+  --pricing-action-hover-background: var(--p-primary-900);
+  --pricing-action-foreground: var(--p-surface-0);
+  --pricing-gold-accent: #826536;
+  --pricing-gold-on-accent: #fff;
+  --pricing-gold-surface: color-mix(
+    in srgb,
+    var(--pricing-gold-accent) 5%,
+    var(--app-surface-card, var(--p-content-background))
+  );
+  --pricing-gold-border: color-mix(
+    in srgb,
+    var(--pricing-gold-accent) 28%,
+    var(--p-content-border-color)
+  );
+  --pricing-platinum-accent: #706780;
+  --pricing-platinum-surface: color-mix(
+    in srgb,
+    var(--pricing-platinum-accent) 5%,
+    var(--app-surface-card, var(--p-content-background))
+  );
+  --pricing-platinum-border: color-mix(
+    in srgb,
+    var(--pricing-platinum-accent) 25%,
+    var(--p-content-border-color)
+  );
   min-height: 100vh;
-  background: var(--p-surface-50);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-page-background, var(--p-surface-50));
   color: var(--p-text-color);
 }
+:global([data-theme='dark']) .plan-pricing-page {
+  --pricing-brand-accent: var(--p-primary-300);
+  --pricing-action-background: var(--p-primary-400);
+  --pricing-action-hover-background: var(--p-primary-300);
+  --pricing-action-foreground: var(--p-surface-950);
+  --pricing-gold-accent: #d9c18e;
+  --pricing-gold-on-accent: #23231f;
+  --pricing-gold-surface: color-mix(
+    in srgb,
+    var(--pricing-gold-accent) 8%,
+    var(--app-surface-card, var(--p-surface-900))
+  );
+  --pricing-gold-border: color-mix(
+    in srgb,
+    var(--pricing-gold-accent) 33%,
+    var(--p-content-border-color)
+  );
+  --pricing-platinum-accent: #c8bfd9;
+  --pricing-platinum-surface: color-mix(
+    in srgb,
+    var(--pricing-platinum-accent) 7%,
+    var(--app-surface-card, var(--p-surface-900))
+  );
+  --pricing-platinum-border: color-mix(
+    in srgb,
+    var(--pricing-platinum-accent) 29%,
+    var(--p-content-border-color)
+  );
+}
 .pricing-wrap {
-  width: min(1160px, calc(100% - 40px));
+  width: min(1240px, calc(100% - 48px));
   margin-inline: auto;
 }
 .pricing-nav {
-  min-height: 82px;
+  min-height: 78px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1058,85 +1165,131 @@ onUnmounted(() => {
   text-decoration: none;
 }
 .pricing-brand > span {
-  font: 700 34px Georgia;
-  color: var(--p-primary-color);
+  color: var(--pricing-brand-accent);
+  font:
+    700 33px/1 Georgia,
+    serif;
+  letter-spacing: -0.08em;
 }
 .pricing-controls {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 .pricing-languages {
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 .pricing-languages button {
+  min-height: 36px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--p-text-muted-color);
-  padding: 8px 9px;
+  color: var(--pricing-muted-color);
+  padding: 7px 9px;
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+  transition:
+    color 200ms ease,
+    background-color 200ms ease;
+}
+.pricing-languages button:hover {
+  background: color-mix(in srgb, var(--p-primary-color) 7%, transparent);
+  color: var(--p-text-color);
 }
 .pricing-languages button[aria-pressed='true'] {
-  color: var(--p-primary-color);
+  color: var(--pricing-brand-accent);
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
-.pricing-languages button:focus-visible,
-.pricing-back-link:focus-visible,
-.pricing-brand:focus-visible {
-  outline: 3px solid var(--p-primary-color);
-  outline-offset: 4px;
+.pricing-controls :deep(.p-button) {
+  width: 38px;
+  height: 38px;
+  color: var(--pricing-muted-color);
+}
+.pricing-controls :deep(.p-button:hover) {
+  color: var(--p-text-color);
 }
 .pricing-back-link {
-  color: var(--p-primary-color);
+  color: var(--pricing-brand-accent);
   font-size: 13px;
   font-weight: 650;
   text-decoration: none;
+  transition: color 180ms ease;
+}
+.pricing-back-link:hover,
+.pricing-footer a:hover {
+  color: var(--pricing-brand-accent);
+}
+.pricing-languages button:focus-visible,
+.pricing-back-link:focus-visible,
+.pricing-brand:focus-visible,
+.pricing-controls :deep(.p-button:focus-visible) {
+  outline: 3px solid var(--pricing-brand-accent);
+  outline-offset: 3px;
 }
 .pricing-main {
-  padding-block: clamp(44px, 7vw, 84px) 72px;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding-block: clamp(64px, 8vw, 104px) 78px;
+}
+.pricing-section {
+  width: 100%;
+  min-width: 0;
 }
 .pricing-heading {
-  max-width: 680px;
-  margin: 0 auto 42px;
+  max-width: 780px;
+  margin: 0 auto 56px;
   text-align: center;
 }
 .pricing-eyebrow {
-  color: var(--p-primary-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--pricing-muted-color);
   font-size: 11px;
   font-weight: 750;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.16em;
+  line-height: 1.4;
   text-transform: uppercase;
 }
+.pricing-eyebrow::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pricing-brand-accent);
+  content: '';
+}
 .pricing-heading h1 {
-  margin: 14px 0 12px;
-  font-size: clamp(34px, 5vw, 52px);
-  line-height: 1.08;
-  letter-spacing: -0.04em;
+  margin: 17px 0 17px;
+  font-size: clamp(38px, 5vw, 52px);
+  font-weight: 680;
+  line-height: 1.03;
+  letter-spacing: -0.06em;
+  text-wrap: balance;
 }
 .pricing-heading p {
-  margin: 0;
-  color: var(--p-text-muted-color);
-  font-size: 15px;
-  line-height: 1.65;
+  max-width: 620px;
+  margin: 0 auto;
+  color: var(--pricing-muted-color);
+  font-size: 16px;
+  line-height: 1.7;
+  text-wrap: pretty;
 }
 .pricing-state,
 .pricing-message {
-  max-width: 620px;
+  width: min(100%, 680px);
   margin: 0 auto;
 }
 .pricing-state {
-  min-height: 220px;
+  min-height: 250px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
-  color: var(--p-text-muted-color);
+  color: var(--pricing-muted-color);
 }
 .pricing-state :deep(.p-progressspinner) {
   width: 30px;
@@ -1149,6 +1302,13 @@ onUnmounted(() => {
   gap: 18px;
   flex-wrap: wrap;
 }
+.pricing-message :deep(.pricing-inline-action) {
+  color: var(--pricing-brand-accent);
+}
+.pricing-message :deep(.pricing-inline-action:focus-visible) {
+  outline: 3px solid var(--pricing-brand-accent);
+  outline-offset: 3px;
+}
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1156,11 +1316,52 @@ onUnmounted(() => {
   gap: 20px;
 }
 .pricing-card {
+  position: relative;
+  min-width: 0;
   height: 100%;
+  overflow: hidden;
   border: 1px solid var(--p-content-border-color);
-  border-radius: 16px;
-  background: var(--p-content-background);
-  box-shadow: var(--app-surface-shadow);
+  border-radius: 18px;
+  background: var(--app-surface-card, var(--p-content-background));
+  box-shadow: 0 3px 18px color-mix(in srgb, var(--p-text-color) 4%, transparent);
+  animation: pricing-card-arrive 440ms cubic-bezier(0.2, 0.72, 0.25, 1) both;
+  transition:
+    transform 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease;
+}
+.pricing-card:nth-child(2) {
+  animation-delay: 55ms;
+}
+.pricing-card:nth-child(3) {
+  animation-delay: 110ms;
+}
+.pricing-card--guest {
+  --pricing-plan-accent: var(--pricing-brand-accent);
+  --pricing-plan-surface: var(--app-surface-card, var(--p-content-background));
+  --pricing-plan-border: var(--p-content-border-color);
+}
+.pricing-card--standard {
+  --pricing-plan-accent: var(--pricing-brand-accent);
+  --pricing-plan-surface: var(--app-surface-card, var(--p-content-background));
+  --pricing-plan-border: var(--p-content-border-color);
+}
+.pricing-card--gold {
+  --pricing-plan-accent: var(--pricing-gold-accent);
+  --pricing-plan-surface: var(--pricing-gold-surface);
+  --pricing-plan-border: var(--pricing-gold-border);
+  background: var(--pricing-plan-surface);
+}
+.pricing-card--platinum {
+  --pricing-plan-accent: var(--pricing-platinum-accent);
+  --pricing-plan-surface: var(--pricing-platinum-surface);
+  --pricing-plan-border: var(--pricing-platinum-border);
+  background: var(--pricing-plan-surface);
+}
+.pricing-card--gold,
+.pricing-card--platinum {
+  border-color: var(--pricing-plan-border);
 }
 .pricing-card :deep(.p-card-body) {
   height: 100%;
@@ -1170,62 +1371,165 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 26px;
+  padding: 29px 28px 27px;
 }
 .pricing-card-heading {
-  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 21px;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+.pricing-plan-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid
+    color-mix(in srgb, var(--pricing-plan-accent) 24%, var(--p-content-border-color));
+  border-radius: 14px;
+  background: color-mix(
+    in srgb,
+    var(--pricing-plan-accent) 9%,
+    var(--app-surface-card, var(--p-content-background))
+  );
+  color: var(--pricing-plan-accent);
+}
+.pricing-plan-icon .pi {
+  font-size: 18px;
+}
+.pricing-plan-copy {
+  width: 100%;
+  min-width: 0;
+}
+.pricing-plan-title-row {
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 7px 10px;
 }
-.pricing-card-heading h2 {
-  margin: 0;
-  font-size: 22px;
-  letter-spacing: -0.02em;
+.pricing-plan-title-row h2 {
+  min-width: 0;
+  margin: 2px 0 0;
+  font-size: 23px;
+  font-weight: 670;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.pricing-plan-title-row :deep(.p-tag) {
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 30%, transparent);
+  border-radius: 999px;
+  background: var(--app-surface-card, var(--p-content-background));
+  color: var(--pricing-plan-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+.pricing-plan-description {
+  margin: 8px 0 0;
+  color: var(--pricing-muted-color);
+  font-size: 12px;
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 .pricing-price-block {
   min-height: 155px;
-  padding: 22px 0 18px;
-  border-block: 1px solid var(--p-content-border-color);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 0 20px;
+  border-bottom: 1px solid var(--p-content-border-color);
 }
 .pricing-price-status {
   display: block;
-  margin: 2px 0 10px;
-  font-size: 25px;
-  letter-spacing: -0.03em;
+  margin: 3px 0 10px;
+  color: var(--pricing-plan-accent);
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
 }
 .pricing-price-list {
   display: grid;
-  gap: 12px;
+  gap: 18px;
 }
 .pricing-price-entry {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.pricing-price-amount {
+  min-width: 0;
+  font-size: 34px;
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+.pricing-price-details {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
+  gap: 4px 10px;
+  color: var(--pricing-muted-color);
+  font-size: 12px;
+  line-height: 1.5;
 }
-.pricing-price-entry strong {
-  font-size: 23px;
-  letter-spacing: -0.03em;
+.pricing-price-details > span {
+  color: var(--p-text-color);
+  font-weight: 550;
 }
-.pricing-price-entry span {
-  color: var(--p-text-muted-color);
+.pricing-price-details small {
+  color: var(--pricing-muted-color);
   font-size: 11px;
-  text-align: right;
-}
-.pricing-price-entry small {
-  color: var(--p-text-muted-color);
-  font-size: 11px;
-  grid-column: 1/-1;
 }
 .pricing-price-entry :deep(.pricing-continue-button) {
-  grid-column: 1/-1;
-  justify-self: start;
-  margin-top: 4px;
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+  margin-top: 7px;
+  border-radius: 11px;
+  border-color: var(--pricing-action-background);
+  background: var(--pricing-action-background);
+  color: var(--pricing-action-foreground);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: normal;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+.pricing-card--gold :deep(.pricing-continue-button) {
+  border-color: var(--pricing-gold-accent);
+  background: var(--pricing-gold-accent);
+  color: var(--pricing-gold-on-accent);
+}
+.pricing-card--gold :deep(.pricing-continue-button:not(:disabled):hover) {
+  border-color: color-mix(in srgb, var(--pricing-gold-accent) 88%, var(--p-text-color));
+  background: color-mix(in srgb, var(--pricing-gold-accent) 88%, var(--p-text-color));
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--pricing-gold-accent) 22%, transparent);
+}
+.pricing-card:not(.pricing-card--gold)
+  .pricing-price-entry
+  :deep(.pricing-continue-button:not(:disabled):hover) {
+  border-color: var(--pricing-action-hover-background);
+  background: var(--pricing-action-hover-background);
+  color: var(--pricing-action-foreground);
+  transform: translateY(-1px);
+}
+.pricing-price-entry :deep(.pricing-continue-button:focus-visible) {
+  outline: 3px solid var(--pricing-plan-accent);
+  outline-offset: 3px;
 }
 .pricing-checkout-pending {
-  grid-column: 1/-1;
+  color: var(--pricing-muted-color);
+  font-size: 11px;
+  line-height: 1.5;
 }
 .checkout-gold-link {
   display: grid;
@@ -1234,17 +1538,16 @@ onUnmounted(() => {
 }
 .checkout-gold-link select {
   width: 100%;
-  padding: 8px;
+  min-height: 42px;
+  padding: 8px 10px;
   color: var(--p-text-color);
-  background: var(--p-content-background);
+  background: var(--app-surface-card, var(--p-content-background));
   border: 1px solid var(--p-content-border-color);
-  border-radius: 6px;
+  border-radius: 8px;
 }
-.pricing-checkout-note {
-  margin: 10px 0 0;
-  color: var(--p-text-muted-color);
-  font-size: 10px;
-  line-height: 1.45;
+.checkout-gold-link select:focus-visible {
+  outline: 3px solid var(--pricing-brand-accent);
+  outline-offset: 2px;
 }
 .checkout-panel {
   display: grid;
@@ -1260,7 +1563,7 @@ onUnmounted(() => {
 }
 .checkout-selected-price span,
 .checkout-selected-price small {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted, var(--p-text-muted-color));
   font-size: 12px;
 }
 .checkout-security-note {
@@ -1268,18 +1571,21 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 9px;
   margin: 0;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted, var(--p-text-muted-color));
   font-size: 12px;
   line-height: 1.55;
 }
 .checkout-security-note i {
-  color: var(--p-primary-color);
+  color: var(--p-primary-800);
+}
+:global([data-theme='dark']) .checkout-security-note i {
+  color: var(--p-primary-300);
 }
 .checkout-progress {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted, var(--p-text-muted-color));
   font-size: 12px;
 }
 .checkout-progress :deep(.p-progressspinner) {
@@ -1288,17 +1594,44 @@ onUnmounted(() => {
 }
 .checkout-action {
   width: 100%;
+  border-color: var(--p-primary-800);
+  background: var(--p-primary-800);
+  color: var(--p-surface-0);
+}
+.checkout-action:not(:disabled):hover {
+  border-color: var(--p-primary-900);
+  background: var(--p-primary-900);
+}
+.checkout-action:focus-visible {
+  outline: 3px solid var(--p-primary-800);
+  outline-offset: 3px;
+}
+:global([data-theme='dark']) .checkout-action {
+  border-color: var(--p-primary-400);
+  background: var(--p-primary-400);
+  color: var(--p-surface-950);
+}
+:global([data-theme='dark']) .checkout-action:not(:disabled):hover {
+  border-color: var(--p-primary-300);
+  background: var(--p-primary-300);
+}
+:global([data-theme='dark']) .checkout-action:focus-visible {
+  outline-color: var(--p-primary-300);
 }
 .checkout-cancel {
   justify-self: center;
 }
 .pricing-benefits {
-  padding-top: 20px;
   flex: 1;
+  padding-top: 21px;
 }
 .pricing-benefits h3 {
-  margin: 0 0 13px;
-  font-size: 13px;
+  margin: 0 0 16px;
+  color: var(--pricing-muted-color);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 .pricing-benefits ul {
   list-style: none;
@@ -1308,113 +1641,213 @@ onUnmounted(() => {
   gap: 15px;
 }
 .pricing-benefits li {
+  min-width: 0;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
-  gap: 9px;
+  gap: 10px;
   align-items: start;
 }
 .pricing-benefits li > i {
   margin-top: 2px;
-  color: var(--p-primary-color);
+  color: var(--pricing-plan-accent);
   font-size: 14px;
 }
 .pricing-benefit-copy {
-  display: grid;
-  gap: 4px;
   min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.pricing-benefit-summary {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.pricing-benefit-summary strong {
+  flex: 1 1 auto;
 }
 .pricing-benefit-copy strong {
+  color: var(--p-text-color);
   font-size: 12px;
-  line-height: 1.4;
+  font-weight: 630;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .pricing-benefit-copy small {
-  color: var(--p-text-muted-color);
-  font-size: 10px;
+  color: var(--pricing-muted-color);
+  font-size: 11px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.pricing-benefit-copy .pricing-template-note {
-  color: var(--p-primary-color);
-}
-.pricing-benefits li :deep(.p-tag) {
-  grid-column: 2;
-  justify-self: start;
-  max-width: 100%;
-  white-space: normal;
-  font-size: 10px;
+.pricing-benefit-copy .pricing-benefit-value {
+  flex: 0 1 auto;
+  color: var(--pricing-plan-accent);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
 }
 .pricing-no-benefits {
   margin: 0;
-  color: var(--p-text-muted-color);
+  color: var(--pricing-muted-color);
   font-size: 12px;
   line-height: 1.6;
 }
 .pricing-footnote {
-  margin: 22px 0 0;
-  text-align: center;
-  color: var(--p-text-muted-color);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 9px;
+  max-width: 880px;
+  margin: 25px auto 0;
+  padding-top: 19px;
+  border-top: 1px solid var(--p-content-border-color);
+  color: var(--pricing-muted-color);
   font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+}
+.pricing-footnote .pi {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--pricing-brand-accent);
 }
 .pricing-footer {
+  position: static;
+  inset: auto;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 15px;
+  gap: 14px 24px;
   flex-wrap: wrap;
-  padding-block: 22px;
+  margin-top: auto;
+  padding-block: 22px 26px;
   border-top: 1px solid var(--p-content-border-color);
-  color: var(--p-text-muted-color);
+  color: var(--pricing-muted-color);
   font-size: 11px;
+  line-height: 1.55;
 }
 .pricing-footer a {
-  color: var(--p-primary-color);
-  font-weight: 650;
+  color: var(--pricing-brand-accent);
+  font-weight: 700;
   text-decoration: none;
+  transition: color 180ms ease;
 }
-@media (max-width: 900px) {
+@keyframes pricing-card-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (hover: hover) {
+  .pricing-card:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(
+      in srgb,
+      var(--pricing-plan-accent, var(--p-primary-color)) 44%,
+      var(--p-content-border-color)
+    );
+    box-shadow: 0 14px 34px color-mix(in srgb, var(--p-text-color) 9%, transparent);
+  }
+}
+@media (max-width: 1180px) {
   .pricing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 980px) {
+  .pricing-main {
+    padding-top: 68px;
+  }
+}
+@media (max-width: 820px) {
+  .pricing-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+}
+@media (max-width: 700px) {
   .pricing-wrap {
-    width: min(100% - 28px, 540px);
+    width: min(100% - 32px, 540px);
   }
   .pricing-nav {
-    min-height: 70px;
+    min-height: 68px;
   }
   .pricing-controls {
-    gap: 5px;
-  }
-  .pricing-back-link {
-    font-size: 12px;
+    gap: 7px;
   }
   .pricing-main {
-    padding-block: 40px 52px;
+    padding-block: 51px 58px;
   }
   .pricing-heading {
-    margin-bottom: 28px;
+    margin-bottom: 37px;
+  }
+  .pricing-heading h1 {
+    font-size: clamp(36px, 10vw, 48px);
   }
   .pricing-heading p {
-    font-size: 13px;
-  }
-  .pricing-grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    font-size: 14px;
+    line-height: 1.65;
   }
   .pricing-card :deep(.p-card-content) {
-    padding: 21px;
+    padding: 25px 24px 24px;
   }
   .pricing-price-block {
-    min-height: auto;
-  }
-  .pricing-price-entry strong {
-    font-size: 21px;
+    min-height: 0;
   }
   .pricing-footer {
+    align-items: flex-start;
     flex-direction: column;
+    padding-block: 20px 24px;
+  }
+}
+@media (max-width: 480px) {
+  .pricing-nav {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .pricing-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .pricing-heading {
+    margin-bottom: 31px;
+  }
+  .pricing-heading h1 {
+    margin-top: 14px;
+    font-size: clamp(36px, 10.5vw, 45px);
+  }
+  .pricing-eyebrow {
+    font-size: 10px;
+  }
+  .pricing-plan-title-row h2 {
+    font-size: 21px;
+  }
+  .pricing-card :deep(.p-card-content) {
+    padding: 22px 20px 22px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .plan-pricing-page * {
+  .pricing-card:hover,
+  .pricing-card:not(.pricing-card--gold)
+    .pricing-price-entry
+    :deep(.pricing-continue-button:not(:disabled):hover) {
+    transform: none !important;
+  }
+  .pricing-card--gold :deep(.pricing-continue-button:not(:disabled):hover) {
+    transform: none !important;
+  }
+  .plan-pricing-page *,
+  .plan-pricing-page *::before,
+  .plan-pricing-page *::after {
     scroll-behavior: auto !important;
     animation: none !important;
     transition: none !important;
