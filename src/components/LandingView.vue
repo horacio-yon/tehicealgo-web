@@ -1,15 +1,17 @@
 ﻿<script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
 import { catalogService, formatPrice } from '../services/catalog.js'
-const { t, locale, setLocale } = useLocale()
-const { theme, toggleTheme } = useTheme()
+defineProps({ plansAvailable: { type: Boolean, required: true } })
+const { t, locale } = useLocale()
+const route = useRoute()
 const templates = ref([])
-const plansAvailable = ref(false)
+const howSection = ref(null)
 const loading = ref(true)
 const error = ref('')
 const g = (key) => t('gifts.' + key)
+let positionedHow = false
 async function load() {
   loading.value = true
   error.value = ''
@@ -21,58 +23,34 @@ async function load() {
     loading.value = false
   }
 }
-async function loadPlanAvailability() {
-  try {
-    plansAvailable.value = (await catalogService.planAvailability()).available === true
-  } catch {
-    plansAvailable.value = false
-  }
-}
-onMounted(() => {
-  load()
-  loadPlanAvailability()
-})
+onMounted(load)
+watch(
+  [howSection, () => route.hash, loading],
+  ([section, hash, collectionLoading], _, onCleanup) => {
+    if (hash !== '#how') {
+      positionedHow = false
+      return
+    }
+    if (!section || collectionLoading || positionedHow) return
+    // The collection above this section changes height once its initial results arrive.
+    const frame = requestAnimationFrame(() => {
+      if (route.hash !== '#how' || !section.isConnected) return
+      section.focus({ preventScroll: true })
+      section.scrollIntoView()
+      positionedHow = true
+    })
+    onCleanup(() => cancelAnimationFrame(frame))
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
   <div class="gift-store">
-    <a class="gift-skip" href="#collection">{{ g('all') }}</a>
-    <nav class="gift-nav" :aria-label="t('Navigation')">
-      <a class="gift-brand" href="/" aria-label="Manage Template"
-        ><span class="gift-logo">m<span>✳</span></span
-        ><span>manage<br /><b>template</b></span></a
-      >
-      <div class="gift-links">
-        <a href="/catalog">{{ t('Collection') }}</a><a href="#how">{{ g('how') }}</a
-        ><a v-if="plansAvailable" href="/pricing">{{ t('Plans') }}</a>
-      </div>
-      <div class="gift-controls">
-        <div class="gift-languages" :aria-label="t('Language')">
-          <button
-            v-for="language in ['es', 'en']"
-            :key="language"
-            :aria-pressed="locale === language"
-            @click="setLocale(language)"
-          >
-            {{ language.toUpperCase() }}
-          </button>
-        </div>
-        <button
-          class="gift-theme"
-          :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')"
-          @click="toggleTheme"
-        >
-          <i
-            :class="['pi', theme === 'dark' ? 'pi-sun' : 'pi-moon']"
-            aria-hidden="true"
-          ></i></button
-        ><a class="gift-login" href="/login">{{ t('Sign in') }} ↗</a>
-      </div>
-    </nav>
-    <header class="gift-hero">
+    <header class="gift-hero public-container">
       <div class="gift-hero-copy">
         <span class="gift-kicker"><i></i>{{ g('eyebrow') }}</span>
-        <h1>
+        <h1 class="public-title">
           {{ g('headline') }} <em>{{ g('headlineAccent') }}</em>
         </h1>
         <p>{{ g('intro') }}</p>
@@ -100,7 +78,7 @@ onMounted(() => {
     <div class="gift-ribbon">
       <span aria-hidden="true">✳</span>{{ g('ribbon') }}<span aria-hidden="true">✳</span>
     </div>
-    <section id="collection" class="gift-section">
+    <section id="collection" class="gift-section public-container">
       <div class="gift-section-heading">
         <div>
           <span class="gift-kicker">{{ g('collectionLabel') }}</span>
@@ -145,7 +123,12 @@ onMounted(() => {
       </div>
       <p v-else class="gift-state">{{ t('No templates found.') }}</p>
     </section>
-    <section id="how" class="gift-process gift-section">
+    <section
+      id="how"
+      ref="howSection"
+      class="gift-process gift-section public-container"
+      tabindex="-1"
+    >
       <div class="gift-process-intro">
         <span class="gift-kicker">{{ g('processLabel') }}</span>
         <h2>{{ g('processTitle') }}</h2>
@@ -164,7 +147,7 @@ onMounted(() => {
         </p>
       </div>
     </section>
-    <section v-if="plansAvailable" id="plans" class="gift-section gift-plans">
+    <section v-if="plansAvailable" id="plans" class="gift-section gift-plans public-container">
       <div>
         <span class="gift-kicker">{{ g('plansLabel') }}</span>
         <h2>{{ g('plansTitle') }}</h2>
@@ -179,7 +162,7 @@ onMounted(() => {
         >
       </div>
     </section>
-    <section class="gift-section gift-faq">
+    <section class="gift-section gift-faq public-container">
       <h2>{{ g('faqTitle') }}</h2>
       <div>
         <details v-for="n in [1, 2, 3]" :key="n">
@@ -193,19 +176,6 @@ onMounted(() => {
       <h2>{{ g('final') }}</h2>
       <a class="gift-button" href="/catalog">{{ g('explore') }} ↗</a>
     </section>
-    <footer class="gift-footer">
-      <div>
-        <a class="gift-brand" href="/">m. / Manage Template</a>
-        <p>{{ g('footer') }}</p>
-      </div>
-      <nav :aria-label="t('Navigation')">
-        <a href="/catalog">{{ t('Collection') }}</a><a v-if="plansAvailable" href="/pricing">{{
-          t('Plans')
-        }}</a
-        ><a href="/login">{{ t('Sign in') }}</a>
-      </nav>
-      <small>© {{ new Date().getFullYear() }} Manage Template</small>
-    </footer>
   </div>
 </template>
 
@@ -218,31 +188,31 @@ onMounted(() => {
   min-height: 150px;
   align-content: center;
   padding: 28px 60px 28px 25px;
-  border: 1px solid var(--gift-line);
+  border: 1px solid var(--public-border);
   border-radius: 12px;
-  color: var(--gift-ink);
-  background: var(--gift-soft);
+  color: var(--public-text);
+  background: var(--public-soft);
 }
 .gift-pricing-card:hover {
   transform: translateY(-3px);
 }
 .gift-pricing-card:focus-visible {
-  outline: 3px solid var(--gift-accent);
+  outline: 3px solid var(--public-accent);
   outline-offset: 5px;
 }
 .gift-pricing-card > span {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.5px;
-  color: var(--gift-muted);
+  color: var(--public-muted);
 }
 .gift-pricing-card > strong {
-  font: 26px Georgia;
+  font: 26px var(--public-display-font);
 }
 .gift-pricing-card > small {
   font-size: 11px;
   line-height: 1.6;
-  color: var(--gift-muted);
+  color: var(--public-muted);
 }
 .gift-pricing-card > i {
   position: absolute;
@@ -250,6 +220,6 @@ onMounted(() => {
   top: calc(50% - 10px);
   font-style: normal;
   font-size: 24px;
-  color: var(--gift-accent);
+  color: var(--public-accent);
 }
 </style>

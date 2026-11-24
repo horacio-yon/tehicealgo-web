@@ -8,7 +8,6 @@ import ProgressSpinner from 'primevue/progressspinner'
 import Tag from 'primevue/tag'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
 import { useAuthStore } from '../stores/auth.js'
 import { catalogService } from '../services/catalog.js'
 import {
@@ -43,8 +42,8 @@ import {
   planPricingState,
 } from '../services/planPricing.js'
 
-const { t, locale, setLocale } = useLocale()
-const { theme, toggleTheme } = useTheme()
+const props = defineProps({ loadPlanAvailability: { type: Function, required: true } })
+const { t, locale } = useLocale()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -147,7 +146,7 @@ async function load() {
   error.value = false
   available.value = null
   try {
-    const availability = await catalogService.planAvailability()
+    const availability = await props.loadPlanAvailability()
     if (current !== requestId) return
     available.value = availability?.available === true
     if (!available.value) {
@@ -709,38 +708,13 @@ onUnmounted(() => {
 
 <template>
   <div class="plan-pricing-page">
-    <nav class="pricing-nav pricing-wrap" :aria-label="t('Navigation')">
-      <a class="pricing-brand" href="/" aria-label="Manage Template home"
-        ><span aria-hidden="true">m.</span> Manage Template</a
-      >
-      <div class="pricing-controls">
-        <div class="pricing-languages" role="group" :aria-label="t('Language')">
-          <button
-            v-for="language in ['es', 'en']"
-            :key="language"
-            type="button"
-            :aria-pressed="locale === language"
-            @click="setLocale(language)"
-          >
-            {{ language.toUpperCase() }}
-          </button>
-        </div>
-        <Button
-          text
-          rounded
-          :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')"
-          :icon="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"
-          @click="toggleTheme"
-        />
-        <a class="pricing-back-link" href="/catalog">{{ t('Collection') }}</a>
-      </div>
-    </nav>
-
-    <main class="pricing-wrap pricing-main" aria-labelledby="pricing-title">
-      <section class="pricing-section" :aria-label="t('Public plans')">
+    <div class="public-container public-section pricing-main">
+      <section class="pricing-section" aria-labelledby="pricing-title">
         <header class="pricing-heading">
-          <span class="pricing-eyebrow">{{ t('pricing.eyebrow') }}</span>
-          <h1 id="pricing-title">{{ t('pricing.headline') }}</h1>
+          <span class="public-eyebrow">{{ t('pricing.eyebrow') }}</span>
+          <h1 id="pricing-title" class="public-title">
+            {{ t('pricing.headline') }} <em>{{ t('pricing.headlineAccent') }}</em>
+          </h1>
           <p>{{ t('pricing.description') }}</p>
         </header>
         <Message
@@ -944,11 +918,15 @@ onUnmounted(() => {
           <span>{{ t('A plan maximum may be lower for a specific template.') }}</span>
         </p>
       </section>
-    </main>
+      <p class="pricing-catalog-note">
+        {{ t('Prices, billing mode and periods are shown as recorded in the plan catalog.') }}
+      </p>
+    </div>
 
     <Dialog
       v-model:visible="checkoutVisible"
       modal
+      class="public-checkout-dialog"
       :header="
         selectedPurchase
           ? `${t('Secure card checkout')} · ${selectedPurchase.plan.name}`
@@ -1067,174 +1045,10 @@ onUnmounted(() => {
         />
       </div>
     </Dialog>
-
-    <footer class="pricing-footer pricing-wrap">
-      <a href="/">Manage Template</a>
-      <span>{{
-        t('Prices, billing mode and periods are shown as recorded in the plan catalog.')
-      }}</span>
-    </footer>
   </div>
 </template>
 
 <style scoped>
-.plan-pricing-page {
-  --pricing-muted-color: var(--app-text-muted, var(--p-text-muted-color));
-  --pricing-brand-accent: var(--p-primary-800);
-  --pricing-action-background: var(--p-primary-800);
-  --pricing-action-hover-background: var(--p-primary-900);
-  --pricing-action-foreground: var(--p-surface-0);
-  --pricing-gold-accent: #826536;
-  --pricing-gold-on-accent: #fff;
-  --pricing-gold-surface: color-mix(
-    in srgb,
-    var(--pricing-gold-accent) 5%,
-    var(--app-surface-card, var(--p-content-background))
-  );
-  --pricing-gold-border: color-mix(
-    in srgb,
-    var(--pricing-gold-accent) 28%,
-    var(--p-content-border-color)
-  );
-  --pricing-platinum-accent: #706780;
-  --pricing-platinum-surface: color-mix(
-    in srgb,
-    var(--pricing-platinum-accent) 5%,
-    var(--app-surface-card, var(--p-content-background))
-  );
-  --pricing-platinum-border: color-mix(
-    in srgb,
-    var(--pricing-platinum-accent) 25%,
-    var(--p-content-border-color)
-  );
-  min-height: 100vh;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  background: var(--app-page-background, var(--p-surface-50));
-  color: var(--p-text-color);
-}
-:global([data-theme='dark']) .plan-pricing-page {
-  --pricing-brand-accent: var(--p-primary-300);
-  --pricing-action-background: var(--p-primary-400);
-  --pricing-action-hover-background: var(--p-primary-300);
-  --pricing-action-foreground: var(--p-surface-950);
-  --pricing-gold-accent: #d9c18e;
-  --pricing-gold-on-accent: #23231f;
-  --pricing-gold-surface: color-mix(
-    in srgb,
-    var(--pricing-gold-accent) 8%,
-    var(--app-surface-card, var(--p-surface-900))
-  );
-  --pricing-gold-border: color-mix(
-    in srgb,
-    var(--pricing-gold-accent) 33%,
-    var(--p-content-border-color)
-  );
-  --pricing-platinum-accent: #c8bfd9;
-  --pricing-platinum-surface: color-mix(
-    in srgb,
-    var(--pricing-platinum-accent) 7%,
-    var(--app-surface-card, var(--p-surface-900))
-  );
-  --pricing-platinum-border: color-mix(
-    in srgb,
-    var(--pricing-platinum-accent) 29%,
-    var(--p-content-border-color)
-  );
-}
-.pricing-wrap {
-  width: min(1240px, calc(100% - 48px));
-  margin-inline: auto;
-}
-.pricing-nav {
-  min-height: 78px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border-bottom: 1px solid var(--p-content-border-color);
-}
-.pricing-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  color: var(--p-text-color);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
-.pricing-brand > span {
-  color: var(--pricing-brand-accent);
-  font:
-    700 33px/1 Georgia,
-    serif;
-  letter-spacing: -0.08em;
-}
-.pricing-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.pricing-languages {
-  display: flex;
-  gap: 2px;
-}
-.pricing-languages button {
-  min-height: 36px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--pricing-muted-color);
-  padding: 7px 9px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition:
-    color 200ms ease,
-    background-color 200ms ease;
-}
-.pricing-languages button:hover {
-  background: color-mix(in srgb, var(--p-primary-color) 7%, transparent);
-  color: var(--p-text-color);
-}
-.pricing-languages button[aria-pressed='true'] {
-  color: var(--pricing-brand-accent);
-  font-weight: 700;
-}
-.pricing-controls :deep(.p-button) {
-  width: 38px;
-  height: 38px;
-  color: var(--pricing-muted-color);
-}
-.pricing-controls :deep(.p-button:hover) {
-  color: var(--p-text-color);
-}
-.pricing-back-link {
-  color: var(--pricing-brand-accent);
-  font-size: 13px;
-  font-weight: 650;
-  text-decoration: none;
-  transition: color 180ms ease;
-}
-.pricing-back-link:hover,
-.pricing-footer a:hover {
-  color: var(--pricing-brand-accent);
-}
-.pricing-languages button:focus-visible,
-.pricing-back-link:focus-visible,
-.pricing-brand:focus-visible,
-.pricing-controls :deep(.p-button:focus-visible) {
-  outline: 3px solid var(--pricing-brand-accent);
-  outline-offset: 3px;
-}
-.pricing-main {
-  flex: 1 0 auto;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  padding-block: clamp(64px, 8vw, 104px) 78px;
-}
 .pricing-section {
   width: 100%;
   min-width: 0;
@@ -1244,36 +1058,10 @@ onUnmounted(() => {
   margin: 0 auto 56px;
   text-align: center;
 }
-.pricing-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--pricing-muted-color);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.16em;
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-.pricing-eyebrow::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pricing-brand-accent);
-  content: '';
-}
-.pricing-heading h1 {
-  margin: 17px 0 17px;
-  font-size: clamp(38px, 5vw, 52px);
-  font-weight: 680;
-  line-height: 1.03;
-  letter-spacing: -0.06em;
-  text-wrap: balance;
-}
 .pricing-heading p {
   max-width: 620px;
   margin: 0 auto;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 16px;
   line-height: 1.7;
   text-wrap: pretty;
@@ -1289,7 +1077,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
 }
 .pricing-state :deep(.p-progressspinner) {
   width: 30px;
@@ -1303,10 +1091,10 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 .pricing-message :deep(.pricing-inline-action) {
-  color: var(--pricing-brand-accent);
+  color: var(--public-accent);
 }
 .pricing-message :deep(.pricing-inline-action:focus-visible) {
-  outline: 3px solid var(--pricing-brand-accent);
+  outline: 3px solid var(--public-accent);
   outline-offset: 3px;
 }
 .pricing-grid {
@@ -1316,14 +1104,17 @@ onUnmounted(() => {
   gap: 20px;
 }
 .pricing-card {
+  --pricing-plan-accent: var(--public-accent);
+  --pricing-plan-surface: var(--public-surface);
+  --pricing-plan-border: var(--public-border);
   position: relative;
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  border: 1px solid var(--p-content-border-color);
+  border: 1px solid var(--pricing-plan-border);
   border-radius: 18px;
-  background: var(--app-surface-card, var(--p-content-background));
-  box-shadow: 0 3px 18px color-mix(in srgb, var(--p-text-color) 4%, transparent);
+  background: var(--pricing-plan-surface);
+  box-shadow: 0 3px 18px color-mix(in srgb, var(--public-text) 4%, transparent);
   animation: pricing-card-arrive 440ms cubic-bezier(0.2, 0.72, 0.25, 1) both;
   transition:
     transform 220ms ease,
@@ -1337,31 +1128,15 @@ onUnmounted(() => {
 .pricing-card:nth-child(3) {
   animation-delay: 110ms;
 }
-.pricing-card--guest {
-  --pricing-plan-accent: var(--pricing-brand-accent);
-  --pricing-plan-surface: var(--app-surface-card, var(--p-content-background));
-  --pricing-plan-border: var(--p-content-border-color);
-}
-.pricing-card--standard {
-  --pricing-plan-accent: var(--pricing-brand-accent);
-  --pricing-plan-surface: var(--app-surface-card, var(--p-content-background));
-  --pricing-plan-border: var(--p-content-border-color);
-}
 .pricing-card--gold {
-  --pricing-plan-accent: var(--pricing-gold-accent);
-  --pricing-plan-surface: var(--pricing-gold-surface);
-  --pricing-plan-border: var(--pricing-gold-border);
-  background: var(--pricing-plan-surface);
+  --pricing-plan-accent: var(--public-gold);
+  --pricing-plan-surface: color-mix(in srgb, var(--public-gold) 6%, var(--public-surface));
+  --pricing-plan-border: color-mix(in srgb, var(--public-gold) 28%, var(--public-border));
 }
 .pricing-card--platinum {
-  --pricing-plan-accent: var(--pricing-platinum-accent);
-  --pricing-plan-surface: var(--pricing-platinum-surface);
-  --pricing-plan-border: var(--pricing-platinum-border);
-  background: var(--pricing-plan-surface);
-}
-.pricing-card--gold,
-.pricing-card--platinum {
-  border-color: var(--pricing-plan-border);
+  --pricing-plan-accent: var(--public-platinum);
+  --pricing-plan-surface: color-mix(in srgb, var(--public-platinum) 6%, var(--public-surface));
+  --pricing-plan-border: color-mix(in srgb, var(--public-platinum) 28%, var(--public-border));
 }
 .pricing-card :deep(.p-card-body) {
   height: 100%;
@@ -1379,21 +1154,16 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 12px;
   padding-bottom: 21px;
-  border-bottom: 1px solid var(--p-content-border-color);
+  border-bottom: 1px solid var(--public-border);
 }
 .pricing-plan-icon {
   width: 48px;
   height: 48px;
   display: grid;
   place-items: center;
-  border: 1px solid
-    color-mix(in srgb, var(--pricing-plan-accent) 24%, var(--p-content-border-color));
+  border: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 24%, var(--public-border));
   border-radius: 14px;
-  background: color-mix(
-    in srgb,
-    var(--pricing-plan-accent) 9%,
-    var(--app-surface-card, var(--p-content-background))
-  );
+  background: color-mix(in srgb, var(--pricing-plan-accent) 9%, var(--public-surface));
   color: var(--pricing-plan-accent);
 }
 .pricing-plan-icon .pi {
@@ -1423,14 +1193,14 @@ onUnmounted(() => {
   max-width: 100%;
   border: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 30%, transparent);
   border-radius: 999px;
-  background: var(--app-surface-card, var(--p-content-background));
+  background: var(--public-surface);
   color: var(--pricing-plan-accent);
   font-size: 10px;
   font-weight: 700;
 }
 .pricing-plan-description {
   margin: 8px 0 0;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.55;
   text-wrap: pretty;
@@ -1440,7 +1210,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   padding: 22px 0 20px;
-  border-bottom: 1px solid var(--p-content-border-color);
+  border-bottom: 1px solid var(--public-border);
 }
 .pricing-price-status {
   display: block;
@@ -1474,16 +1244,16 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 .pricing-price-details > span {
-  color: var(--p-text-color);
+  color: var(--public-text);
   font-weight: 550;
 }
 .pricing-price-details small {
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 11px;
 }
 .pricing-price-entry :deep(.pricing-continue-button) {
@@ -1492,9 +1262,9 @@ onUnmounted(() => {
   justify-content: center;
   margin-top: 7px;
   border-radius: 11px;
-  border-color: var(--pricing-action-background);
-  background: var(--pricing-action-background);
-  color: var(--pricing-action-foreground);
+  border-color: var(--public-accent);
+  background: var(--public-accent);
+  color: var(--public-on-accent);
   font-size: 13px;
   font-weight: 650;
   white-space: normal;
@@ -1505,21 +1275,21 @@ onUnmounted(() => {
     border-color 180ms ease;
 }
 .pricing-card--gold :deep(.pricing-continue-button) {
-  border-color: var(--pricing-gold-accent);
-  background: var(--pricing-gold-accent);
-  color: var(--pricing-gold-on-accent);
+  border-color: var(--public-gold);
+  background: var(--public-gold);
+  color: var(--public-on-gold);
 }
 .pricing-card--gold :deep(.pricing-continue-button:not(:disabled):hover) {
-  border-color: color-mix(in srgb, var(--pricing-gold-accent) 88%, var(--p-text-color));
-  background: color-mix(in srgb, var(--pricing-gold-accent) 88%, var(--p-text-color));
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--pricing-gold-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--public-gold) 88%, var(--public-text));
+  background: color-mix(in srgb, var(--public-gold) 88%, var(--public-text));
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--public-gold) 22%, transparent);
 }
 .pricing-card:not(.pricing-card--gold)
   .pricing-price-entry
   :deep(.pricing-continue-button:not(:disabled):hover) {
-  border-color: var(--pricing-action-hover-background);
-  background: var(--pricing-action-hover-background);
-  color: var(--pricing-action-foreground);
+  border-color: var(--public-accent-hover);
+  background: var(--public-accent-hover);
+  color: var(--public-on-accent);
   transform: translateY(-1px);
 }
 .pricing-price-entry :deep(.pricing-continue-button:focus-visible) {
@@ -1527,7 +1297,7 @@ onUnmounted(() => {
   outline-offset: 3px;
 }
 .pricing-checkout-pending {
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -1540,13 +1310,13 @@ onUnmounted(() => {
   width: 100%;
   min-height: 42px;
   padding: 8px 10px;
-  color: var(--p-text-color);
-  background: var(--app-surface-card, var(--p-content-background));
-  border: 1px solid var(--p-content-border-color);
+  color: var(--public-text);
+  background: var(--public-surface);
+  border: 1px solid var(--public-control-border);
   border-radius: 8px;
 }
 .checkout-gold-link select:focus-visible {
-  outline: 3px solid var(--pricing-brand-accent);
+  outline: 3px solid var(--public-accent);
   outline-offset: 2px;
 }
 .checkout-panel {
@@ -1563,7 +1333,7 @@ onUnmounted(() => {
 }
 .checkout-selected-price span,
 .checkout-selected-price small {
-  color: var(--app-text-muted, var(--p-text-muted-color));
+  color: var(--public-muted);
   font-size: 12px;
 }
 .checkout-security-note {
@@ -1571,21 +1341,18 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 9px;
   margin: 0;
-  color: var(--app-text-muted, var(--p-text-muted-color));
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.55;
 }
 .checkout-security-note i {
-  color: var(--p-primary-800);
-}
-:global([data-theme='dark']) .checkout-security-note i {
-  color: var(--p-primary-300);
+  color: var(--public-accent);
 }
 .checkout-progress {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--app-text-muted, var(--p-text-muted-color));
+  color: var(--public-muted);
   font-size: 12px;
 }
 .checkout-progress :deep(.p-progressspinner) {
@@ -1594,29 +1361,17 @@ onUnmounted(() => {
 }
 .checkout-action {
   width: 100%;
-  border-color: var(--p-primary-800);
-  background: var(--p-primary-800);
-  color: var(--p-surface-0);
+  border-color: var(--public-accent);
+  background: var(--public-accent);
+  color: var(--public-on-accent);
 }
 .checkout-action:not(:disabled):hover {
-  border-color: var(--p-primary-900);
-  background: var(--p-primary-900);
+  border-color: var(--public-accent-hover);
+  background: var(--public-accent-hover);
 }
 .checkout-action:focus-visible {
-  outline: 3px solid var(--p-primary-800);
+  outline: 3px solid var(--public-accent);
   outline-offset: 3px;
-}
-:global([data-theme='dark']) .checkout-action {
-  border-color: var(--p-primary-400);
-  background: var(--p-primary-400);
-  color: var(--p-surface-950);
-}
-:global([data-theme='dark']) .checkout-action:not(:disabled):hover {
-  border-color: var(--p-primary-300);
-  background: var(--p-primary-300);
-}
-:global([data-theme='dark']) .checkout-action:focus-visible {
-  outline-color: var(--p-primary-300);
 }
 .checkout-cancel {
   justify-self: center;
@@ -1627,7 +1382,7 @@ onUnmounted(() => {
 }
 .pricing-benefits h3 {
   margin: 0 0 16px;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.13em;
@@ -1669,14 +1424,14 @@ onUnmounted(() => {
   flex: 1 1 auto;
 }
 .pricing-benefit-copy strong {
-  color: var(--p-text-color);
+  color: var(--public-text);
   font-size: 12px;
   font-weight: 630;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .pricing-benefit-copy small {
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 11px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -1690,7 +1445,7 @@ onUnmounted(() => {
 }
 .pricing-no-benefits {
   margin: 0;
-  color: var(--pricing-muted-color);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -1702,8 +1457,8 @@ onUnmounted(() => {
   max-width: 880px;
   margin: 25px auto 0;
   padding-top: 19px;
-  border-top: 1px solid var(--p-content-border-color);
-  color: var(--pricing-muted-color);
+  border-top: 1px solid var(--public-border);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.55;
   text-align: center;
@@ -1711,28 +1466,13 @@ onUnmounted(() => {
 .pricing-footnote .pi {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--pricing-brand-accent);
+  color: var(--public-accent);
 }
-.pricing-footer {
-  position: static;
-  inset: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 24px;
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-block: 22px 26px;
-  border-top: 1px solid var(--p-content-border-color);
-  color: var(--pricing-muted-color);
-  font-size: 11px;
-  line-height: 1.55;
-}
-.pricing-footer a {
-  color: var(--pricing-brand-accent);
-  font-weight: 700;
-  text-decoration: none;
-  transition: color 180ms ease;
+.pricing-catalog-note {
+  margin: 30px auto 0;
+  text-align: center;
+  color: var(--public-muted);
+  font-size: 12px;
 }
 @keyframes pricing-card-arrive {
   from {
@@ -1749,21 +1489,16 @@ onUnmounted(() => {
     transform: translateY(-4px);
     border-color: color-mix(
       in srgb,
-      var(--pricing-plan-accent, var(--p-primary-color)) 44%,
-      var(--p-content-border-color)
+      var(--pricing-plan-accent, var(--public-accent)) 44%,
+      var(--public-border)
     );
-    box-shadow: 0 14px 34px color-mix(in srgb, var(--p-text-color) 9%, transparent);
+    box-shadow: 0 14px 34px color-mix(in srgb, var(--public-text) 9%, transparent);
   }
 }
 @media (max-width: 1180px) {
   .pricing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
-  }
-}
-@media (max-width: 980px) {
-  .pricing-main {
-    padding-top: 68px;
   }
 }
 @media (max-width: 820px) {
@@ -1773,23 +1508,8 @@ onUnmounted(() => {
   }
 }
 @media (max-width: 700px) {
-  .pricing-wrap {
-    width: min(100% - 32px, 540px);
-  }
-  .pricing-nav {
-    min-height: 68px;
-  }
-  .pricing-controls {
-    gap: 7px;
-  }
-  .pricing-main {
-    padding-block: 51px 58px;
-  }
   .pricing-heading {
     margin-bottom: 37px;
-  }
-  .pricing-heading h1 {
-    font-size: clamp(36px, 10vw, 48px);
   }
   .pricing-heading p {
     font-size: 14px;
@@ -1801,32 +1521,10 @@ onUnmounted(() => {
   .pricing-price-block {
     min-height: 0;
   }
-  .pricing-footer {
-    align-items: flex-start;
-    flex-direction: column;
-    padding-block: 20px 24px;
-  }
 }
 @media (max-width: 480px) {
-  .pricing-nav {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding-block: 14px;
-  }
-  .pricing-controls {
-    width: 100%;
-    justify-content: space-between;
-  }
   .pricing-heading {
     margin-bottom: 31px;
-  }
-  .pricing-heading h1 {
-    margin-top: 14px;
-    font-size: clamp(36px, 10.5vw, 45px);
-  }
-  .pricing-eyebrow {
-    font-size: 10px;
   }
   .pricing-plan-title-row h2 {
     font-size: 21px;

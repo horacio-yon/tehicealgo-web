@@ -7,6 +7,7 @@ import { useLocale } from './i18n.js'
 import { authService } from './services/auth.js'
 import CatalogView from './components/CatalogView.vue'
 import LandingView from './components/LandingView.vue'
+import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from './theme.js'
 const { t, locale, setLocale } = useLocale()
 const { theme, toggleTheme } = useTheme()
@@ -121,13 +122,19 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <RouterView v-if="['admin', 'workspace', 'editor', 'guest-editor', 'pricing'].includes(screen)" />
-  <div
-    v-else
-    class="workspace"
-    :class="{ 'catalog-layout': screen === 'catalog', 'landing-layout': screen === 'home' }"
+  <PublicLayout
+    v-if="['home', 'catalog', 'pricing'].includes(screen)"
+    v-slot="{ plansAvailable, loadPlanAvailability }"
   >
-    <div v-if="screen !== 'home'" class="preferences" role="group" :aria-label="t('Language')">
+    <LandingView v-if="screen === 'home'" :plans-available="plansAvailable" />
+    <CatalogView v-else-if="screen === 'catalog'" />
+    <RouterView v-else v-slot="{ Component }">
+      <component :is="Component" :load-plan-availability="loadPlanAvailability" />
+    </RouterView>
+  </PublicLayout>
+  <RouterView v-else-if="['admin', 'workspace', 'editor', 'guest-editor'].includes(screen)" />
+  <div v-else class="workspace">
+    <div class="preferences" role="group" :aria-label="t('Language')">
       <button
         v-for="language in ['es', 'en']"
         :key="language"
@@ -140,7 +147,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
         {{ theme === 'dark' ? '☀' : '☾' }}
       </button>
     </div>
-    <aside v-if="screen !== 'home'" class="brand-panel">
+    <aside class="brand-panel">
       <a class="wordmark" href="/login"><span class="brand-icon">m.</span> Manage Template</a>
       <div class="brand-story">
         <span class="eyebrow">{{ t('YOUR NEXT IDEA STARTS HERE') }}</span>
@@ -163,8 +170,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     </aside>
     <main>
       <div v-if="loading" class="auth-card" role="status">Loading your workspace…</div>
-      <LandingView v-else-if="screen === 'home'" />
-      <CatalogView v-else-if="screen === 'catalog'" />
       <section v-else-if="screen === 'dashboard' && user" class="auth-card dashboard">
         <span class="eyebrow">{{ t('YOUR WORKSPACE') }}</span>
         <h2>{{ t('Hello,') }} {{ user.name }}.</h2>

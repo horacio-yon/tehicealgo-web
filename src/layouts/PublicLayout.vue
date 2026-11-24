@@ -1,0 +1,56 @@
+<script setup>
+import { onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useLocale } from '../i18n.js'
+import { catalogService } from '../services/catalog.js'
+import PublicHeader from '../components/PublicHeader.vue'
+import PublicFooter from '../components/PublicFooter.vue'
+import '../public.css'
+
+const { t } = useLocale()
+const route = useRoute()
+const plansAvailable = ref(false)
+let pendingAvailability
+let disposed = false
+
+function loadPlanAvailability() {
+  if (!pendingAvailability) {
+    pendingAvailability = catalogService
+      .planAvailability()
+      .then((availability) => {
+        if (!disposed) plansAvailable.value = availability?.available === true
+        return availability
+      })
+      .catch((error) => {
+        if (!disposed) plansAvailable.value = false
+        throw error
+      })
+      .finally(() => {
+        pendingAvailability = null
+      })
+  }
+  return pendingAvailability
+}
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path !== '/pricing') void loadPlanAvailability().catch(() => {})
+  },
+  { immediate: true },
+)
+onUnmounted(() => {
+  disposed = true
+})
+</script>
+
+<template>
+  <div class="public-layout">
+    <a class="public-skip" href="#public-content">{{ t('Skip to main content') }}</a>
+    <PublicHeader :plans-available="plansAvailable" />
+    <main id="public-content" class="public-main" tabindex="-1">
+      <slot :plans-available="plansAvailable" :load-plan-availability="loadPlanAvailability" />
+    </main>
+    <PublicFooter :plans-available="plansAvailable" />
+  </div>
+</template>

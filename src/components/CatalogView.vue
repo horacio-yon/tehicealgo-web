@@ -140,11 +140,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="catalog">
+  <section class="catalog public-container public-section" aria-labelledby="catalog-title">
     <div class="catalog-topline">
-      <span class="eyebrow">{{ t('THE TEMPLATE COLLECTION') }}</span><a href="/dashboard"
-        >Your workspace →</a
-      >
+      <span class="public-eyebrow">{{ t('THE TEMPLATE COLLECTION') }}</span>
+      <RouterLink class="catalog-workspace-link" to="/dashboard">
+        {{ t('Your workspace') }} <span aria-hidden="true">→</span>
+      </RouterLink>
     </div>
     <Message
       v-if="checkoutConfirmation"
@@ -156,7 +157,9 @@ onUnmounted(() => {
       {{ t('Your payment is confirmed and your access period is active.') }}
     </Message>
     <header class="catalog-heading">
-      <h1>{{ t('Find your next beginning.') }}</h1>
+      <h1 id="catalog-title" class="public-title">
+        {{ t('catalog.headline') }} <em>{{ t('catalog.headlineAccent') }}</em>
+      </h1>
       <p>{{ t('Explore web templates for your next idea.') }}</p>
     </header>
     <form class="catalog-filters" @submit.prevent="load()">
@@ -166,7 +169,7 @@ onUnmounted(() => {
           v-model="filters.q"
           type="search"
           maxlength="100"
-          placeholder="Portfolio, studio, business…"
+          :placeholder="t('catalog.searchPlaceholder')"
       /></label>
       <label
         >{{ t('Category')
@@ -215,7 +218,7 @@ onUnmounted(() => {
       </p>
       <button @click="load()">{{ t('Try again') }}</button>
     </div>
-    <p v-if="loading" class="catalog-status" role="status">Loading the collection…</p>
+    <p v-if="loading" class="catalog-status" role="status">{{ t('catalog.loading') }}</p>
     <div
       ref="resultsContainer"
       class="catalog-results"
@@ -253,7 +256,7 @@ onUnmounted(() => {
                     : t('Pricing unavailable')
                   : t('Free')
               }}</span><button class="text-button" @click="openTemplate(template, $event)">
-                {{ t('View details') }} →
+                {{ t('View details') }} <span aria-hidden="true">→</span>
               </button>
             </div>
           </div>
@@ -274,13 +277,13 @@ onUnmounted(() => {
         :aria-label="t('Catalog pages')"
       >
         <button :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">
-          ← Previous</button
+          <span aria-hidden="true">←</span> {{ t('catalog.previous') }}</button
         ><span>{{ t('Page') }} {{ meta.current_page }} {{ t('of') }} {{ meta.last_page }}</span
         ><button
           :disabled="meta.current_page >= meta.last_page"
           @click="load(meta.current_page + 1)"
         >
-          Next →
+          {{ t('catalog.next') }} <span aria-hidden="true">→</span>
         </button>
       </nav>
     </div>
@@ -295,11 +298,13 @@ onUnmounted(() => {
       aria-labelledby="template-detail-heading"
       aria-live="polite"
     >
-      <button class="text-button close-detail" @click="closeDetail">Close details ×</button>
-      <p v-if="detailLoading" role="status">Loading template details…</p>
+      <button class="text-button close-detail" @click="closeDetail">
+        {{ t('catalog.closeDetails') }} <span aria-hidden="true">×</span>
+      </button>
+      <p v-if="detailLoading" role="status">{{ t('catalog.loadingDetails') }}</p>
       <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
       <template v-if="selected"
-        ><span class="eyebrow">{{ t('TEMPLATE DETAILS') }}</span>
+        ><span class="public-eyebrow">{{ t('TEMPLATE DETAILS') }}</span>
         <h2 id="template-detail-heading">{{ selected.name }}</h2>
         <p>{{ selected.description }}</p>
         <p>
@@ -340,3 +345,5 @@ onUnmounted(() => {
     </section>
   </section>
 </template>
+
+<style src="./public-catalog.css"></style>

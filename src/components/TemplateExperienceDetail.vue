@@ -131,7 +131,7 @@ watch(() => [props.template.slug, locale.value], load)
             icon="pi pi-sparkles"
             severity="warn"
           />
-          <h1 id="experience-title">{{ experience.template.name }}</h1>
+          <h2 id="experience-title">{{ experience.template.name }}</h2>
           <p class="experience-lede">{{ experience.template.description }}</p>
           <ul
             v-if="sections.templateFeatures.length"
@@ -210,6 +210,7 @@ watch(() => [props.template.slug, locale.value], load)
               :options="planOptions"
               option-label="label"
               option-value="value"
+              overlay-class="public-select-overlay"
               :aria-label="t('Choose a public plan')"
             />
           </div>

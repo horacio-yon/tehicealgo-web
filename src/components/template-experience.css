@@ -1,13 +1,12 @@
 .template-experience {
-  --experience-line: color-mix(in srgb, var(--surface-700, #555) 13%, transparent);
   margin: 32px auto 12px;
   max-width: 1320px;
   overflow: hidden;
-  border: 1px solid var(--experience-line);
+  border: 1px solid var(--public-border);
   border-radius: 24px;
-  background: var(--surface-0, #fff);
-  box-shadow: 0 24px 70px #20182b12;
-  color: var(--text-color, #282631);
+  background: var(--public-surface);
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--public-text) 7%, transparent);
+  color: var(--public-text);
 }
 
 .experience-topbar {
@@ -16,8 +15,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--experience-line);
-  color: var(--text-color-secondary, #76717b);
+  border-bottom: 1px solid var(--public-border);
+  color: var(--public-muted);
   font-size: 12px;
 }
 
@@ -29,7 +28,7 @@
   letter-spacing: 0.04em;
 }
 .experience-topbar > span i {
-  color: #c65a79;
+  color: var(--public-accent);
 }
 .experience-state {
   min-height: 240px;
@@ -37,7 +36,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: var(--text-color-secondary, #76717b);
+  color: var(--public-muted);
 }
 .experience-message,
 .experience-empty {
@@ -58,26 +57,18 @@
   gap: clamp(32px, 6vw, 86px);
   padding: clamp(36px, 6vw, 78px) clamp(22px, 7vw, 88px);
   background:
-    radial-gradient(
-      ellipse at 86% 45%,
-      color-mix(in srgb, #eedbeb 60%, var(--surface-0, #fff)) 0,
-      transparent 42%
-    ),
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, #fbf5f0 65%, var(--surface-0, #fff)),
-      var(--surface-0, #fff)
-    );
+    radial-gradient(ellipse at 86% 45%, var(--public-soft) 0, transparent 42%),
+    linear-gradient(135deg, var(--public-bg), var(--public-surface));
 }
 
 .experience-copy > .p-tag {
   margin-bottom: 24px;
 }
-.experience-copy h1 {
+.experience-copy h2 {
   max-width: 650px;
   margin: 0;
-  color: var(--text-color, #292530);
-  font-family: Georgia, 'Times New Roman', serif;
+  color: var(--public-text);
+  font-family: var(--public-display-font);
   font-size: clamp(46px, 6vw, 78px);
   font-weight: 500;
   letter-spacing: -0.055em;
@@ -86,7 +77,7 @@
 .experience-lede {
   max-width: 525px;
   margin: 22px 0 0;
-  color: var(--text-color-secondary, #76717b);
+  color: var(--public-muted);
   font-size: clamp(15px, 1.4vw, 18px);
   line-height: 1.75;
 }
@@ -103,14 +94,14 @@
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
-  border: 1px solid var(--experience-line);
+  border: 1px solid var(--public-border);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface-0, #fff) 82%, transparent);
+  background: color-mix(in srgb, var(--public-surface) 82%, transparent);
   font-size: 12px;
-  color: var(--text-color-secondary, #625c69);
+  color: var(--public-muted);
 }
 .experience-highlights i {
-  color: #a44a6e;
+  color: var(--public-accent);
 }
 .experience-actions {
   margin-top: 30px;
@@ -126,13 +117,13 @@
   align-items: flex-start;
   gap: 8px;
   max-width: 320px;
-  color: var(--text-color-secondary, #7b7481);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 .experience-note i {
   margin-top: 2px;
-  color: #9b7184;
+  color: var(--public-accent);
 }
 
 .experience-art {
@@ -159,10 +150,10 @@
 }
 .preview-card {
   width: min(100%, 350px);
-  border: 1px solid #eedfe7 !important;
+  border: 1px solid var(--public-border) !important;
   border-radius: 20px !important;
-  background: var(--surface-0, #fff) !important;
-  box-shadow: 0 26px 70px #4024391d !important;
+  background: var(--public-surface) !important;
+  box-shadow: 0 26px 70px color-mix(in srgb, var(--public-text) 11%, transparent) !important;
   transform: rotate(2.5deg);
   transition:
     transform 0.35s,
@@ -170,7 +161,7 @@
 }
 .preview-card:hover {
   transform: rotate(0) translateY(-5px);
-  box-shadow: 0 32px 80px #40243925 !important;
+  box-shadow: 0 32px 80px color-mix(in srgb, var(--public-text) 14%, transparent) !important;
 }
 .preview-card .p-card-content {
   padding: 27px 28px 25px;
@@ -179,7 +170,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #7f7582;
+  color: var(--public-muted);
   font-size: 9px;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -190,8 +181,8 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #a74471;
-  color: white;
+  background: var(--public-accent);
+  color: var(--public-on-accent);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0;
@@ -234,8 +225,8 @@
 }
 .preview-card p {
   margin: 0;
-  color: #69616d;
-  font-family: Georgia, serif;
+  color: var(--public-text);
+  font-family: var(--public-display-font);
   font-size: 17px;
   line-height: 1.5;
 }
@@ -245,8 +236,8 @@
   align-items: center;
   margin-top: 25px;
   padding-top: 15px;
-  border-top: 1px solid #eee5eb;
-  color: #9e476e;
+  border-top: 1px solid var(--public-border);
+  color: var(--public-accent);
   font-size: 11px;
   font-weight: 700;
 }
@@ -257,8 +248,8 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  color: #887480;
-  font-family: Georgia, serif;
+  color: var(--public-muted);
+  font-family: var(--public-display-font);
   font-size: 13px;
   font-style: italic;
 }
@@ -283,8 +274,8 @@
 
 .experience-includes {
   padding: clamp(36px, 5vw, 68px) clamp(22px, 7vw, 88px) clamp(44px, 6vw, 82px);
-  border-top: 1px solid var(--experience-line);
-  background: var(--surface-0, #fff);
+  border-top: 1px solid var(--public-border);
+  background: var(--public-surface);
 }
 .individual-license {
   display: grid;
@@ -292,19 +283,19 @@
   align-items: start;
   gap: 30px;
   padding: 32px clamp(22px, 7vw, 88px) 44px;
-  border-top: 1px solid var(--experience-line);
-  background: color-mix(in srgb, var(--surface-50, #f5f3f6) 45%, var(--surface-0, #fff));
+  border-top: 1px solid var(--public-border);
+  background: var(--public-soft);
 }
 .individual-license h2 {
   margin: 10px 0 8px;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--public-display-font);
   font-size: 25px;
   font-weight: 500;
   letter-spacing: -0.03em;
 }
 .individual-license p {
   margin: 0;
-  color: var(--text-color-secondary, #77717d);
+  color: var(--public-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -314,7 +305,7 @@
   gap: 12px;
 }
 .individual-license-card {
-  border: 1px solid var(--experience-line) !important;
+  border: 1px solid var(--public-border) !important;
   border-radius: 14px !important;
   box-shadow: none !important;
 }
@@ -326,7 +317,7 @@
   font-size: 19px;
 }
 .individual-license-card span {
-  color: var(--text-color-secondary, #77717d);
+  color: var(--public-muted);
   font-size: 11px;
 }
 .individual-license-card .p-tag {
@@ -339,7 +330,7 @@
   gap: 28px;
 }
 .experience-eyebrow {
-  color: #a34b71;
+  color: var(--public-accent);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.16em;
@@ -347,7 +338,7 @@
 }
 .includes-heading h2 {
   margin: 12px 0 9px;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--public-display-font);
   font-size: clamp(30px, 4vw, 45px);
   line-height: 1.1;
   font-weight: 500;
@@ -356,7 +347,7 @@
 .includes-heading p {
   max-width: 630px;
   margin: 0;
-  color: var(--text-color-secondary, #77717d);
+  color: var(--public-muted);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -367,7 +358,7 @@
   flex: 0 0 250px;
 }
 .plan-picker label {
-  color: var(--text-color-secondary, #706b74);
+  color: var(--public-muted);
   font-size: 11px;
   font-weight: 700;
 }
@@ -380,7 +371,7 @@
   align-items: center;
   margin: 34px 0 14px;
   padding-bottom: 13px;
-  border-bottom: 1px solid var(--experience-line);
+  border-bottom: 1px solid var(--public-border);
 }
 .selected-plan-heading > div {
   display: flex;
@@ -393,7 +384,7 @@
   font-weight: 700;
 }
 .selected-plan-heading > span {
-  color: var(--text-color-secondary, #77717d);
+  color: var(--public-muted);
   font-size: 11px;
 }
 .template-native-section,
@@ -418,9 +409,9 @@
 }
 .experience-rule-card {
   height: 100%;
-  border: 1px solid var(--experience-line) !important;
+  border: 1px solid var(--public-border) !important;
   border-radius: 15px !important;
-  background: var(--surface-0, #fff) !important;
+  background: var(--public-surface) !important;
   box-shadow: none !important;
   transition:
     transform 0.2s,
@@ -429,8 +420,8 @@
 }
 .experience-rule-card:hover {
   transform: translateY(-3px);
-  border-color: #a64e753b !important;
-  box-shadow: 0 15px 32px #3722370d !important;
+  border-color: var(--public-control-border) !important;
+  box-shadow: 0 15px 32px color-mix(in srgb, var(--public-text) 6%, transparent) !important;
 }
 .experience-rule-card .p-card-content {
   position: relative;
@@ -446,13 +437,13 @@
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: #f8edf1;
-  color: #a74970;
+  background: var(--public-soft);
+  color: var(--public-accent);
   font-size: 16px;
 }
 .rule-icon.muted {
-  background: var(--surface-100, #f3f3f3);
-  color: var(--text-color-secondary, #85808a);
+  background: var(--public-soft);
+  color: var(--public-muted);
 }
 .rule-copy {
   min-width: 0;
@@ -465,25 +456,22 @@
 }
 .rule-copy p {
   margin: 0 0 11px;
-  color: var(--text-color-secondary, #7e7882);
+  color: var(--public-muted);
   font-size: 11px;
   line-height: 1.55;
 }
 .rule-copy .p-tag {
   font-size: 10px;
 }
-.rule-unavailable {
-  opacity: 0.74;
-}
 .rule-lock {
   position: absolute;
   top: 19px;
   right: 17px;
-  color: #8e8991;
+  color: var(--public-muted);
   font-size: 12px;
 }
 .template-experience :focus-visible {
-  outline: 3px solid #bd5980;
+  outline: 3px solid var(--public-accent);
   outline-offset: 3px;
 }
 
@@ -542,13 +530,14 @@
     gap: 9px;
     padding: 34px 20px 28px;
     background:
-      radial-gradient(ellipse at 88% 68%, #f1e4ed 0, transparent 44%), var(--surface-0, #fff);
+      radial-gradient(ellipse at 88% 68%, var(--public-soft) 0, transparent 44%),
+      var(--public-surface);
   }
   .experience-copy > .p-tag {
     margin-bottom: 18px;
     font-size: 10px;
   }
-  .experience-copy h1 {
+  .experience-copy h2 {
     font-size: clamp(43px, 13vw, 64px);
   }
   .experience-lede {
