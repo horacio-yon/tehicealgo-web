@@ -24,90 +24,260 @@ import WorkspaceTemplateActions from './WorkspaceTemplateActions.vue'
 import PublicationDialog from './PublicationDialog.vue'
 import PageContainer from './PageContainer.vue'
 const props = defineProps({ mode: { type: String, default: 'home' } })
-const { t, locale } = useLocale(), workspace = useWorkspaceStore(), auth = useAuthStore(), router = useRouter(), route = useRoute(), toast = useToast(), confirm = useConfirm()
-const projects = computed(() => ['projects','publications'].includes(props.mode))
-const items = ref([]), categories = ref([]), loading = ref(false), error = ref(''), busy = ref(false), page = ref(0), rows = ref(12), total = ref(0)
-const search = ref(typeof route.query.q === 'string' ? route.query.q : ''), category = ref(null), tier = ref(null), status = ref(null)
-const view = ref(readPreference('manage-template.workspace-view', 'grid') === 'list' ? 'list' : 'grid')
-const previewOpen = ref(false), previewUrl = ref(''), previewItem = ref(null), previewError = ref(''), previewLoading = ref(false), frameLoading = ref(false)
-const publicationOpen = ref(false), publicationProject = ref(null), accessItem = ref(null)
-let listRequest = 0, previewRequest = 0, poll
-const heading = computed(() => t(({ home: 'Your next project starts here.', projects: 'My templates', explore: 'Explore templates', publications: 'My publications' })[props.mode]))
-const statusOptions = computed(() => ['draft','customized','published'].map(value => ({ value, label: t(value) })))
-const tiers = computed(() => ['free','premium'].map(value => ({ value, label: t(value === 'free' ? 'Free' : 'Premium') })))
-const metrics = [['available','Available templates','pi-compass'], ['customized','My projects','pi-pencil'], ['purchased','Purchased templates','pi-shopping-bag'], ['published','Published projects','pi-globe']]
-const emptyTitle = computed(() => t(props.mode === 'publications' ? 'No publications yet' : projects.value ? 'No projects yet' : 'No templates found.'))
-const emptyDescription = computed(() => t(props.mode === 'publications'
-  ? 'Projects you publish will appear here.'
-  : projects.value
-    ? 'Choose an authorized template to create your first project.'
-    : 'Try another search or clear the filters.'))
-const statusSeverity = value => ({ published: 'success', customized: 'info', draft: 'secondary', suspended: 'warn' })[value] || 'secondary'
-function changeView(value) { view.value = value; try { localStorage.setItem('manage-template.workspace-view', value) } catch { /* Storage is optional. */ } }
-function message(failure) { toast.add({ severity: 'error', summary: t('The request could not be completed.'), detail: t(failure.message), life: 6000 }) }
+const { t, locale } = useLocale(),
+  workspace = useWorkspaceStore(),
+  auth = useAuthStore(),
+  router = useRouter(),
+  route = useRoute(),
+  toast = useToast(),
+  confirm = useConfirm()
+const projects = computed(() => ['projects', 'publications'].includes(props.mode))
+const items = ref([]),
+  categories = ref([]),
+  loading = ref(false),
+  error = ref(''),
+  busy = ref(false),
+  page = ref(0),
+  rows = ref(12),
+  total = ref(0)
+const search = ref(typeof route.query.q === 'string' ? route.query.q : ''),
+  category = ref(null),
+  tier = ref(null),
+  status = ref(null)
+const view = ref(
+  readPreference('manage-template.workspace-view', 'grid') === 'list' ? 'list' : 'grid',
+)
+const previewOpen = ref(false),
+  previewUrl = ref(''),
+  previewItem = ref(null),
+  previewError = ref(''),
+  previewLoading = ref(false),
+  frameLoading = ref(false)
+const publicationOpen = ref(false),
+  publicationProject = ref(null),
+  accessItem = ref(null)
+let listRequest = 0,
+  previewRequest = 0,
+  poll
+const heading = computed(() =>
+  t(
+    {
+      home: 'Your next project starts here.',
+      projects: 'My templates',
+      explore: 'Explore templates',
+      publications: 'My publications',
+    }[props.mode],
+  ),
+)
+const statusOptions = computed(() =>
+  ['draft', 'customized', 'published'].map((value) => ({ value, label: t(value) })),
+)
+const tiers = computed(() =>
+  ['free', 'premium'].map((value) => ({ value, label: t(value === 'free' ? 'Free' : 'Premium') })),
+)
+const metrics = [
+  ['available', 'Available templates', 'pi-compass'],
+  ['customized', 'My projects', 'pi-pencil'],
+  ['purchased', 'Purchased templates', 'pi-shopping-bag'],
+  ['published', 'Published projects', 'pi-globe'],
+]
+const emptyTitle = computed(() =>
+  t(
+    props.mode === 'publications'
+      ? 'No publications yet'
+      : projects.value
+        ? 'No projects yet'
+        : 'No templates found.',
+  ),
+)
+const emptyDescription = computed(() =>
+  t(
+    props.mode === 'publications'
+      ? 'Projects you publish will appear here.'
+      : projects.value
+        ? 'Choose an authorized template to create your first project.'
+        : 'Try another search or clear the filters.',
+  ),
+)
+const statusSeverity = (value) =>
+  ({ published: 'success', customized: 'info', draft: 'secondary', suspended: 'warn' })[value] ||
+  'secondary'
+function changeView(value) {
+  view.value = value
+  try {
+    localStorage.setItem('manage-template.workspace-view', value)
+  } catch {
+    /* Storage is optional. */
+  }
+}
+function message(failure) {
+  toast.add({
+    severity: 'error',
+    summary: t('The request could not be completed.'),
+    detail: t(failure.message),
+    life: 6000,
+  })
+}
 async function load(reset = false, silent = false) {
   if (reset) page.value = 0
   const current = ++listRequest
   if (!silent) loading.value = true
   error.value = ''
   try {
-    const filters = { page: page.value + 1, per_page: rows.value, q: search.value, category: category.value, tier: tier.value, ...(projects.value ? { status: props.mode === 'publications' ? 'published' : status.value } : {}) }
-    const result = await (projects.value ? workspaceService.projects(filters) : workspaceService.templates(filters))
-    if (current === listRequest) { items.value = result.data; total.value = result.meta.total }
-  } catch (failure) { if (current === listRequest) error.value = failure.message }
-  finally { if (current === listRequest) loading.value = false }
+    const filters = {
+      page: page.value + 1,
+      per_page: rows.value,
+      q: search.value,
+      category: category.value,
+      tier: tier.value,
+      ...(projects.value
+        ? { status: props.mode === 'publications' ? 'published' : status.value }
+        : {}),
+    }
+    const result = await (projects.value
+      ? workspaceService.projects(filters)
+      : workspaceService.templates(filters))
+    if (current === listRequest) {
+      items.value = result.data
+      total.value = result.meta.total
+    }
+  } catch (failure) {
+    if (current === listRequest) error.value = failure.message
+  } finally {
+    if (current === listRequest) loading.value = false
+  }
 }
-function clear() { search.value = ''; category.value = null; tier.value = null; status.value = null; load(true) }
+function clear() {
+  search.value = ''
+  category.value = null
+  tier.value = null
+  status.value = null
+  load(true)
+}
 async function edit(item) {
   busy.value = true
   try {
-    const id = projects.value ? item.id : item.project_id || (await workspaceService.create(item)).data.id
-    workspace.refresh().catch(() => {}); await router.push('/editor/projects/' + id)
-  } catch (failure) { message(failure) }
-  finally { busy.value = false }
+    const id = projects.value
+      ? item.id
+      : item.project_id || (await workspaceService.create(item)).data.id
+    workspace.refresh().catch(() => {})
+    await router.push('/editor/projects/' + id)
+  } catch (failure) {
+    message(failure)
+  } finally {
+    busy.value = false
+  }
 }
 async function openPreview(item) {
   const current = ++previewRequest
-  previewItem.value = item; previewOpen.value = true; previewLoading.value = true; previewError.value = ''; frameLoading.value = true
+  previewItem.value = item
+  previewOpen.value = true
+  previewLoading.value = true
+  previewError.value = ''
+  frameLoading.value = true
   try {
     await workspace.ensure()
-    const response = projects.value ? await workspaceService.project(item.id) : await workspaceService.previewTemplate(item.id)
+    const response = projects.value
+      ? await workspaceService.project(item.id)
+      : await workspaceService.previewTemplate(item.id)
     const preview = projects.value ? response.preview : response.data
     if (!preview) throw new Error('Preview is not available.')
     const url = isolatedPreviewUrl(preview.url, workspace.overview.capabilities.preview_origin)
-    if (current === previewRequest) { frameLoading.value = true; previewUrl.value = url }
-  } catch (failure) { if (current === previewRequest) { previewError.value = failure.message; previewUrl.value = ''; frameLoading.value = false } }
-  finally { if (current === previewRequest) previewLoading.value = false }
+    if (current === previewRequest) {
+      frameLoading.value = true
+      previewUrl.value = url
+    }
+  } catch (failure) {
+    if (current === previewRequest) {
+      previewError.value = failure.message
+      previewUrl.value = ''
+      frameLoading.value = false
+    }
+  } finally {
+    if (current === previewRequest) previewLoading.value = false
+  }
 }
-function closePreview() { previewRequest++; previewUrl.value = ''; previewItem.value = null; previewLoading.value = false }
+function closePreview() {
+  previewRequest++
+  previewUrl.value = ''
+  previewItem.value = null
+  previewLoading.value = false
+}
 async function publish(item) {
   busy.value = true
   try {
-    publicationProject.value = projects.value ? item : item.project_id ? (await workspaceService.project(item.project_id)).data : (await workspaceService.create(item)).data
+    publicationProject.value = projects.value
+      ? item
+      : item.project_id
+        ? (await workspaceService.project(item.project_id)).data
+        : (await workspaceService.create(item)).data
     publicationOpen.value = true
-  } catch (failure) { message(failure) }
-  finally { busy.value = false }
+  } catch (failure) {
+    message(failure)
+  } finally {
+    busy.value = false
+  }
 }
 function unpublish(item) {
-  confirm.require({ header: t('Unpublish project'), message: t('The public subdomain will stop serving this project.'), acceptLabel: t('Unpublish'), rejectLabel: t('Cancel'), acceptProps: { severity: 'warn' }, rejectProps: { severity: 'secondary', outlined: true }, accept: async () => {
-    busy.value = true
-    try { await workspaceService.unpublish(item.id); await load(); workspace.refresh().catch(() => {}); toast.add({ severity: 'success', summary: t('Project unpublished'), life: 3500 }) }
-    catch (failure) { message(failure) }
-    finally { busy.value = false }
-  } })
+  confirm.require({
+    header: t('Unpublish project'),
+    message: t('The public subdomain will stop serving this project.'),
+    acceptLabel: t('Unpublish'),
+    rejectLabel: t('Cancel'),
+    acceptProps: { severity: 'warn' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: async () => {
+      busy.value = true
+      try {
+        await workspaceService.unpublish(item.id)
+        await load()
+        workspace.refresh().catch(() => {})
+        toast.add({ severity: 'success', summary: t('Project unpublished'), life: 3500 })
+      } catch (failure) {
+        message(failure)
+      } finally {
+        busy.value = false
+      }
+    },
+  })
 }
 async function download(item) {
   busy.value = true
-  try { await workspaceService.download(projects.value ? 'projects' : 'templates', item.id) }
-  catch (failure) { message(failure) }
-  finally { busy.value = false }
+  try {
+    await workspaceService.download(projects.value ? 'projects' : 'templates', item.id)
+  } catch (failure) {
+    message(failure)
+  } finally {
+    busy.value = false
+  }
 }
-function paginate(event) { page.value = event.page; rows.value = event.rows; load() }
+function paginate(event) {
+  page.value = event.page
+  rows.value = event.rows
+  load()
+}
 onMounted(() => {
-  load(); catalogService.categories().then(result => { categories.value = result.data }).catch(() => {})
-  poll = setInterval(() => { if (document.visibilityState === 'visible' && !loading.value && items.value.some(item => ['queued','rendering'].includes(item.thumbnail?.status))) load(false, true) }, 8000)
+  load()
+  catalogService
+    .categories()
+    .then((result) => {
+      categories.value = result.data
+    })
+    .catch(() => {})
+  poll = setInterval(() => {
+    if (
+      document.visibilityState === 'visible' &&
+      !loading.value &&
+      items.value.some((item) => ['queued', 'rendering'].includes(item.thumbnail?.status))
+    )
+      load(false, true)
+  }, 8000)
 })
-onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
+onUnmounted(() => {
+  listRequest++
+  previewRequest++
+  clearInterval(poll)
+})
 </script>
 <template>
   <PageContainer variant="wide">
@@ -115,11 +285,21 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
       <div class="page-heading" :class="{ 'workspace-welcome': props.mode === 'home' }">
         <div>
           <span class="section-kicker">
-            {{ props.mode === 'home' ? t('Hello,') + ' ' + auth.user?.name?.split(' ')[0] : t('Your workspace') }}
+            {{
+              props.mode === 'home'
+                ? t('Hello,') + ' ' + auth.user?.name?.split(' ')[0]
+                : t('Your workspace')
+            }}
           </span>
           <h1>{{ heading }}</h1>
           <p>
-            {{ t(projects ? 'Your projects, independent versions and publications in one place.' : 'Find a template, make it your own and build your next website.') }}
+            {{
+              t(
+                projects
+                  ? 'Your projects, independent versions and publications in one place.'
+                  : 'Find a template, make it your own and build your next website.',
+              )
+            }}
           </p>
         </div>
         <RouterLink
@@ -133,7 +313,12 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
       </div>
 
       <div v-if="props.mode === 'home'" class="metric-grid">
-        <article v-for="[key, label, icon] in metrics" :key="key" class="metric-card" :class="`metric-card--${key}`">
+        <article
+          v-for="[key, label, icon] in metrics"
+          :key="key"
+          class="metric-card"
+          :class="`metric-card--${key}`"
+        >
           <div class="metric-top">
             <span class="metric-icon"><i :class="['pi', icon]" aria-hidden="true"></i></span>
             <span class="metric-indicator" aria-hidden="true"></span>
@@ -428,9 +613,17 @@ onUnmounted(() => { listRequest++; previewRequest++; clearInterval(poll) })
         :header="t('Access options')"
         :style="{ width: '500px' }"
         :breakpoints="{ '600px': '95vw' }"
-        @update:visible="value => { if (!value) accessItem = null }"
+        @update:visible="
+          (value) => {
+            if (!value) accessItem = null
+          }
+        "
       >
-        <p>{{ t('Template access depends on your active plan and the rights in a verified purchase.') }}</p>
+        <p>
+          {{
+            t('Template access depends on your active plan and the rights in a verified purchase.')
+          }}
+        </p>
         <Message severity="info" :closable="false">
           {{ t('Checkout is not configured. No payment or access grant will be simulated.') }}
         </Message>

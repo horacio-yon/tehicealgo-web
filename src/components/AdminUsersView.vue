@@ -104,6 +104,11 @@ function paginateUsers(event) {
   loadUsers()
 }
 
+function clearUserFilters() {
+  query.value = ''
+  loadUsers(true)
+}
+
 function paginateProjects(event) {
   projectRows.value = event.rows
   loadProjects(event.page + 1)
@@ -114,7 +119,7 @@ function formatBytes(bytes) {
 
   const units = ['B', 'KB', 'MB', 'GB']
   const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-  const amount = bytes / (1024 ** unitIndex)
+  const amount = bytes / 1024 ** unitIndex
   const formatted = new Intl.NumberFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
     maximumFractionDigits: 1,
   }).format(amount)
@@ -145,9 +150,10 @@ async function deleteProject(owner, project) {
     await adminService.deleteUserProject(owner.id, project.id)
     toast.add({ severity: 'success', summary: t('Project deleted'), life: 3500 })
 
-    const nextPage = projects.value.length === 1 && projectPage.value > 1
-      ? projectPage.value - 1
-      : projectPage.value
+    const nextPage =
+      projects.value.length === 1 && projectPage.value > 1
+        ? projectPage.value - 1
+        : projectPage.value
 
     await Promise.all([loadUsers(), loadProjects(nextPage)])
   } catch (failure) {
@@ -212,7 +218,7 @@ onUnmounted(() => {
           :disabled="loadingUsers"
           severity="secondary"
           text
-          @click="query = ''; loadUsers(true)"
+          @click="clearUserFilters"
         />
       </form>
 
@@ -243,7 +249,10 @@ onUnmounted(() => {
           <template #body="{ data }">
             <div class="table-name">
               <span class="item-monogram">{{ data.name.slice(0, 1).toUpperCase() }}</span>
-              <span><strong>{{ data.name }}</strong><small>{{ data.email }}</small></span>
+              <span
+                ><strong>{{ data.name }}</strong
+                ><small>{{ data.email }}</small></span
+              >
             </div>
           </template>
         </Column>
@@ -293,13 +302,20 @@ onUnmounted(() => {
       </div>
 
       <Message severity="warn" :closable="false">
-        {{ t('Project deletion details') }} {{ t('The shared template and user account will remain.') }}
+        {{ t('Project deletion details') }}
+        {{ t('The shared template and user account will remain.') }}
       </Message>
 
       <Message v-if="projectError" severity="error" :closable="false">
         <div class="error-retry">
           <span>{{ t(projectError) }}</span>
-          <Button :label="t('Try again')" size="small" severity="danger" text @click="loadProjects()" />
+          <Button
+            :label="t('Try again')"
+            size="small"
+            severity="danger"
+            text
+            @click="loadProjects()"
+          />
         </div>
       </Message>
 
@@ -327,13 +343,18 @@ onUnmounted(() => {
         </template>
 
         <Column field="name" :header="t('Project')">
-          <template #body="{ data }"><strong>{{ data.name }}</strong></template>
+          <template #body="{ data }"
+            ><strong>{{ data.name }}</strong></template
+          >
         </Column>
         <Column :header="t('Linked template')">
           <template #body="{ data }">
             <div class="linked-template-cell">
               <strong>{{ data.template_name || t('Template unavailable') }}</strong>
-              <small>{{ t('Version') }} {{ data.version_number }} · {{ t('Revision') }} {{ data.last_revision }}</small>
+              <small
+                >{{ t('Version') }} {{ data.version_number }} · {{ t('Revision') }}
+                {{ data.last_revision }}</small
+              >
             </div>
           </template>
         </Column>

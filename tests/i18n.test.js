@@ -33,7 +33,13 @@ test('pluralizes project and template totals for zero, one and many in both loca
 })
 
 test('translates known server validation errors without altering user content', () => {
-  assert.equal(translate('The email field is required.', 'es'), 'El campo correo electrónico es obligatorio.')
-  assert.equal(translate('The password field must be at least 12 characters.', 'es'), 'El campo contraseña debe tener al menos 12 caracteres.')
+  assert.equal(
+    translate('The email field is required.', 'es'),
+    'El campo correo electrónico es obligatorio.',
+  )
+  assert.equal(
+    translate('The password field must be at least 12 characters.', 'es'),
+    'El campo contraseña debe tener al menos 12 caracteres.',
+  )
   assert.equal(translate('My own template', 'es'), 'My own template')
 })

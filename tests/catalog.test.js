@@ -1,10 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { catalogQuery, catalogService, formatPrice, templateForCheckoutReturn } from '../src/services/catalog.js'
+import {
+  catalogQuery,
+  catalogService,
+  formatPrice,
+  templateForCheckoutReturn,
+} from '../src/services/catalog.js'
 
 test('encodes search values and all selected tags without query injection', () => {
-  const query = new URLSearchParams(catalogQuery({ q: 'studio&tier=free', tier: 'premium', tags: ['minimal', 'responsive'], page: 2, unknown: 'ignored' }))
+  const query = new URLSearchParams(
+    catalogQuery({
+      q: 'studio&tier=free',
+      tier: 'premium',
+      tags: ['minimal', 'responsive'],
+      page: 2,
+      unknown: 'ignored',
+    }),
+  )
 
   assert.equal(query.get('q'), 'studio&tier=free')
   assert.equal(query.get('tier'), 'premium')
@@ -17,14 +30,14 @@ test('omits empty optional filters', () => {
   assert.equal(catalogQuery({ q: '', category: null, tags: [] }), '')
 })
 
-test('restores a returned template by slug even when it is absent from the current catalog page', async context => {
+test('restores a returned template by slug even when it is absent from the current catalog page', async (context) => {
   const firstPage = Array.from({ length: 12 }, (_, index) => ({ slug: `template-${index + 1}` }))
   const returned = templateForCheckoutReturn(firstPage, 'template-on-page-two')
   assert.deepEqual(returned, { slug: 'template-on-page-two' })
   assert.equal(templateForCheckoutReturn(firstPage, 'https://external.example'), null)
 
   let requestedUrl = ''
-  context.mock.method(globalThis, 'fetch', async url => {
+  context.mock.method(globalThis, 'fetch', async (url) => {
     requestedUrl = url
     return Response.json({ data: { slug: returned.slug, name: 'Second page template' } })
   })
@@ -45,12 +58,18 @@ test('formats integer minor units using the currency exponent', () => {
 })
 
 test('shows unavailable pricing for invalid or unsafe price values', () => {
-  for (const price of [null, { amount_minor: -1, currency: 'USD' }, { amount_minor: 10.5, currency: 'USD' }, { amount_minor: 100, currency: '<x>' }, { amount_minor: Number.MAX_SAFE_INTEGER + 1, currency: 'USD' }]) {
+  for (const price of [
+    null,
+    { amount_minor: -1, currency: 'USD' },
+    { amount_minor: 10.5, currency: 'USD' },
+    { amount_minor: 100, currency: '<x>' },
+    { amount_minor: Number.MAX_SAFE_INTEGER + 1, currency: 'USD' },
+  ]) {
     assert.equal(formatPrice(price), 'Pricing unavailable')
   }
 })
 
-test('loads public plans from the catalog endpoint using the selected locale', async context => {
+test('loads public plans from the catalog endpoint using the selected locale', async (context) => {
   let requestedUrl = ''
   let requestOptions = null
   context.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -65,9 +84,9 @@ test('loads public plans from the catalog endpoint using the selected locale', a
   assert.equal(requestOptions.credentials, 'include')
 })
 
-test('reads public plan catalog availability from the backend without a frontend flag', async context => {
+test('reads public plan catalog availability from the backend without a frontend flag', async (context) => {
   let requestedUrl = ''
-  context.mock.method(globalThis, 'fetch', async url => {
+  context.mock.method(globalThis, 'fetch', async (url) => {
     requestedUrl = url
     return Response.json({ available: false })
   })
@@ -77,4 +96,3 @@ test('reads public plan catalog availability from the backend without a frontend
   assert.equal(requestedUrl, '/api/v1/plans/availability')
   assert.deepEqual(response, { available: false })
 })
-

@@ -13,12 +13,15 @@ const { t, locale, setLocale } = useLocale()
 const { themePreference, setTheme } = useTheme()
 const auth = useAuthStore()
 
-const initials = computed(() => auth.user?.name
-  ?.split(/\s+/)
-  .map(part => part[0])
-  .slice(0, 2)
-  .join('')
-  .toUpperCase() || 'MT')
+const initials = computed(
+  () =>
+    auth.user?.name
+      ?.split(/\s+/)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'MT',
+)
 
 const appearanceOptions = computed(() => [
   { value: 'light', label: t('Light'), icon: 'pi pi-sun' },
@@ -41,7 +44,9 @@ const appearanceOptions = computed(() => [
       <div class="settings-groups">
         <section class="admin-surface settings-surface settings-card">
           <div class="surface-heading">
-            <div><h2>{{ t('Account') }}</h2></div>
+            <div>
+              <h2>{{ t('Account') }}</h2>
+            </div>
           </div>
           <div class="settings-account-profile">
             <span class="account-avatar settings-avatar" aria-hidden="true">{{ initials }}</span>
@@ -54,13 +59,12 @@ const appearanceOptions = computed(() => [
 
         <section class="admin-surface settings-surface settings-card">
           <div class="surface-heading">
-            <div><h2>{{ t('Preferences') }}</h2></div>
+            <div>
+              <h2>{{ t('Preferences') }}</h2>
+            </div>
           </div>
           <div class="settings-card-content">
-            <SettingsRow
-              title="Language"
-              description="Choose the language of your workspace."
-            >
+            <SettingsRow title="Language" description="Choose the language of your workspace.">
               <SelectButton
                 :model-value="locale"
                 :options="['es', 'en']"
@@ -71,10 +75,7 @@ const appearanceOptions = computed(() => [
                 <template #option="{ option }">{{ option.toUpperCase() }}</template>
               </SelectButton>
             </SettingsRow>
-            <SettingsRow
-              title="Appearance"
-              description="Choose a comfortable color scheme."
-            >
+            <SettingsRow title="Appearance" description="Choose a comfortable color scheme.">
               <SelectButton
                 :model-value="themePreference"
                 :options="appearanceOptions"
@@ -95,7 +96,9 @@ const appearanceOptions = computed(() => [
 
         <section class="admin-surface settings-surface settings-card">
           <div class="surface-heading">
-            <div><h2>{{ t('Security') }}</h2></div>
+            <div>
+              <h2>{{ t('Security') }}</h2>
+            </div>
           </div>
           <div class="settings-card-content">
             <SettingsRow

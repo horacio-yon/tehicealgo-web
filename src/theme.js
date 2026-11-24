@@ -10,9 +10,9 @@ export const themePreference = ref(
 
 const systemThemeQuery = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
 const systemTheme = ref(systemThemeQuery?.matches ? 'dark' : 'light')
-export const theme = computed(() => (
-  themePreference.value === 'system' ? systemTheme.value : themePreference.value
-))
+export const theme = computed(() =>
+  themePreference.value === 'system' ? systemTheme.value : themePreference.value,
+)
 
 function applyTheme() {
   if (typeof document !== 'undefined') {

@@ -10,27 +10,52 @@ import {
 
 test('template experience shows loading, error, empty and ready states distinctly', () => {
   assert.equal(templateExperienceState({ loading: true, error: '', plans: [] }), 'loading')
-  assert.equal(templateExperienceState({ loading: false, error: 'unavailable', plans: [] }), 'error')
+  assert.equal(
+    templateExperienceState({ loading: false, error: 'unavailable', plans: [] }),
+    'error',
+  )
   assert.equal(templateExperienceState({ loading: false, error: '', plans: [] }), 'empty')
-  assert.equal(templateExperienceState({ loading: false, error: '', plans: [{ key: 'data-plan' }] }), 'ready')
+  assert.equal(
+    templateExperienceState({ loading: false, error: '', plans: [{ key: 'data-plan' }] }),
+    'ready',
+  )
 })
 
 test('template experience rules use the backend compatibility state', () => {
   assert.equal(templateExperienceRuleState({ included: true }), 'included')
   assert.equal(templateExperienceRuleState({ included: false }), 'unavailable')
   assert.equal(templateExperienceRuleState({}), 'included')
-  assert.equal(templateExperienceValue({ included: false, availability: 'excluded_by_plan' }, 'en', key => key), 'Not included in this plan')
-  assert.equal(templateExperienceValue({ included: false, availability: 'unsupported_by_template' }, 'en', key => key), 'Not supported by this template')
+  assert.equal(
+    templateExperienceValue(
+      { included: false, availability: 'excluded_by_plan' },
+      'en',
+      (key) => key,
+    ),
+    'Not included in this plan',
+  )
+  assert.equal(
+    templateExperienceValue(
+      { included: false, availability: 'unsupported_by_template' },
+      'en',
+      (key) => key,
+    ),
+    'Not supported by this template',
+  )
 })
 
 test('technical limits and lifetime modes use customer-readable values', () => {
-  const translate = key => key
-  const value = (key, raw, type = 'number') => templateExperienceValue({
-    key,
-    value: raw,
-    value_type: type,
-    included: true,
-  }, 'en', translate)
+  const translate = (key) => key
+  const value = (key, raw, type = 'number') =>
+    templateExperienceValue(
+      {
+        key,
+        value: raw,
+        value_type: type,
+        included: true,
+      },
+      'en',
+      translate,
+    )
 
   assert.equal(value('max_image_upload_kilobytes', 3072), '3 MiB per uploaded image')
   assert.equal(value('max_processed_image_bytes', 5 * 1024 * 1024), '5 MiB after processing')
@@ -54,9 +79,15 @@ test('template-native capabilities remain available without public plans', () =>
 })
 
 test('the includes section renders native capabilities independently of the plan selector', async () => {
-  const component = await readFile(new URL('../components/TemplateExperienceDetail.vue', import.meta.url), 'utf8')
+  const component = await readFile(
+    new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
+    'utf8',
+  )
 
-  assert.match(component, /v-if="sections\.templateFeatures\.length" class="template-native-section"/)
+  assert.match(
+    component,
+    /v-if="sections\.templateFeatures\.length" class="template-native-section"/,
+  )
   assert.match(component, /v-for="feature in sections\.templateFeatures"/)
   assert.match(component, /v-for="rule in sections\.planBenefits"/)
   assert.match(component, /v-if="sections\.hasPublicPlans" class="plan-benefits-section"/)
@@ -82,7 +113,10 @@ test('changing the selected plan changes plan benefits without changing template
 })
 
 test('template detail adapts to narrow screens and reduced-motion preferences', async () => {
-  const styles = await readFile(new URL('../components/template-experience.css', import.meta.url), 'utf8')
+  const styles = await readFile(
+    new URL('../components/template-experience.css', import.meta.url),
+    'utf8',
+  )
   assert.match(styles, /@media \(max-width: 650px\)/)
   assert.match(styles, /\.experience-rule-grid\s*\{\s*grid-template-columns: 1fr;/)
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/)

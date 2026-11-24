@@ -13,17 +13,28 @@ export const useAuthStore = defineStore('auth', () => {
     if (initialized.value) return
     if (pending) return pending
     pending = (async () => {
-      try { user.value = (await authService.me()).data }
-      catch (failure) { if (failure.status !== 401) bootstrapError.value = 'The API is unavailable. Check that Laravel is running.' }
-      finally { initialized.value = true }
+      try {
+        user.value = (await authService.me()).data
+      } catch (failure) {
+        if (failure.status !== 401)
+          bootstrapError.value = 'The API is unavailable. Check that Laravel is running.'
+      } finally {
+        initialized.value = true
+      }
     })()
     return pending
   }
   async function logout() {
-    try { await authService.logout() }
-    catch (failure) { if (failure.status !== 401) throw failure }
+    try {
+      await authService.logout()
+    } catch (failure) {
+      if (failure.status !== 401) throw failure
+    }
     expire()
   }
-  function expire() { user.value = null; useWorkspaceStore().reset() }
+  function expire() {
+    user.value = null
+    useWorkspaceStore().reset()
+  }
   return { user, initialized, bootstrapError, canManageTemplates, bootstrap, logout, expire }
 })

@@ -2,7 +2,7 @@
 import Button from 'primevue/button'
 import { useLocale } from '../i18n.js'
 const props = defineProps({ item: Object, project: Boolean, busy: Boolean, compact: Boolean })
-defineEmits(['edit','preview','publish','download','unpublish','access'])
+defineEmits(['edit', 'preview', 'publish', 'download', 'unpublish', 'access'])
 const { t } = useLocale()
 function accessReason() {
   if (!props.item.rights.content_ready) {
@@ -19,7 +19,9 @@ function accessReason() {
     <Button
       v-if="item.rights.customize"
       icon="pi pi-pencil"
-      :label="compact ? undefined : t(project ? 'Edit' : item.project_id ? 'Open project' : 'Customize')"
+      :label="
+        compact ? undefined : t(project ? 'Edit' : item.project_id ? 'Open project' : 'Customize')
+      "
       :aria-label="t('Edit') + ': ' + item.name"
       :title="t('Edit')"
       size="small"

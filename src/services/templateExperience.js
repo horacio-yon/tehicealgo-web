@@ -6,9 +6,11 @@ export function templateExperienceState({ loading, error, plans }) {
 }
 
 export function templateExperienceSections(experience, selectedPlanKey) {
-  const templateFeatures = Array.isArray(experience?.template_features) ? experience.template_features : []
+  const templateFeatures = Array.isArray(experience?.template_features)
+    ? experience.template_features
+    : []
   const plans = Array.isArray(experience?.plans) ? experience.plans : []
-  const selectedPlan = plans.find(plan => plan.key === selectedPlanKey) || null
+  const selectedPlan = plans.find((plan) => plan.key === selectedPlanKey) || null
 
   return {
     templateFeatures,
@@ -25,7 +27,8 @@ export function templateExperienceRuleState(rule) {
 export function templateExperienceValue(rule, locale, translate) {
   if (templateExperienceRuleState(rule) === 'unavailable') {
     if (rule?.availability === 'excluded_by_plan') return translate('Not included in this plan')
-    if (rule?.availability === 'unsupported_by_template') return translate('Not supported by this template')
+    if (rule?.availability === 'unsupported_by_template')
+      return translate('Not supported by this template')
     return translate('Not available for this experience')
   }
   if (rule?.value_type === 'boolean') return translate('Included')
@@ -36,10 +39,14 @@ export function templateExperienceValue(rule, locale, translate) {
       plan_period: 'While the plan is active',
       permanent: 'Permanent',
     }
-    return lifetimeLabels[rule.value] ? translate(lifetimeLabels[rule.value]) : translate('Not available for this experience')
+    return lifetimeLabels[rule.value]
+      ? translate(lifetimeLabels[rule.value])
+      : translate('Not available for this experience')
   }
 
-  const formatter = new Intl.NumberFormat(locale === 'es' ? 'es-PE' : 'en-US', { maximumFractionDigits: 2 })
+  const formatter = new Intl.NumberFormat(locale === 'es' ? 'es-PE' : 'en-US', {
+    maximumFractionDigits: 2,
+  })
   if (typeof rule?.value === 'number') {
     const display = formatter.format(rule.value)
     if (rule.key === 'max_images') {

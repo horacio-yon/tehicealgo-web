@@ -34,10 +34,12 @@ const colorChannels = [
   { key: 'b', label: 'Blue channel', short: 'B', max: 255, step: 1 },
   { key: 'a', label: 'Alpha channel', short: 'A', max: 1, step: 0.001 },
 ]
-const imageOptions = computed(() => (props.assets || []).map((path, index) => ({
-  value: path,
-  label: path.startsWith('uploads/') ? t('Uploaded image') + ' ' + (index + 1) : path,
-})))
+const imageOptions = computed(() =>
+  (props.assets || []).map((path, index) => ({
+    value: path,
+    label: path.startsWith('uploads/') ? t('Uploaded image') + ' ' + (index + 1) : path,
+  })),
+)
 
 function linkValue(field) {
   return props.overrides[field.key] ?? field.default
@@ -65,9 +67,8 @@ function parseColor(value) {
 
   const hex = value.match(/^#([\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i)
   if (hex) {
-    const digits = hex[1].length === 3
-      ? [...hex[1]].map(channel => channel + channel).join('')
-      : hex[1]
+    const digits =
+      hex[1].length === 3 ? [...hex[1]].map((channel) => channel + channel).join('') : hex[1]
     return {
       r: Number.parseInt(digits.slice(0, 2), 16),
       g: Number.parseInt(digits.slice(2, 4), 16),
@@ -77,8 +78,8 @@ function parseColor(value) {
   }
 
   const rgbaPattern = new RegExp(
-    '^rgba\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,'
-      + '\\s*(\\d{1,3})\\s*,\\s*(0(?:\\.\\d{1,3})?|1(?:\\.0{1,3})?)\\s*\\)$',
+    '^rgba\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,' +
+      '\\s*(\\d{1,3})\\s*,\\s*(0(?:\\.\\d{1,3})?|1(?:\\.0{1,3})?)\\s*\\)$',
     'i',
   )
   const rgba = value.match(rgbaPattern)
@@ -106,7 +107,7 @@ function colorParts(field) {
 
 function toHexColor(color) {
   const rgb = [color.r, color.g, color.b]
-    .map(channel => channel.toString(16).padStart(2, '0'))
+    .map((channel) => channel.toString(16).padStart(2, '0'))
     .join('')
   const alpha = Math.round(color.a * 255)
 
@@ -138,9 +139,10 @@ function updateColorChannel(field, channel, rawValue) {
   if (!Number.isFinite(value)) return
 
   const color = colorParts(field)
-  color[channel] = channel === 'a'
-    ? Math.max(0, Math.min(1, value))
-    : Math.max(0, Math.min(255, Math.round(value)))
+  color[channel] =
+    channel === 'a'
+      ? Math.max(0, Math.min(1, value))
+      : Math.max(0, Math.min(255, Math.round(value)))
 
   delete hexDrafts[field.key]
   emit('property', field.key, rgbaValue(color))
@@ -283,7 +285,7 @@ function updatePickerColor(field, value) {
               :aria-label="t(channel.label)"
               :disabled="disabled"
               @change="updateColorChannel(field, channel.key, $event.target.value)"
-            >
+            />
           </label>
         </div>
       </div>
@@ -308,7 +310,9 @@ function updatePickerColor(field, value) {
           :disabled="disabled"
           @uploader="$emit('upload', field.key, $event.files[0])"
         />
-        <small class="field-help">{{ t('Use a template image or upload PNG, JPEG or WebP up to 3 MB.') }}</small>
+        <small class="field-help">{{
+          t('Use a template image or upload PNG, JPEG or WebP up to 3 MB.')
+        }}</small>
       </template>
     </div>
   </div>

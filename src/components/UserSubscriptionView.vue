@@ -9,10 +9,10 @@ import { useLocale } from '../i18n.js'
 
 const workspace = useWorkspaceStore()
 const { t, locale } = useLocale()
-const date = value => new Intl.DateTimeFormat(
-  locale.value === 'es' ? 'es-PE' : 'en-US',
-  { dateStyle: 'long' },
-).format(new Date(value))
+const date = (value) =>
+  new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', { dateStyle: 'long' }).format(
+    new Date(value),
+  )
 </script>
 
 <template>
@@ -22,7 +22,9 @@ const date = value => new Intl.DateTimeFormat(
         <div>
           <span class="section-kicker">{{ t('Your workspace') }}</span>
           <h1>{{ t('Subscription') }}</h1>
-          <p>{{ t('Your active plan is separate from your account role and individual purchases.') }}</p>
+          <p>
+            {{ t('Your active plan is separate from your account role and individual purchases.') }}
+          </p>
         </div>
       </div>
 
@@ -35,7 +37,9 @@ const date = value => new Intl.DateTimeFormat(
           <span class="metric-icon" aria-hidden="true"><i class="pi pi-star"></i></span>
           <h2>{{ t('plan.' + workspace.overview.profile.plan) }}</h2>
           <Tag
-            :value="t(workspace.overview.profile.plan === 'guest' ? 'No active subscription' : 'Active')"
+            :value="
+              t(workspace.overview.profile.plan === 'guest' ? 'No active subscription' : 'Active')
+            "
             :severity="workspace.overview.profile.plan === 'guest' ? 'secondary' : 'success'"
           />
         </div>
@@ -54,7 +58,9 @@ const date = value => new Intl.DateTimeFormat(
         </SettingsRow>
 
         <Message class="subscription-message" severity="info" :closable="false">
-          {{ t('Plan checkout and renewals are not configured. Your existing access is shown above.') }}
+          {{
+            t('Plan checkout and renewals are not configured. Your existing access is shown above.')
+          }}
         </Message>
       </div>
     </section>

@@ -51,7 +51,21 @@ const preset = definePreset(Aura, {
   },
 })
 const app = createApp(App)
-app.use(createPinia()).use(i18n).use(PrimeVue, { theme: { preset, options: { darkModeSelector: '[data-theme="dark"]', cssLayer: { name: 'primevue', order: 'legacy, primevue, app' } } } }).use(ToastService).use(ConfirmationService).use(router)
+app
+  .use(createPinia())
+  .use(i18n)
+  .use(PrimeVue, {
+    theme: {
+      preset,
+      options: {
+        darkModeSelector: '[data-theme="dark"]',
+        cssLayer: { name: 'primevue', order: 'legacy, primevue, app' },
+      },
+    },
+  })
+  .use(ToastService)
+  .use(ConfirmationService)
+  .use(router)
 const applyPrimeLocale = configurePrimeLocale(app.config.globalProperties.$primevue.config)
 watch(i18n.global.locale, applyPrimeLocale, { immediate: true })
 window.addEventListener('manage-template:session-expired', () => {

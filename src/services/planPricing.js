@@ -21,7 +21,9 @@ export function planPriceValue(price, locale) {
 export function planPeriodLabel(price, locale, translate) {
   if (!Number.isInteger(price?.period_days) || price.period_days <= 0) return ''
 
-  const number = new Intl.NumberFormat(locale === 'es' ? 'es-PE' : 'en-US').format(price.period_days)
+  const number = new Intl.NumberFormat(locale === 'es' ? 'es-PE' : 'en-US').format(
+    price.period_days,
+  )
   const unit = translate(price.period_days === 1 ? 'day' : 'days')
   return `${translate('Period')}: ${number} ${unit}`
 }
@@ -44,7 +46,8 @@ export function planBenefitValue(benefit, locale, translate) {
 
   const value = templateExperienceValue({ ...benefit, included: true }, locale, translate)
   if (benefit?.value_scope === 'plan_maximum') return `${translate('Up to')} ${value}`
-  if (benefit?.requires_template_capability) return `${value} · ${translate('On supported templates')}`
+  if (benefit?.requires_template_capability)
+    return `${value} · ${translate('On supported templates')}`
 
   return value
 }

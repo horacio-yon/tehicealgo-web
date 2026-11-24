@@ -10,11 +10,31 @@ import {
 } from './planPricing.js'
 
 test('pricing page has explicit loading, empty, error and ready states', () => {
-  assert.equal(planPricingState({ loading: true, error: false, available: null, plans: [] }), 'loading')
-  assert.equal(planPricingState({ loading: false, error: true, available: true, plans: [] }), 'error')
-  assert.equal(planPricingState({ loading: false, error: false, available: false, plans: [] }), 'unavailable')
-  assert.equal(planPricingState({ loading: false, error: false, available: true, plans: [] }), 'empty')
-  assert.equal(planPricingState({ loading: false, error: false, available: true, plans: [{ key: 'data_plan' }] }), 'ready')
+  assert.equal(
+    planPricingState({ loading: true, error: false, available: null, plans: [] }),
+    'loading',
+  )
+  assert.equal(
+    planPricingState({ loading: false, error: true, available: true, plans: [] }),
+    'error',
+  )
+  assert.equal(
+    planPricingState({ loading: false, error: false, available: false, plans: [] }),
+    'unavailable',
+  )
+  assert.equal(
+    planPricingState({ loading: false, error: false, available: true, plans: [] }),
+    'empty',
+  )
+  assert.equal(
+    planPricingState({
+      loading: false,
+      error: false,
+      available: true,
+      plans: [{ key: 'data_plan' }],
+    }),
+    'ready',
+  )
 })
 
 test('price status distinguishes confirmed rows, pending price and the free reference', () => {
@@ -24,24 +44,38 @@ test('price status distinguishes confirmed rows, pending price and the free refe
 })
 
 test('template-sensitive plan rules are shown as plan maxima', () => {
-  const translate = key => key
-  assert.equal(planBenefitValue({
-    key: 'max_images',
-    value: 20,
-    value_type: 'number',
-    value_scope: 'plan_maximum',
-    requires_template_capability: true,
-  }, 'en', translate), 'Up to 20 images')
-  assert.equal(planBenefitValue({
-    key: 'custom_music',
-    value: true,
-    value_type: 'boolean',
-    requires_template_capability: true,
-  }, 'en', translate), 'On supported templates')
+  const translate = (key) => key
+  assert.equal(
+    planBenefitValue(
+      {
+        key: 'max_images',
+        value: 20,
+        value_type: 'number',
+        value_scope: 'plan_maximum',
+        requires_template_capability: true,
+      },
+      'en',
+      translate,
+    ),
+    'Up to 20 images',
+  )
+  assert.equal(
+    planBenefitValue(
+      {
+        key: 'custom_music',
+        value: true,
+        value_type: 'boolean',
+        requires_template_capability: true,
+      },
+      'en',
+      translate,
+    ),
+    'On supported templates',
+  )
 })
 
 test('billing modes and periods use stored values without inferring a billing cadence', () => {
-  const translate = key => key
+  const translate = (key) => key
   assert.equal(planBillingModeLabel('prepaid_pass', translate), 'Prepaid pass')
   assert.equal(planBillingModeLabel('auto_renew', translate), 'Auto-renewing subscription')
   assert.equal(planBillingModeLabel('one_time', translate), 'One-time payment')

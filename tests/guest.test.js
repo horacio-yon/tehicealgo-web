@@ -2,7 +2,12 @@ import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ApiError } from '../src/services/api.js'
-import { getGuestDeviceId, guestService, secondsUntil, storeGuestClaimToken } from '../src/services/guest.js'
+import {
+  getGuestDeviceId,
+  guestService,
+  secondsUntil,
+  storeGuestClaimToken,
+} from '../src/services/guest.js'
 
 const originalFetch = globalThis.fetch
 const originalDocument = globalThis.document
@@ -12,15 +17,19 @@ const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
 function fakeStorage() {
   const values = new Map()
   return {
-    getItem: key => values.get(key) ?? null,
+    getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, String(value)),
-    removeItem: key => values.delete(key),
+    removeItem: (key) => values.delete(key),
   }
 }
 
 afterEach(() => {
   globalThis.fetch = originalFetch
-  for (const [key, value] of [['document', originalDocument], ['localStorage', originalLocalStorage], ['sessionStorage', originalSessionStorage]]) {
+  for (const [key, value] of [
+    ['document', originalDocument],
+    ['localStorage', originalLocalStorage],
+    ['sessionStorage', originalSessionStorage],
+  ]) {
     if (value === undefined) delete globalThis[key]
     else globalThis[key] = value
   }
@@ -31,7 +40,8 @@ afterEach(() => {
 test('guest device id fallback remains valid when Web Crypto is unavailable', async () => {
   Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined })
   globalThis.localStorage = fakeStorage()
-  const { getGuestDeviceId: getFallbackDeviceId } = await import('../src/services/guest.js?without-web-crypto')
+  const { getGuestDeviceId: getFallbackDeviceId } =
+    await import('../src/services/guest.js?without-web-crypto')
 
   const id = getFallbackDeviceId()
 
@@ -82,13 +92,18 @@ test('claim posts only the selected project id with the protected token', async 
   storeGuestClaimToken('c'.repeat(64))
   globalThis.fetch = async (path, options) => {
     calls.push({ path, options })
-    return calls.length === 1 ? new Response(null, { status: 204 }) : Response.json({ data: { claimed: true } })
+    return calls.length === 1
+      ? new Response(null, { status: 204 })
+      : Response.json({ data: { claimed: true } })
   }
 
   await guestService.claim(44)
 
   assert.equal(calls[1].path, '/api/v1/guest/claim')
-  assert.deepEqual(JSON.parse(calls[1].options.body), { project_id: 44, claim_token: 'c'.repeat(64) })
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    project_id: 44,
+    claim_token: 'c'.repeat(64),
+  })
 })
 
 test('all guest project requests carry the session device header', async () => {
@@ -101,7 +116,8 @@ test('all guest project requests carry the session device header', async () => {
     calls.push({ path, options })
     if (path === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
     if (options.method === 'DELETE') return new Response(null, { status: 204 })
-    if (path.endsWith('/session/recover')) return Response.json({ data: { recovered: true }, claim_token: 'e'.repeat(64) })
+    if (path.endsWith('/session/recover'))
+      return Response.json({ data: { recovered: true }, claim_token: 'e'.repeat(64) })
     return Response.json({ data: { id: 9, path: 'uploads/photo.webp' } })
   }
 
@@ -112,15 +128,18 @@ test('all guest project requests carry the session device header', async () => {
   await guestService.publish(9, { expected_revision: 1, subdomain: 'gift' })
   await guestService.unpublish(9)
 
-  const sessionRequests = calls.filter(call => call.path !== '/sanctum/csrf-cookie')
-  assert.deepEqual(sessionRequests.map(({ path, options }) => [options.method || 'GET', path]), [
-    ['GET', '/api/v1/guest/projects/9'],
-    ['POST', '/api/v1/guest/session/recover'],
-    ['PUT', '/api/v1/guest/projects/9'],
-    ['POST', '/api/v1/guest/projects/9/images'],
-    ['PUT', '/api/v1/guest/projects/9/publication'],
-    ['DELETE', '/api/v1/guest/projects/9/publication'],
-  ])
+  const sessionRequests = calls.filter((call) => call.path !== '/sanctum/csrf-cookie')
+  assert.deepEqual(
+    sessionRequests.map(({ path, options }) => [options.method || 'GET', path]),
+    [
+      ['GET', '/api/v1/guest/projects/9'],
+      ['POST', '/api/v1/guest/session/recover'],
+      ['PUT', '/api/v1/guest/projects/9'],
+      ['POST', '/api/v1/guest/projects/9/images'],
+      ['PUT', '/api/v1/guest/projects/9/publication'],
+      ['DELETE', '/api/v1/guest/projects/9/publication'],
+    ],
+  )
   for (const { options } of sessionRequests) {
     assert.equal(options.headers['X-Guest-Device'], getGuestDeviceId())
   }
@@ -128,16 +147,25 @@ test('all guest project requests carry the session device header', async () => {
 
 test('recovery rejects an invalid token before sending a request', async () => {
   let calls = 0
-  globalThis.fetch = async () => { calls++; return Response.json({}) }
+  globalThis.fetch = async () => {
+    calls++
+    return Response.json({})
+  }
 
-  await assert.rejects(guestService.recover('short'), error => error instanceof ApiError && error.status === 422)
+  await assert.rejects(
+    guestService.recover('short'),
+    (error) => error instanceof ApiError && error.status === 422,
+  )
   assert.equal(calls, 0)
 })
 
 test('guest editor has a narrow-screen layout and respects reduced motion', () => {
   const css = readFileSync(new URL('../src/workspace.css', import.meta.url), 'utf8')
 
-  assert.match(css, /@media\(max-width:650px\)/)
-  assert.match(css, /\.guest-editor-actions \{ width:100%; display:grid; grid-template-columns:1fr 1fr; \}/)
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\).*?\.guest-editor/s)
+  assert.match(css, /@media\s*\(\s*max-width:\s*650px\s*\)/)
+  assert.match(
+    css,
+    /\.guest-editor-actions\s*\{\s*width:\s*100%;\s*display:\s*grid;\s*grid-template-columns:\s*1fr 1fr;\s*\}/,
+  )
+  assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\).*?\.guest-editor/s)
 })

@@ -5,9 +5,14 @@ export function isCulqiTestPublicKey(value) {
   return typeof value === 'string' && /^pk_test_[A-Za-z0-9_-]+$/.test(value)
 }
 
-export function loadCulqiCheckout(documentRef = globalThis.document, windowRef = globalThis.window) {
-  if (typeof windowRef?.CulqiCheckout === 'function') return Promise.resolve(windowRef.CulqiCheckout)
-  if (!documentRef?.createElement || !documentRef?.head) return Promise.reject(new Error('Culqi Checkout is unavailable.'))
+export function loadCulqiCheckout(
+  documentRef = globalThis.document,
+  windowRef = globalThis.window,
+) {
+  if (typeof windowRef?.CulqiCheckout === 'function')
+    return Promise.resolve(windowRef.CulqiCheckout)
+  if (!documentRef?.createElement || !documentRef?.head)
+    return Promise.reject(new Error('Culqi Checkout is unavailable.'))
   if (checkoutScriptPromise) return checkoutScriptPromise
 
   checkoutScriptPromise = new Promise((resolve, reject) => {
@@ -20,7 +25,7 @@ export function loadCulqiCheckout(documentRef = globalThis.document, windowRef =
     }
     script.onerror = () => reject(new Error('Culqi Checkout could not be loaded.'))
     documentRef.head.append(script)
-  }).catch(error => {
+  }).catch((error) => {
     checkoutScriptPromise = null
     throw error
   })
@@ -30,8 +35,13 @@ export function loadCulqiCheckout(documentRef = globalThis.document, windowRef =
 
 /** Opens Culqi's hosted card form; the Laravel endpoint remains authoritative for the charge amount. */
 export async function openCulqiCardCheckout({ publicKey, price, language, onToken, onError }) {
-  if (!isCulqiTestPublicKey(publicKey)) throw new Error('A local Culqi test public key is required.')
-  if (!Number.isSafeInteger(price?.amount_minor) || price.amount_minor < 1 || price.currency !== 'PEN') {
+  if (!isCulqiTestPublicKey(publicKey))
+    throw new Error('A local Culqi test public key is required.')
+  if (
+    !Number.isSafeInteger(price?.amount_minor) ||
+    price.amount_minor < 1 ||
+    price.currency !== 'PEN'
+  ) {
     throw new Error('This card checkout price is not supported.')
   }
 

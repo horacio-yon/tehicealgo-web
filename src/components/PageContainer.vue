@@ -3,7 +3,7 @@ defineProps({
   variant: {
     type: String,
     default: 'wide',
-    validator: value => ['wide', 'narrow'].includes(value),
+    validator: (value) => ['wide', 'narrow'].includes(value),
   },
 })
 </script>
