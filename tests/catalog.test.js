@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { catalogQuery, catalogService, formatPrice } from '../src/services/catalog.js'
+import { readFile } from 'node:fs/promises'
+import { catalogQuery, catalogService, formatPrice, templateForCheckoutReturn } from '../src/services/catalog.js'
 
 test('encodes search values and all selected tags without query injection', () => {
   const query = new URLSearchParams(catalogQuery({ q: 'studio&tier=free', tier: 'premium', tags: ['minimal', 'responsive'], page: 2, unknown: 'ignored' }))
@@ -14,6 +15,28 @@ test('encodes search values and all selected tags without query injection', () =
 
 test('omits empty optional filters', () => {
   assert.equal(catalogQuery({ q: '', category: null, tags: [] }), '')
+})
+
+test('restores a returned template by slug even when it is absent from the current catalog page', async context => {
+  const firstPage = Array.from({ length: 12 }, (_, index) => ({ slug: `template-${index + 1}` }))
+  const returned = templateForCheckoutReturn(firstPage, 'template-on-page-two')
+  assert.deepEqual(returned, { slug: 'template-on-page-two' })
+  assert.equal(templateForCheckoutReturn(firstPage, 'https://external.example'), null)
+
+  let requestedUrl = ''
+  context.mock.method(globalThis, 'fetch', async url => {
+    requestedUrl = url
+    return Response.json({ data: { slug: returned.slug, name: 'Second page template' } })
+  })
+  const detail = await catalogService.detail(returned.slug)
+  const view = await readFile(new URL('../src/components/CatalogView.vue', import.meta.url), 'utf8')
+
+  assert.equal(requestedUrl, '/api/v1/templates/template-on-page-two')
+  assert.equal(detail.data.name, 'Second page template')
+  assert.match(view, /templateForCheckoutReturn\(templates\.value, requestedSlug\)/)
+  assert.match(view, /await openTemplate\(returnedTemplate\)/)
+  assert.match(view, /consumeCheckoutConfirmation\(returnPath\)/)
+  assert.match(view, /checkoutConfirmation/)
 })
 
 test('formats integer minor units using the currency exponent', () => {

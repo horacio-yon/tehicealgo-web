@@ -16,6 +16,7 @@ import { useLocale } from '../i18n.js'
 import { useTheme } from '../theme.js'
 import { useAuthStore } from '../stores/auth.js'
 import { guestService, getGuestClaimToken, secondsUntil, takeGuestRecoveryNotice } from '../services/guest.js'
+import { consumeCheckoutConfirmation, pricingPath } from '../services/checkout.js'
 import { isolatedPreviewUrl } from '../services/workspace.js'
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore(), toast = useToast()
@@ -25,6 +26,7 @@ const previewUrl = ref(''), frameLoading = ref(false), iframe = ref(), device = 
 const propertiesOpen = ref(false), publicationOpen = ref(false), claimOpen = ref(false)
 const recoveryToken = ref(''), recoveryBusy = ref(false), recoveryError = ref('')
 const claimError = ref(''), tokenNoticeOpen = ref(false), copied = ref(false), countdownNow = ref(Date.now())
+const paymentConfirmation = ref(null)
 const form = reactive({ name: '', overrides: {} })
 const baseline = ref('')
 const serverOffsetMs = ref(0)
@@ -72,6 +74,10 @@ function applyPreview(preview, origin) {
   if (!preview?.url || !origin) throw new Error('The preview is not available.')
   frameLoading.value = true
   previewUrl.value = isolatedPreviewUrl(preview.url, origin)
+}
+
+function comparePlans() {
+  router.push(pricingPath(`/guest/projects/${route.params.id}`))
 }
 
 async function load() {
@@ -181,6 +187,7 @@ async function copyClaimToken() {
 
 watch(() => route.query.claim, value => { if (value === '1' && auth.user && project.value) claimOpen.value = true })
 onMounted(() => {
+  paymentConfirmation.value = consumeCheckoutConfirmation(route.path)
   load()
   timer = window.setInterval(() => { countdownNow.value = Date.now() }, 1000)
 })
@@ -198,6 +205,13 @@ onUnmounted(() => { closed = true; loadSequence++; window.clearInterval(timer) }
         <Button v-if="project" icon="pi pi-user-plus" :label="t('guest.claim')" :aria-label="t('guest.claim')" outlined size="small" @click="beginClaim" />
       </div>
     </header>
+
+    <div v-if="project" class="guest-editor-plan-action">
+      <Button :label="t('Compare plans')" icon="pi pi-sparkles" text severity="secondary" @click="comparePlans" />
+    </div>
+    <Message v-if="paymentConfirmation" severity="success" :closable="false" role="status">
+      {{ t('Your payment is confirmed and your access period is active.') }}
+    </Message>
 
     <section class="guest-editor-main">
       <div v-if="loading" class="guest-editor-loading" role="status"><Skeleton width="100%" height="70vh" /></div>

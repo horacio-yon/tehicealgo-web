@@ -94,6 +94,8 @@ For local setup, migration and seeder commands, feature flags, and the three dev
 
 The development frontend is normally served at `http://localhost:5173`, the application API at `http://localhost:8000`, and isolated previews at `http://127.0.0.1:8001`. The isolated host requires its own application listener and must remain separate from the authenticated application origin. No application listener or worker was started during the final documentation pass.
 
+For local Culqi card tokenization, put `VITE_CULQI_PUBLIC_KEY=pk_test_...` in the ignored frontend `.env.local`. Keep `sk_test_...` only in Laravel's local environment. The pricing page shows a card action only when the backend reports the confirmed price and checkout offer as available; checkout and real charges remain disabled by default. This flow does not enable Yape or use order checkout.
+
 Published local addresses use `{subdomain}.sites.localhost:8001` by default. Local hostname resolution and production DNS/TLS must be configured for the corresponding environment. Do not change existing environment files without checking their current settings.
 
 ## Demo data

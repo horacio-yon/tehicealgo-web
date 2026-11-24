@@ -9,6 +9,12 @@ export function catalogQuery(filters = {}) {
   return query.toString()
 }
 
+export function templateForCheckoutReturn(templates, slug) {
+  if (typeof slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null
+
+  return templates.find(template => template.slug === slug) || { slug }
+}
+
 export const catalogService = {
   list: (filters) => api('/api/v1/templates?' + catalogQuery(filters)),
   detail: (slug) => api('/api/v1/templates/' + encodeURIComponent(slug)),

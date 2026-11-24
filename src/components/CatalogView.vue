@@ -2,8 +2,10 @@
 import { useLocale } from "../i18n.js"
 const { t, locale, setLocale } = useLocale()
 import { nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { catalogService, formatPrice } from '../services/catalog'
+import { useRoute, useRouter } from 'vue-router'
+import Message from 'primevue/message'
+import { catalogService, formatPrice, templateForCheckoutReturn } from '../services/catalog'
+import { allowedCheckoutReturnPath, consumeCheckoutConfirmation } from '../services/checkout.js'
 import { guestService } from '../services/guest.js'
 import TemplateExperienceDetail from './TemplateExperienceDetail.vue'
 
@@ -24,8 +26,10 @@ const fieldErrors = ref({})
 const resultsContainer = ref(null)
 const resultsMinHeight = ref(480)
 const router = useRouter()
+const route = useRoute()
 const creatingGuestGift = ref(false)
 const createGuestError = ref('')
+const checkoutConfirmation = ref(null)
 let listRequest = 0
 let detailRequest = 0
 
@@ -40,6 +44,9 @@ async function load(page = 1) {
     if (request !== listRequest) return
     templates.value = result.data
     meta.value = result.meta
+    const requestedSlug = typeof route.query.template === 'string' ? route.query.template : ''
+    const returnedTemplate = templateForCheckoutReturn(templates.value, requestedSlug)
+    if (returnedTemplate) await openTemplate(returnedTemplate)
   } catch (failure) {
     if (request !== listRequest) return
     templates.value = []
@@ -87,6 +94,7 @@ function closeDetail() {
   detailError.value = ''
   detailLoading.value = false
   nextTick(() => detailTrigger.value?.focus())
+  if (typeof route.query.template === 'string') router.replace('/catalog')
 }
 
 function clearFilters() {
@@ -95,6 +103,10 @@ function clearFilters() {
 }
 
 onMounted(() => {
+  const returnPath = typeof route.query.template === 'string'
+    ? allowedCheckoutReturnPath(`/catalog?template=${encodeURIComponent(route.query.template)}`)
+    : null
+  checkoutConfirmation.value = consumeCheckoutConfirmation(returnPath)
   load()
   Promise.allSettled([catalogService.categories(), catalogService.tags()]).then(([categoryResult, tagResult]) => {
     if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value.data
@@ -107,6 +119,9 @@ onUnmounted(() => { listRequest++; detailRequest++ })
 <template>
   <section class="catalog">
     <div class="catalog-topline"><span class="eyebrow">{{ t("THE TEMPLATE COLLECTION") }}</span><a href="/dashboard">Your workspace →</a></div>
+    <Message v-if="checkoutConfirmation" severity="success" :closable="false" role="status" class="catalog-payment-confirmation">
+      {{ t('Your payment is confirmed and your access period is active.') }}
+    </Message>
     <header class="catalog-heading"><h1>{{ t("Find your next beginning.") }}</h1><p>{{ t("Explore web templates for your next idea.") }}</p></header>
     <form class="catalog-filters" @submit.prevent="load()">
       <label class="catalog-search">{{ t("Search") }}<input v-model="filters.q" type="search" maxlength="100" placeholder="Portfolio, studio, business…"></label>

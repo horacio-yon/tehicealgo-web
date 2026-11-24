@@ -49,7 +49,7 @@ test('billing modes and periods use stored values without inferring a billing ca
   assert.equal(planPeriodLabel({ period_days: null }, 'en', translate), '')
 })
 
-test('pricing view has no purchase or payment action and landing links to dynamic plans', async () => {
+test('pricing view gates card checkout on backend methods and landing links to dynamic plans', async () => {
   const view = await readFile(new URL('../components/PlanPricingView.vue', import.meta.url), 'utf8')
   const landing = await readFile(new URL('../components/LandingView.vue', import.meta.url), 'utf8')
   const router = await readFile(new URL('../router.js', import.meta.url), 'utf8')
@@ -58,8 +58,10 @@ test('pricing view has no purchase or payment action and landing links to dynami
   assert.match(view, /state === 'unavailable'/)
   assert.match(view, /catalogService\.planAvailability\(\)/)
   assert.match(view, /:key="price\.id"/)
-  assert.doesNotMatch(view, /<Button[^>]*(?:Buy|Purchase|Subscribe)/i)
-  assert.doesNotMatch(view, /href=["'][^"']*(?:checkout|payment)/i)
+  assert.match(view, /isCardCheckoutAvailable\(price\)/)
+  assert.match(view, /checkoutServiceStart\(/)
+  assert.match(view, /t\('Card checkout is not available for this price yet\.'\)/)
+  assert.doesNotMatch(view, /paymentMethods:\s*\{[^}]*yape:\s*true/s)
   assert.match(landing, /href="\/pricing"/)
   assert.match(landing, /v-if="plansAvailable" href="\/pricing"/)
   assert.match(landing, /catalogService\.planAvailability\(\)/)

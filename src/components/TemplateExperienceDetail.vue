@@ -8,6 +8,7 @@ import Tag from 'primevue/tag'
 import { useRouter } from 'vue-router'
 import { useLocale } from '../i18n.js'
 import { catalogService, formatPrice } from '../services/catalog.js'
+import { pricingPath } from '../services/checkout.js'
 import { guestService } from '../services/guest.js'
 import {
   templateExperienceRuleState,
@@ -38,6 +39,10 @@ function valueFor(rule) {
 
 function iconFor(rule) {
   return typeof rule.icon === 'string' && /^pi pi-[a-z0-9-]+$/.test(rule.icon) ? rule.icon : 'pi pi-sparkles'
+}
+
+function comparePlans() {
+  router.push(pricingPath(`/catalog?template=${encodeURIComponent(props.template.slug)}`))
 }
 
 async function load() {
@@ -99,7 +104,8 @@ watch(() => [props.template.slug, locale.value], load)
           </ul>
           <div class="experience-actions">
             <Button v-if="!template.is_premium && template.capabilities?.anonymous_guest_create" :label="t('Create this gift')" icon="pi pi-arrow-up-right" icon-pos="right" :loading="creating" @click="createGift" />
-            <span v-else class="experience-note"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ t('Individual purchase and checkout are not available yet.') }}</span>
+            <Button :label="t('Compare plans')" icon="pi pi-sparkles" severity="secondary" outlined @click="comparePlans" />
+            <span v-if="template.is_premium || !template.capabilities?.anonymous_guest_create" class="experience-note"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ t('Individual purchase and checkout are not available yet.') }}</span>
           </div>
           <Message v-if="createError" severity="error" :closable="false" role="alert">{{ t(createError) }}</Message>
         </div>
