@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
+    "format:check": "prettier --check \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "test": "node --test",
     "dev": "vite",
     "build": "vite build",
@@ -19,7 +22,14 @@
     "vue-router": "^5.5.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-vue": "^6.0.10",
-    "vite": "^8.3.6"
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.1",
+    "vite": "^8.3.6",
+    "vue-eslint-parser": "^10.4.2"
   }
 }

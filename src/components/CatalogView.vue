@@ -1,6 +1,6 @@
 <script setup>
-import { useLocale } from "../i18n.js"
-const { t, locale, setLocale } = useLocale()
+import { useLocale } from '../i18n.js'
+const { t, locale } = useLocale()
 import { nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Message from 'primevue/message'
@@ -9,9 +9,17 @@ import { allowedCheckoutReturnPath, consumeCheckoutConfirmation } from '../servi
 import { guestService } from '../services/guest.js'
 import TemplateExperienceDetail from './TemplateExperienceDetail.vue'
 
-function displayPrice(price) { return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US')) }
+function displayPrice(price) {
+  return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US'))
+}
 
-const filters = reactive({ q: new URLSearchParams(location.search).get('q') || '', category: '', tier: '', sort: 'latest', tags: [] })
+const filters = reactive({
+  q: new URLSearchParams(location.search).get('q') || '',
+  category: '',
+  tier: '',
+  sort: 'latest',
+  tags: [],
+})
 const categories = ref([])
 const tags = ref([])
 const templates = ref([])
@@ -34,7 +42,10 @@ let listRequest = 0
 let detailRequest = 0
 
 async function load(page = 1) {
-  resultsMinHeight.value = Math.max(resultsMinHeight.value, resultsContainer.value?.offsetHeight || 0)
+  resultsMinHeight.value = Math.max(
+    resultsMinHeight.value,
+    resultsContainer.value?.offsetHeight || 0,
+  )
   const request = ++listRequest
   loading.value = true
   error.value = ''
@@ -75,7 +86,13 @@ async function openTemplate(template, event) {
 }
 
 async function createGuestGift() {
-  if (!selected.value || selected.value.is_premium || !selected.value.capabilities?.anonymous_guest_create || creatingGuestGift.value) return
+  if (
+    !selected.value ||
+    selected.value.is_premium ||
+    !selected.value.capabilities?.anonymous_guest_create ||
+    creatingGuestGift.value
+  )
+    return
   creatingGuestGift.value = true
   createGuestError.value = ''
   try {
@@ -103,54 +120,223 @@ function clearFilters() {
 }
 
 onMounted(() => {
-  const returnPath = typeof route.query.template === 'string'
-    ? allowedCheckoutReturnPath(`/catalog?template=${encodeURIComponent(route.query.template)}`)
-    : null
+  const returnPath =
+    typeof route.query.template === 'string'
+      ? allowedCheckoutReturnPath(`/catalog?template=${encodeURIComponent(route.query.template)}`)
+      : null
   checkoutConfirmation.value = consumeCheckoutConfirmation(returnPath)
   load()
-  Promise.allSettled([catalogService.categories(), catalogService.tags()]).then(([categoryResult, tagResult]) => {
-    if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value.data
-    if (tagResult.status === 'fulfilled') tags.value = tagResult.value.data
-  })
+  Promise.allSettled([catalogService.categories(), catalogService.tags()]).then(
+    ([categoryResult, tagResult]) => {
+      if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value.data
+      if (tagResult.status === 'fulfilled') tags.value = tagResult.value.data
+    },
+  )
 })
-onUnmounted(() => { listRequest++; detailRequest++ })
+onUnmounted(() => {
+  listRequest++
+  detailRequest++
+})
 </script>
 
 <template>
   <section class="catalog">
-    <div class="catalog-topline"><span class="eyebrow">{{ t("THE TEMPLATE COLLECTION") }}</span><a href="/dashboard">Your workspace →</a></div>
-    <Message v-if="checkoutConfirmation" severity="success" :closable="false" role="status" class="catalog-payment-confirmation">
+    <div class="catalog-topline">
+      <span class="eyebrow">{{ t('THE TEMPLATE COLLECTION') }}</span><a href="/dashboard"
+        >Your workspace →</a
+      >
+    </div>
+    <Message
+      v-if="checkoutConfirmation"
+      severity="success"
+      :closable="false"
+      role="status"
+      class="catalog-payment-confirmation"
+    >
       {{ t('Your payment is confirmed and your access period is active.') }}
     </Message>
-    <header class="catalog-heading"><h1>{{ t("Find your next beginning.") }}</h1><p>{{ t("Explore web templates for your next idea.") }}</p></header>
+    <header class="catalog-heading">
+      <h1>{{ t('Find your next beginning.') }}</h1>
+      <p>{{ t('Explore web templates for your next idea.') }}</p>
+    </header>
     <form class="catalog-filters" @submit.prevent="load()">
-      <label class="catalog-search">{{ t("Search") }}<input v-model="filters.q" type="search" maxlength="100" placeholder="Portfolio, studio, business…"></label>
-      <label>{{ t("Category") }}<input v-model="filters.category" list="catalog-categories" :placeholder='t("All categories")'><datalist id="catalog-categories"><option v-for="category in categories" :key="category.id" :value="category.slug">{{ category.name }}</option></datalist></label>
-      <label>{{ t("Collection") }}<select v-model="filters.tier"><option value="">{{ t("All templates") }}</option><option value="free">{{ t("Free") }}</option><option value="premium">{{ t("Premium") }}</option></select></label>
-      <label>{{ t("Sort by") }}<select v-model="filters.sort"><option value="latest">{{ t("Latest published") }}</option><option value="name">{{ t("Name") }}</option></select></label>
-      <button :disabled="loading" class="catalog-search-button">{{ t("Search") }}</button>
-      <fieldset v-if="tags.length" class="catalog-tags"><legend>{{ t("Match all selected tags") }}</legend><label v-for="tag in tags" :key="tag.id"><input v-model="filters.tags" type="checkbox" :value="tag.slug" :disabled="!filters.tags.includes(tag.slug) && filters.tags.length >= 10">{{ tag.name }}</label></fieldset>
+      <label class="catalog-search"
+        >{{ t('Search')
+        }}<input
+          v-model="filters.q"
+          type="search"
+          maxlength="100"
+          placeholder="Portfolio, studio, business…"
+      /></label>
+      <label
+        >{{ t('Category')
+        }}<input
+          v-model="filters.category"
+          list="catalog-categories"
+          :placeholder="t('All categories')"
+        /><datalist id="catalog-categories">
+          <option v-for="category in categories" :key="category.id" :value="category.slug">
+            {{ category.name }}
+          </option>
+        </datalist></label
+      >
+      <label
+        >{{ t('Collection')
+        }}<select v-model="filters.tier">
+          <option value="">{{ t('All templates') }}</option>
+          <option value="free">{{ t('Free') }}</option>
+          <option value="premium">{{ t('Premium') }}</option>
+        </select></label
+      >
+      <label
+        >{{ t('Sort by')
+        }}<select v-model="filters.sort">
+          <option value="latest">{{ t('Latest published') }}</option>
+          <option value="name">{{ t('Name') }}</option>
+        </select></label
+      >
+      <button :disabled="loading" class="catalog-search-button">{{ t('Search') }}</button>
+      <fieldset v-if="tags.length" class="catalog-tags">
+        <legend>{{ t('Match all selected tags') }}</legend>
+        <label v-for="tag in tags" :key="tag.id"
+          ><input
+            v-model="filters.tags"
+            type="checkbox"
+            :value="tag.slug"
+            :disabled="!filters.tags.includes(tag.slug) && filters.tags.length >= 10"
+          />{{ tag.name }}</label
+        >
+      </fieldset>
     </form>
-    <div v-if="error" class="catalog-error" role="alert"><p>{{ t(error) }}</p><p v-for="(messages, field) in fieldErrors" :key="field">{{ messages.map(message => t(message)).join(' ') }}</p><button @click="load()">{{ t("Try again") }}</button></div>
+    <div v-if="error" class="catalog-error" role="alert">
+      <p>{{ t(error) }}</p>
+      <p v-for="(messages, field) in fieldErrors" :key="field">
+        {{ messages.map((message) => t(message)).join(' ') }}
+      </p>
+      <button @click="load()">{{ t('Try again') }}</button>
+    </div>
     <p v-if="loading" class="catalog-status" role="status">Loading the collection…</p>
-    <div ref="resultsContainer" class="catalog-results" :style="{ minHeight: resultsMinHeight + 'px' }" :aria-busy="loading">
-      <div class="catalog-resultbar"><span>{{ meta?.total || 0 }} {{ t("templates") }}</span><button type="button" :disabled="loading" class="text-button" @click="clearFilters">{{ t("Clear filters") }}</button></div>
+    <div
+      ref="resultsContainer"
+      class="catalog-results"
+      :style="{ minHeight: resultsMinHeight + 'px' }"
+      :aria-busy="loading"
+    >
+      <div class="catalog-resultbar">
+        <span>{{ meta?.total || 0 }} {{ t('templates') }}</span
+        ><button type="button" :disabled="loading" class="text-button" @click="clearFilters">
+          {{ t('Clear filters') }}
+        </button>
+      </div>
       <div v-if="templates.length" class="template-grid">
         <article v-for="(template, index) in templates" :key="template.id" class="template-card">
-          <div class="template-art" :class="'art-' + index % 3" aria-hidden="true"><span>{{ template.category?.name || t('Web template') }}</span><strong>{{ template.name }}</strong><div class="art-line"></div><div class="art-blocks"><i></i><i></i><i></i></div></div>
-          <div class="template-card-body"><div class="template-title"><h2>{{ template.name }}</h2><span class="tier-badge" :class="{ premium: template.is_premium }">{{ template.is_premium ? t('Premium') : t('Free') }}</span></div><p>{{ template.description }}</p><div class="template-card-bottom"><span>{{ template.is_premium ? template.prices.length ? displayPrice(template.prices[0]) : t('Pricing unavailable') : t('Free') }}</span><button class="text-button" @click="openTemplate(template, $event)">{{ t('View details') }} →</button></div></div>
+          <div class="template-art" :class="'art-' + (index % 3)" aria-hidden="true">
+            <span>{{ template.category?.name || t('Web template') }}</span><strong>{{
+              template.name
+            }}</strong>
+            <div class="art-line"></div>
+            <div class="art-blocks"><i></i><i></i><i></i></div>
+          </div>
+          <div class="template-card-body">
+            <div class="template-title">
+              <h2>{{ template.name }}</h2>
+              <span class="tier-badge" :class="{ premium: template.is_premium }">{{
+                template.is_premium ? t('Premium') : t('Free')
+              }}</span>
+            </div>
+            <p>{{ template.description }}</p>
+            <div class="template-card-bottom">
+              <span>{{
+                template.is_premium
+                  ? template.prices.length
+                    ? displayPrice(template.prices[0])
+                    : t('Pricing unavailable')
+                  : t('Free')
+              }}</span><button class="text-button" @click="openTemplate(template, $event)">
+                {{ t('View details') }} →
+              </button>
+            </div>
+          </div>
         </article>
       </div>
-      <div v-else-if="!loading && !error" class="catalog-empty"><h2>{{ t("No templates found.") }}</h2><p>{{ t("Try another search or clear the filters. Only published templates appear here.") }}</p><button type="button" class="text-button" @click="clearFilters">{{ t("Clear filters") }}</button></div>
-      <nav v-if="meta && meta.last_page > 1" class="catalog-pagination" :aria-label='t("Catalog pages")'><button :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">← Previous</button><span>{{ t("Page") }} {{ meta.current_page }} {{ t("of") }} {{ meta.last_page }}</span><button :disabled="meta.current_page >= meta.last_page" @click="load(meta.current_page + 1)">Next →</button></nav>
+      <div v-else-if="!loading && !error" class="catalog-empty">
+        <h2>{{ t('No templates found.') }}</h2>
+        <p>
+          {{ t('Try another search or clear the filters. Only published templates appear here.') }}
+        </p>
+        <button type="button" class="text-button" @click="clearFilters">
+          {{ t('Clear filters') }}
+        </button>
+      </div>
+      <nav
+        v-if="meta && meta.last_page > 1"
+        class="catalog-pagination"
+        :aria-label="t('Catalog pages')"
+      >
+        <button :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">
+          ← Previous</button
+        ><span>{{ t('Page') }} {{ meta.current_page }} {{ t('of') }} {{ meta.last_page }}</span
+        ><button
+          :disabled="meta.current_page >= meta.last_page"
+          @click="load(meta.current_page + 1)"
+        >
+          Next →
+        </button>
+      </nav>
     </div>
-    <TemplateExperienceDetail v-if="selected?.capabilities?.product_details" :template="selected" @close="closeDetail" />
-    <section v-else-if="selected || detailLoading || detailError" class="template-detail" aria-labelledby="template-detail-heading" aria-live="polite">
+    <TemplateExperienceDetail
+      v-if="selected?.capabilities?.product_details"
+      :template="selected"
+      @close="closeDetail"
+    />
+    <section
+      v-else-if="selected || detailLoading || detailError"
+      class="template-detail"
+      aria-labelledby="template-detail-heading"
+      aria-live="polite"
+    >
       <button class="text-button close-detail" @click="closeDetail">Close details ×</button>
       <p v-if="detailLoading" role="status">Loading template details…</p>
       <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
-      <template v-if="selected"><span class="eyebrow">{{ t("TEMPLATE DETAILS") }}</span><h2 id="template-detail-heading">{{ selected.name }}</h2><p>{{ selected.description }}</p><p>{{ selected.category?.name || t('Uncategorized') }} · {{ selected.tags.map(tag => tag.name).join(', ') }}</p><div v-for="price in selected.prices" :key="price.id" class="price-option"><strong>{{ displayPrice(price) }}</strong><span>{{ [price.rights.customize && t('Customize'), price.rights.publish && t('Publish'), price.rights.download && t('Download')].filter(Boolean).join(' · ') }}</span></div><p v-if="createGuestError" class="catalog-error" role="alert">{{ t(createGuestError) }}</p><button v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create" type="button" class="catalog-search-button guest-create-button" :disabled="creatingGuestGift" @click="createGuestGift">{{ creatingGuestGift ? t('guest.creatingGift') : t('guest.createGift') }}</button><p v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create" class="availability-note">{{ t('guest.temporaryGiftNote') }}</p><p v-else-if="selected.is_premium" class="availability-note">{{ t("Preview, purchasing and customization will become available in a later release.") }}</p></template>
+      <template v-if="selected"
+        ><span class="eyebrow">{{ t('TEMPLATE DETAILS') }}</span>
+        <h2 id="template-detail-heading">{{ selected.name }}</h2>
+        <p>{{ selected.description }}</p>
+        <p>
+          {{ selected.category?.name || t('Uncategorized') }} ·
+          {{ selected.tags.map((tag) => tag.name).join(', ') }}
+        </p>
+        <div v-for="price in selected.prices" :key="price.id" class="price-option">
+          <strong>{{ displayPrice(price) }}</strong><span>{{
+            [
+              price.rights.customize && t('Customize'),
+              price.rights.publish && t('Publish'),
+              price.rights.download && t('Download'),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }}</span>
+        </div>
+        <p v-if="createGuestError" class="catalog-error" role="alert">{{ t(createGuestError) }}</p>
+        <button
+          v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create"
+          type="button"
+          class="catalog-search-button guest-create-button"
+          :disabled="creatingGuestGift"
+          @click="createGuestGift"
+        >
+          {{ creatingGuestGift ? t('guest.creatingGift') : t('guest.createGift') }}
+        </button>
+        <p
+          v-if="!selected.is_premium && selected.capabilities?.anonymous_guest_create"
+          class="availability-note"
+        >
+          {{ t('guest.temporaryGiftNote') }}
+        </p>
+        <p v-else-if="selected.is_premium" class="availability-note">
+          {{ t('Preview, purchasing and customization will become available in a later release.') }}
+        </p></template
+      >
     </section>
   </section>
 </template>
-

@@ -15,28 +15,46 @@ function sessionStorageOrNull() {
 }
 
 export function isCardCheckoutAvailable(price) {
-  return Array.isArray(price?.checkout_methods)
-    && price.checkout_methods.some(method => method?.key === 'card' && method?.provider === 'culqi')
+  return (
+    Array.isArray(price?.checkout_methods) &&
+    price.checkout_methods.some((method) => method?.key === 'card' && method?.provider === 'culqi')
+  )
 }
 
-export function checkoutPayload(priceId, method, idempotencyKey, sourceId, action = 'purchase', goldLink = null) {
-  if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1) throw new TypeError('A valid catalog price is required.')
+export function checkoutPayload(
+  priceId,
+  method,
+  idempotencyKey,
+  sourceId,
+  action = 'purchase',
+  goldLink = null,
+) {
+  if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
+    throw new TypeError('A valid catalog price is required.')
   if (method !== 'card') throw new TypeError('Only card payments are available in this checkout.')
-  if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 1 || idempotencyKey.length > 128) {
+  if (
+    typeof idempotencyKey !== 'string' ||
+    idempotencyKey.length < 1 ||
+    idempotencyKey.length > 128
+  ) {
     throw new TypeError('A valid idempotency key is required.')
   }
   if (typeof sourceId !== 'string' || !/^tkn_test_[A-Za-z0-9_-]+$/.test(sourceId)) {
     throw new TypeError('A valid Culqi test token is required.')
   }
 
-  if (!['purchase', 'renew_gold', 'upgrade_platinum'].includes(action)
-    || (action !== 'purchase' && !goldLink)) {
+  if (
+    !['purchase', 'renew_gold', 'upgrade_platinum'].includes(action) ||
+    (action !== 'purchase' && !goldLink)
+  ) {
     throw new TypeError('Choose a Gold subscription.')
   }
 
   return {
     ...(action === 'renew_gold' ? { action, logical_subscription_id: goldLink } : {}),
-    ...(action === 'upgrade_platinum' ? { action, upgrade_source_logical_subscription_id: goldLink } : {}),
+    ...(action === 'upgrade_platinum'
+      ? { action, upgrade_source_logical_subscription_id: goldLink }
+      : {}),
     price_id: Number(priceId),
     payment_method: method,
     idempotency_key: idempotencyKey,
@@ -49,7 +67,11 @@ export function checkoutSubscriptionOptions() {
 }
 
 export function checkoutServiceCloseIdempotencyKey(idempotencyKey) {
-  if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 1 || idempotencyKey.length > 128) {
+  if (
+    typeof idempotencyKey !== 'string' ||
+    idempotencyKey.length < 1 ||
+    idempotencyKey.length > 128
+  ) {
     throw new TypeError('A valid payment idempotency key is required.')
   }
 
@@ -65,7 +87,8 @@ export function checkoutKeyClosureConfirmed(result) {
 
 export function checkoutActionForPlan(planKey, options) {
   if (!Array.isArray(options?.gold_links)) return null
-  if (options.gold_links.length === 0) return ['gold', 'platinum'].includes(planKey) ? 'purchase' : null
+  if (options.gold_links.length === 0)
+    return ['gold', 'platinum'].includes(planKey) ? 'purchase' : null
   if (planKey === 'gold') return 'renew_gold'
   if (planKey === 'platinum' && options.upgrade_available === true) return 'upgrade_platinum'
 
@@ -91,7 +114,11 @@ export function checkoutServiceAttempt(uuid) {
 }
 
 export function checkoutServiceAttemptByIdempotencyKey(idempotencyKey) {
-  if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 1 || idempotencyKey.length > 128) {
+  if (
+    typeof idempotencyKey !== 'string' ||
+    idempotencyKey.length < 1 ||
+    idempotencyKey.length > 128
+  ) {
     throw new TypeError('A valid payment idempotency key is required.')
   }
 
@@ -104,30 +131,40 @@ export function confirmedCheckoutAttempt(attempt) {
 }
 
 export function terminalCheckoutAttempt(attempt) {
-  return attempt?.terminal_confirmed === true
-    && ['succeeded', 'failed'].includes(attempt?.status)
+  return attempt?.terminal_confirmed === true && ['succeeded', 'failed'].includes(attempt?.status)
 }
 
-export function createCheckoutIdempotencyKey(randomUUID = globalThis.crypto?.randomUUID?.bind(globalThis.crypto)) {
-  if (typeof randomUUID !== 'function') throw new Error('Secure random ID generation is unavailable.')
+export function createCheckoutIdempotencyKey(
+  randomUUID = globalThis.crypto?.randomUUID?.bind(globalThis.crypto),
+) {
+  if (typeof randomUUID !== 'function')
+    throw new Error('Secure random ID generation is unavailable.')
   return randomUUID()
 }
 
-export function resolveCheckoutIdempotencyKey({ priceId, savedAttempt, activeKey, createKey = createCheckoutIdempotencyKey }) {
-  if (savedAttempt?.price_id === Number(priceId)
-    && typeof savedAttempt.idempotency_key === 'string'
-    && savedAttempt.idempotency_key.length > 0
-    && savedAttempt.idempotency_key.length <= 128) {
+export function resolveCheckoutIdempotencyKey({
+  priceId,
+  savedAttempt,
+  activeKey,
+  createKey = createCheckoutIdempotencyKey,
+}) {
+  if (
+    savedAttempt?.price_id === Number(priceId) &&
+    typeof savedAttempt.idempotency_key === 'string' &&
+    savedAttempt.idempotency_key.length > 0 &&
+    savedAttempt.idempotency_key.length <= 128
+  ) {
     return savedAttempt.idempotency_key
   }
-  if (typeof activeKey === 'string' && activeKey.length > 0 && activeKey.length <= 128) return activeKey
+  if (typeof activeKey === 'string' && activeKey.length > 0 && activeKey.length <= 128)
+    return activeKey
   return createKey()
 }
 
 export function checkoutPurchaseForAttempt(prices, attempt) {
   const priceId = Number(attempt?.price_id)
   if (!Array.isArray(prices) || !Number.isSafeInteger(priceId) || priceId < 1) return null
-  return prices.find(entry => Number(entry.price?.id) === priceId) || null
+  return prices.find((entry) => Number(entry.price?.id) === priceId) || null
 }
 
 export function checkoutAttemptStorageKey(userId) {
@@ -139,9 +176,15 @@ export function readCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
   try {
     const raw = storage.getItem(checkoutAttemptStorageKey(userId))
     const value = raw ? JSON.parse(raw) : null
-    if (!value || value.payment_method !== 'card' || typeof value.idempotency_key !== 'string'
-      || value.idempotency_key.length < 1 || value.idempotency_key.length > 128
-      || typeof value.price_id !== 'number') return null
+    if (
+      !value ||
+      value.payment_method !== 'card' ||
+      typeof value.idempotency_key !== 'string' ||
+      value.idempotency_key.length < 1 ||
+      value.idempotency_key.length > 128 ||
+      typeof value.price_id !== 'number'
+    )
+      return null
     if (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string') return null
     return value
   } catch {
@@ -180,7 +223,10 @@ export function clearCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
 }
 
 export function allowedCheckoutReturnPath(candidate) {
-  if (typeof candidate !== 'string' || !candidate.startsWith('/') || candidate.startsWith('//')) return null
+  if (typeof candidate !== 'string' || !candidate.startsWith('/') || candidate.startsWith('//'))
+    return null
+  // Reject control characters so return paths cannot smuggle invalid URL input.
+  // eslint-disable-next-line no-control-regex
   if (candidate.includes('\\') || /[\u0000-\u001f\u007f]/.test(candidate)) return null
 
   let url
@@ -193,7 +239,11 @@ export function allowedCheckoutReturnPath(candidate) {
 
   if (url.pathname === '/catalog') {
     const values = [...url.searchParams.entries()]
-    if (values.length !== 1 || values[0][0] !== 'template' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values[0][1])) {
+    if (
+      values.length !== 1 ||
+      values[0][0] !== 'template' ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values[0][1])
+    ) {
       return null
     }
     return `/catalog?template=${encodeURIComponent(values[0][1])}`
@@ -211,7 +261,10 @@ export function pricingPath(returnTo) {
   return safePath ? `/pricing?return_to=${encodeURIComponent(safePath)}` : '/pricing'
 }
 
-export function saveCheckoutConfirmation({ attemptUuid, planName, returnTo }, storage = sessionStorageOrNull()) {
+export function saveCheckoutConfirmation(
+  { attemptUuid, planName, returnTo },
+  storage = sessionStorageOrNull(),
+) {
   const safeReturnPath = allowedCheckoutReturnPath(returnTo)
   if (!safeReturnPath || !/^[0-9a-f-]{36}$/i.test(attemptUuid || '')) return false
 
