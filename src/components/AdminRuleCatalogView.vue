@@ -631,8 +631,8 @@ onMounted(load)
           )
         }}</span>
       </div>
-      <Tabs v-model:value="activeTab">
-        <TabList aria-label="Rule catalog sections">
+      <Tabs v-model:value="activeTab" class="catalog-tabs" :show-navigators="false">
+        <TabList :aria-label="t('Rule catalog sections')">
           <Tab value="features"
             >{{ t('Features') }} <span class="tab-count">{{ features.length }}</span></Tab
           >
@@ -1627,6 +1627,62 @@ onMounted(load)
 .catalog-surface {
   overflow: hidden;
 }
+.catalog-tabs :deep(.p-tablist) {
+  align-items: stretch;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--app-surface-border);
+  background: var(--app-surface-chrome);
+}
+.catalog-tabs :deep(.p-tablist-content) {
+  width: 100%;
+  min-width: 0;
+}
+.catalog-tabs :deep(.p-tablist-viewport) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.catalog-tabs :deep(.p-tablist-tab-list) {
+  width: 100%;
+  min-width: 100%;
+  gap: 6px;
+  border: 0;
+}
+.catalog-tabs :deep(.p-tab) {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  margin: 4px 0 -1px;
+  padding: 12px 10px;
+  border: 1px solid transparent;
+  border-bottom-color: transparent;
+  border-radius: 9px 9px 0 0;
+  color: var(--app-text-muted);
+}
+.catalog-tabs :deep(.p-tab:not(.p-tab-active):hover) {
+  background: color-mix(in srgb, var(--app-surface-card) 70%, transparent);
+  color: var(--p-text-color);
+}
+.catalog-tabs :deep(.p-tab.p-tab-active) {
+  z-index: 1;
+  border-color: var(--app-surface-border);
+  border-bottom-color: var(--app-surface-card);
+  background: var(--app-surface-card);
+  color: var(--p-primary-color);
+  font-weight: 600;
+}
+.catalog-tabs :deep(.p-tablist-active-bar) {
+  display: none;
+}
+.catalog-tabs :deep(.p-tabpanels) {
+  border: 1px solid var(--app-surface-border);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  background: var(--app-surface-card);
+  color: var(--p-text-color);
+}
 .catalog-notice {
   display: flex;
   gap: 10px;
@@ -1649,8 +1705,14 @@ onMounted(load)
   height: 20px;
   margin-left: 6px;
   border-radius: 10px;
-  background: var(--p-surface-100);
+  background: var(--app-surface-chrome);
+  color: var(--app-text-muted);
   font-size: 10px;
+}
+.catalog-tabs :deep(.p-tab-active .tab-count) {
+  background: color-mix(in srgb, var(--p-primary-color) 12%, var(--app-surface-card));
+  color: var(--p-primary-color);
+  font-weight: 600;
 }
 .catalog-cell-title {
   display: flex;
@@ -1789,6 +1851,18 @@ onMounted(load)
 @media (max-width: 650px) {
   .catalog-notice {
     padding: 13px;
+  }
+  .catalog-tabs :deep(.p-tablist) {
+    padding-inline: 8px;
+  }
+  .catalog-tabs :deep(.p-tablist-tab-list) {
+    width: max-content;
+    min-width: 100%;
+  }
+  .catalog-tabs :deep(.p-tab) {
+    flex: 0 0 auto;
+    min-width: max-content;
+    padding-inline: 12px;
   }
   .rule-add-row {
     align-items: stretch;

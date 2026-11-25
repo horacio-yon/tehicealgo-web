@@ -239,6 +239,51 @@ test('catalog notice uses the theme-aware information tokens for readable contra
   assert.match(noticeStyles, /\.catalog-notice \.pi\s*\{\s*color:\s*var\(--app-info-color\)/)
 })
 
+test('catalog tabs show all sections, connect the active tab to its panel, and scroll only on narrow screens', async () => {
+  const component = await readFile(
+    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    'utf8',
+  )
+  const spanish = JSON.parse(
+    await readFile(new URL('../src/locales/es.json', import.meta.url), 'utf8'),
+  )
+  const english = JSON.parse(
+    await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'),
+  )
+  const tabValues = [...component.matchAll(/<Tab value="([^"]+)"/g)].map((match) => match[1])
+  const panelValues = [...component.matchAll(/<TabPanel value="([^"]+)"/g)].map((match) => match[1])
+  const tabsStyles = component.slice(
+    component.indexOf('.catalog-tabs :deep(.p-tablist)'),
+    component.indexOf('</style>'),
+  )
+
+  assert.deepEqual(
+    [spanish.Features, spanish['Feature sets'], spanish.Plans],
+    ['Reglas', 'Paquetes', 'Planes'],
+  )
+  assert.deepEqual(
+    [english.Features, english['Feature sets'], english.Plans],
+    ['Features', 'Feature sets', 'Plans'],
+  )
+  assert.deepEqual(tabValues, ['features', 'packages', 'plans'])
+  assert.deepEqual(panelValues, tabValues)
+  assert.equal(spanish['Rule catalog sections'], 'Secciones del catálogo de reglas')
+  assert.equal(english['Rule catalog sections'], 'Rule catalog sections')
+  assert.match(
+    component,
+    /<Tabs v-model:value="activeTab" class="catalog-tabs" :show-navigators="false">/,
+  )
+  assert.match(component, /<TabList :aria-label="t\('Rule catalog sections'\)">/)
+  assert.match(component, /<Tab value="features"[\s\S]*?t\('Features'\)/)
+  assert.match(component, /<Tab value="packages"[\s\S]*?t\('Feature sets'\)/)
+  assert.match(component, /<Tab value="plans"[\s\S]*?t\('Plans'\)/)
+  assert.match(tabsStyles, /\.p-tab\.p-tab-active/)
+  assert.match(tabsStyles, /margin:\s*4px 0 -1px/)
+  assert.match(tabsStyles, /@media\s*\(max-width:\s*650px\)/)
+  assert.match(tabsStyles, /width:\s*max-content/)
+  assert.match(tabsStyles, /overflow-x:\s*auto/)
+})
+
 test('a disabled catalog endpoint is surfaced as a not-found API state', async (context) => {
   const previousFetch = globalThis.fetch
   context.after(() => {
