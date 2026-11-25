@@ -10,22 +10,124 @@ import {
   checkoutServiceAttempt,
   checkoutServiceAttemptByIdempotencyKey,
   checkoutServiceStart,
+  checkoutTemplateAttempt,
+  checkoutTemplateStart,
   clearCheckoutAttempt,
+  clearTemplateCheckoutAttempt,
   confirmedCheckoutAttempt,
   consumeCheckoutConfirmation,
   createCheckoutIdempotencyKey,
   checkoutPurchaseForAttempt,
   isCardCheckoutAvailable,
+  isYapeCheckoutAvailable,
   pricingPath,
   preselectedGoldLink,
   readCheckoutAttempt,
   resolveCheckoutIdempotencyKey,
   saveCheckoutAttempt,
   saveCheckoutConfirmation,
+  readTemplateCheckoutAttempt,
+  saveTemplateCheckoutAttempt,
+  templateCheckoutAttemptStorageKey,
+  templateCheckoutMethodAvailable,
+  templateCheckoutPayload,
 } from './checkout.js'
-import { isCulqiTestPublicKey, openCulqiCardCheckout } from './culqiCheckout.js'
+import {
+  isCulqiTestPublicKey,
+  openCulqiCardCheckout,
+  openCulqiOrderCheckout,
+} from './culqiCheckout.js'
 
-test('pricing offers only backend-enabled Culqi card checkout and submits only the approved payload', () => {
+test('template offers expose only backend-enabled methods and send no client price or QR token', () => {
+  const offer = {
+    template_price_id: 31,
+    amount_minor: 1000,
+    currency: 'PEN',
+    rights: { customize: true, publish: false, download: true },
+    payment_methods: [
+      { key: 'card', provider: 'culqi' },
+      { key: 'qr', provider: 'culqi' },
+    ],
+  }
+  assert.equal(templateCheckoutMethodAvailable(offer, 'card'), true)
+  assert.equal(templateCheckoutMethodAvailable(offer, 'qr'), true)
+  assert.equal(
+    templateCheckoutMethodAvailable(
+      { ...offer, payment_methods: [{ key: 'yape', provider: 'culqi' }] },
+      'qr',
+    ),
+    false,
+  )
+  assert.deepEqual(templateCheckoutPayload(31, 'card', 'template-card-key', 'tkn_test_abcd'), {
+    template_price_id: 31,
+    payment_method: 'card',
+    idempotency_key: 'template-card-key',
+    source_id: 'tkn_test_abcd',
+  })
+  assert.deepEqual(templateCheckoutPayload(31, 'qr', 'template-qr-key'), {
+    template_price_id: 31,
+    payment_method: 'qr',
+    idempotency_key: 'template-qr-key',
+  })
+  assert.throws(() => templateCheckoutPayload(31, 'card', 'key', 'tkn_live_bad'), /test card token/)
+  assert.throws(() => templateCheckoutPayload(31, 'qr', 'key', 'tkn_test_bad'), /does not accept/)
+  assert.equal(Object.hasOwn(templateCheckoutPayload(31, 'qr', 'key'), 'amount_minor'), false)
+})
+
+test('template checkout storage scopes attempts by buyer and template and never stores provider tokens', () => {
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  const attempt = {
+    template_price_id: 31,
+    payment_method: 'card',
+    idempotency_key: 'key-a',
+    attempt_uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
+    source_id: 'tkn_test_sensitive',
+  }
+  assert.equal(saveTemplateCheckoutAttempt(7, 21, attempt, storage), true)
+  assert.equal(readTemplateCheckoutAttempt(7, 21, storage).attempt_uuid, attempt.attempt_uuid)
+  assert.equal(readTemplateCheckoutAttempt(8, 21, storage), null)
+  assert.equal(readTemplateCheckoutAttempt(7, 22, storage), null)
+  assert.equal(values.has(templateCheckoutAttemptStorageKey(7, 21)), true)
+  assert.equal([...values.values()].join('').includes('tkn_test_sensitive'), false)
+  assert.equal(clearTemplateCheckoutAttempt(7, 21, storage), true)
+  assert.equal(readTemplateCheckoutAttempt(7, 21, storage), null)
+})
+
+test('template checkout API uses the authenticated per-template start and owner-scoped status routes', async (t) => {
+  const previousFetch = globalThis.fetch
+  const previousDocument = globalThis.document
+  const requests = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=csrf-token' }
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    return Response.json({ uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea', status: 'pending' })
+  }
+  t.after(() => {
+    globalThis.fetch = previousFetch
+    globalThis.document = previousDocument
+  })
+
+  const payload = templateCheckoutPayload(31, 'qr', 'template-key')
+  const started = await checkoutTemplateStart(21, payload)
+  const attempt = await checkoutTemplateAttempt(started.uuid)
+  assert.equal(requests[1].url, '/api/v1/templates/21/checkout/attempts')
+  assert.equal(requests[1].options.method, 'POST')
+  assert.deepEqual(JSON.parse(requests[1].options.body), payload)
+  assert.equal(
+    requests[2].url,
+    '/api/v1/template-checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
+  )
+  assert.equal(attempt.status, 'pending')
+  assert.throws(() => checkoutTemplateAttempt('../other-user'), /UUID/)
+})
+
+test('pricing offers only backend-enabled eligible Culqi methods and submits the matching test token', () => {
   const price = {
     id: 18,
     currency: 'PEN',
@@ -37,6 +139,16 @@ test('pricing offers only backend-enabled Culqi card checkout and submits only t
   assert.equal(isCardCheckoutAvailable(price), true)
   assert.equal(isCardCheckoutAvailable({ ...price, checkout_methods: [] }), false)
   assert.equal(
+    isYapeCheckoutAvailable({
+      ...price,
+      checkout_methods: [{ key: 'yape', provider: 'culqi' }],
+    }),
+    true,
+  )
+  assert.equal(isYapeCheckoutAvailable({ ...price, currency: 'USD' }), false)
+  assert.equal(isYapeCheckoutAvailable({ ...price, amount_minor: 200_001 }), false)
+  assert.equal(isYapeCheckoutAvailable({ ...price, checkout_methods: [] }), false)
+  assert.equal(
     isCardCheckoutAvailable({ ...price, checkout_methods: [{ key: 'yape', provider: 'culqi' }] }),
     false,
   )
@@ -46,9 +158,15 @@ test('pricing offers only backend-enabled Culqi card checkout and submits only t
     idempotency_key: 'attempt-key',
     source_id: 'tkn_test_abc123',
   })
+  assert.deepEqual(checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123'), {
+    price_id: 18,
+    payment_method: 'yape',
+    idempotency_key: 'attempt-key',
+    source_id: 'ype_test_abc123',
+  })
   assert.throws(
-    () => checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123'),
-    /Only card payments/,
+    () => checkoutPayload(18, 'yape', 'attempt-key', 'tkn_test_abc123'),
+    /test token for yape/,
   )
   assert.throws(() => checkoutPayload(18, 'card', 'attempt-key', 'tkn_live_abc123'), /test token/)
 })
@@ -250,7 +368,7 @@ test('pricing treats payment as confirmed only when Laravel marks the attempt te
   assert.equal(confirmedCheckoutAttempt({ status: 'pending', terminal_confirmed: true }), false)
 })
 
-test('an old Yape session record cannot be resumed by the card-only checkout', () => {
+test('Yape attempt recovery retains only its method, price and idempotency key', () => {
   const storage = {
     getItem: () =>
       JSON.stringify({
@@ -261,7 +379,12 @@ test('an old Yape session record cannot be resumed by the card-only checkout', (
       }),
   }
 
-  assert.equal(readCheckoutAttempt(7, storage), null)
+  assert.deepEqual(readCheckoutAttempt(7, storage), {
+    price_id: 18,
+    payment_method: 'yape',
+    idempotency_key: 'old-order-key',
+    attempt_uuid: null,
+  })
 })
 
 test('success notices are accepted only after Laravel confirms and only for the original internal route', () => {
@@ -404,6 +527,161 @@ test('Culqi card checkout is test-key-only, sends no order and explicitly disabl
     assert.equal(checkoutInstance.closed, true)
   } finally {
     globalThis.window = originalWindow
+  }
+})
+
+test('Culqi QR checkout reuses the backend order and enables only the billetera wallet method', async () => {
+  let checkoutConfig
+  let checkoutInstance
+  let openCount = 0
+  class CulqiCheckoutMock {
+    constructor(key, config) {
+      checkoutConfig = config
+      checkoutInstance = this
+    }
+    open() {
+      openCount++
+      this.opened = true
+    }
+    close() {
+      this.closed = true
+    }
+  }
+  const originalWindow = globalThis.window
+  globalThis.window = { CulqiCheckout: CulqiCheckoutMock }
+  let statusChecks = 0
+  try {
+    await openCulqiOrderCheckout({
+      publicKey: 'pk_test_abc123',
+      orderId: 'ord_test_order123',
+      price: { amount_minor: 1000, currency: 'PEN' },
+      language: 'es',
+      onStatusCheck: () => statusChecks++,
+    })
+    assert.equal(openCount, 1)
+    assert.deepEqual(checkoutConfig.settings, {
+      title: 'Manage Template',
+      currency: 'PEN',
+      amount: 1000,
+      order: 'ord_test_order123',
+    })
+    assert.deepEqual(checkoutConfig.options.paymentMethods, {
+      tarjeta: false,
+      yape: false,
+      billetera: true,
+      bancaMovil: false,
+      agente: false,
+      cuotealo: false,
+    })
+    checkoutInstance.culqi()
+    assert.equal(checkoutInstance.closed, true)
+    assert.equal(statusChecks, 1)
+  } finally {
+    globalThis.window = originalWindow
+  }
+
+  await assert.rejects(
+    () =>
+      openCulqiOrderCheckout({
+        publicKey: 'pk_live_abc123',
+        orderId: 'ord_test_order123',
+        price: { amount_minor: 1000, currency: 'PEN' },
+      }),
+    /test public key/,
+  )
+  await assert.rejects(
+    () =>
+      openCulqiOrderCheckout({
+        publicKey: 'pk_test_abc123',
+        orderId: 'ord_test_order123',
+        price: { amount_minor: 1000, currency: 'USD' },
+      }),
+    /not supported/,
+  )
+})
+
+test('card checkout stays closed when the signed-in user changes while the SDK loads', async () => {
+  const { openCulqiCardCheckout: openDelayedCardCheckout } = await import(
+    new URL('./culqiCheckout.js?card-context-change', import.meta.url)
+  )
+  const previousWindow = globalThis.window
+  const previousDocument = globalThis.document
+  const appendedScripts = []
+  const fakeWindow = {}
+  let currentUserId = 'buyer-before-load'
+  let openCount = 0
+  globalThis.window = fakeWindow
+  globalThis.document = {
+    createElement: () => ({}),
+    head: { append: (script) => appendedScripts.push(script) },
+  }
+
+  class CulqiCheckoutMock {
+    open() {
+      openCount++
+    }
+  }
+
+  try {
+    const checkoutPromise = openDelayedCardCheckout({
+      publicKey: 'pk_test_abc123',
+      price: { amount_minor: 1000, currency: 'PEN' },
+      isContextCurrent: () => currentUserId === 'buyer-before-load',
+    })
+    assert.equal(appendedScripts.length, 1)
+
+    currentUserId = 'buyer-after-load'
+    fakeWindow.CulqiCheckout = CulqiCheckoutMock
+    appendedScripts[0].onload()
+
+    assert.equal(await checkoutPromise, null)
+    assert.equal(openCount, 0)
+  } finally {
+    globalThis.window = previousWindow
+    globalThis.document = previousDocument
+  }
+})
+
+test('QR checkout stays closed when the selected template changes while the SDK loads', async () => {
+  const { openCulqiOrderCheckout: openDelayedOrderCheckout } = await import(
+    new URL('./culqiCheckout.js?qr-template-change', import.meta.url)
+  )
+  const previousWindow = globalThis.window
+  const previousDocument = globalThis.document
+  const appendedScripts = []
+  const fakeWindow = {}
+  let currentTemplateId = 21
+  let openCount = 0
+  globalThis.window = fakeWindow
+  globalThis.document = {
+    createElement: () => ({}),
+    head: { append: (script) => appendedScripts.push(script) },
+  }
+
+  class CulqiCheckoutMock {
+    open() {
+      openCount++
+    }
+  }
+
+  try {
+    const checkoutPromise = openDelayedOrderCheckout({
+      publicKey: 'pk_test_abc123',
+      orderId: 'ord_test_order123',
+      price: { amount_minor: 1000, currency: 'PEN' },
+      isContextCurrent: () => currentTemplateId === 21,
+    })
+    assert.equal(appendedScripts.length, 1)
+
+    currentTemplateId = 22
+    fakeWindow.CulqiCheckout = CulqiCheckoutMock
+    appendedScripts[0].onload()
+
+    assert.equal(await checkoutPromise, null)
+    assert.equal(openCount, 0)
+  } finally {
+    globalThis.window = previousWindow
+    globalThis.document = previousDocument
   }
 })
 

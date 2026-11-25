@@ -34,7 +34,14 @@ export function loadCulqiCheckout(
 }
 
 /** Opens Culqi's hosted card form; the Laravel endpoint remains authoritative for the charge amount. */
-export async function openCulqiCardCheckout({ publicKey, price, language, onToken, onError }) {
+export async function openCulqiCardCheckout({
+  publicKey,
+  price,
+  language,
+  onToken,
+  onError,
+  isContextCurrent = () => true,
+}) {
   if (!isCulqiTestPublicKey(publicKey))
     throw new Error('A local Culqi test public key is required.')
   if (
@@ -81,6 +88,64 @@ export async function openCulqiCardCheckout({ publicKey, price, language, onToke
     onError?.('Culqi did not return a valid card token.')
   }
 
+  if (!isContextCurrent()) return null
+  checkout.open()
+  return checkout
+}
+
+/** Opens the backend-created Culqi order in the hosted wallet/QR flow. */
+export async function openCulqiOrderCheckout({
+  publicKey,
+  orderId,
+  price,
+  language,
+  onStatusCheck,
+  isContextCurrent = () => true,
+}) {
+  if (!isCulqiTestPublicKey(publicKey))
+    throw new Error('A local Culqi test public key is required.')
+  if (
+    typeof orderId !== 'string' ||
+    !/^ord_test_[A-Za-z0-9_-]{1,64}$/.test(orderId) ||
+    !Number.isSafeInteger(price?.amount_minor) ||
+    price.amount_minor < 1 ||
+    price.currency !== 'PEN'
+  ) {
+    throw new Error('This QR checkout order is not supported.')
+  }
+
+  const CulqiCheckout = await loadCulqiCheckout()
+  const checkout = new CulqiCheckout(publicKey, {
+    settings: {
+      title: 'Manage Template',
+      currency: price.currency,
+      amount: price.amount_minor,
+      order: orderId,
+    },
+    options: {
+      lang: language === 'en' ? 'en' : 'es',
+      installments: false,
+      modal: true,
+      paymentMethods: {
+        tarjeta: false,
+        yape: false,
+        billetera: true,
+        bancaMovil: false,
+        agente: false,
+        cuotealo: false,
+      },
+      paymentMethodsSort: ['billetera'],
+    },
+  })
+
+  checkout.culqi = () => {
+    checkout.close?.()
+    // This only nudges the UI to make an authenticated canonical GET. The webhook
+    // and backend order lookup remain the authority for granting access.
+    onStatusCheck?.()
+  }
+
+  if (!isContextCurrent()) return null
   checkout.open()
   return checkout
 }

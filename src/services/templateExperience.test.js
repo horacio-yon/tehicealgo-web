@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import { createRenderer, nextTick } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n.js'
+import { useAuthStore } from '../stores/auth.js'
 import {
   templateExperienceRuleState,
   templateExperienceSections,
@@ -120,4 +127,238 @@ test('template detail adapts to narrow screens and reduced-motion preferences', 
   assert.match(styles, /@media \(max-width: 650px\)/)
   assert.match(styles, /\.experience-rule-grid\s*\{\s*grid-template-columns: 1fr;/)
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/)
+})
+
+test('template detail retry invokes load without the click event and can restore loaded content', async () => {
+  const component = await readFile(
+    new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
+    'utf8',
+  )
+  const load = component.match(/async function load\([\s\S]*?\n}\n\nasync function createGift/)
+
+  assert.match(
+    component,
+    /<Button :label="t\('Try again'\)" icon="pi pi-refresh" text @click="load\(\)" \/>/,
+  )
+  assert.doesNotMatch(component, /@click="load"/)
+  assert.ok(load, 'the detail loader is present')
+  assert.match(load[0], /error\.value = ''/)
+  assert.match(load[0], /experience\.value = result\.data/)
+  assert.match(load[0], /error\.value = failure\.message/)
+  assert.match(load[0], /loading\.value = false/)
+})
+
+test('individual template checkout uses backend offers and restores an owned attempt after reload', async () => {
+  const component = await readFile(
+    new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
+    'utf8',
+  )
+  assert.match(component, /experience\.value\?\.purchase_offers/)
+  assert.match(component, /templateCheckoutMethodAvailable\(offer, method\)/)
+  assert.match(component, /templateCheckoutPayload\(/)
+  assert.match(component, /checkoutTemplateStart\(context\.templateId, payload\)/)
+  assert.match(component, /checkoutTemplateAttempt\(uuid\)/)
+  assert.match(component, /readTemplateCheckoutAttempt\(context\.userId, context\.templateId\)/)
+  assert.match(component, /purchaseAttempt\?\.purchase_confirmed|purchase_confirmed === true/)
+  assert.match(component, /\/dashboard\/purchases/)
+  assert.match(component, /purchaseState === 'expired'/)
+  assert.match(component, /onBeforeUnmount\(/)
+  assert.doesNotMatch(component, /sessionStorage.*source_id|safeRecord.*source_id/s)
+})
+
+test('template attempt responses and saved state stay bound to the original user and template context', async () => {
+  const component = await readFile(
+    new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
+    'utf8',
+  )
+
+  assert.match(component, /function captureContext\(\)/)
+  assert.match(component, /function isCurrentContext\(context\)/)
+  assert.match(component, /context\.userId === \(auth\.user\?\.id \?\? null\)/)
+  assert.match(component, /context\.templateId === Number\(props\.template\.id\)/)
+  assert.match(component, /attempt\?\.uuid !== uuid/)
+  assert.match(component, /Number\(attempt\?\.template_id\) !== context\.templateId/)
+  assert.match(component, /saveTemplateCheckoutAttempt\(context\.userId, context\.templateId/)
+  assert.match(component, /invalidateContext\(\)/)
+  assert.match(
+    component,
+    /\[auth\.user\?\.id \?\? null, props\.template\.id, props\.template\.slug\]/,
+  )
+})
+
+test('a valid QR order opens exactly once from the first checkout click', async () => {
+  const componentUrl = new URL('../components/TemplateExperienceDetail.vue', import.meta.url)
+  const testModuleUrl = new URL(
+    `../components/.TemplateExperienceDetail.${randomUUID()}.mjs`,
+    import.meta.url,
+  )
+  const originalFetch = globalThis.fetch
+  const originalWindow = globalThis.window
+  const originalDocument = globalThis.document
+  let checkoutOpens = 0
+  const checkoutRequests = []
+  let checkoutConfig
+  let app
+
+  try {
+    globalThis.document = {
+      cookie: 'XSRF-TOKEN=component-test',
+      documentElement: { lang: 'es' },
+    }
+    const componentSource = (await readFile(componentUrl, 'utf8'))
+      .replace(
+        /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Select from 'primevue\/select'\r?\nimport Tag from 'primevue\/tag'/m,
+        "import { Button, Card, Message, Select, Tag } from '../../tests/vue-component-stubs.js'",
+      )
+      .replace("import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''", "'pk_test_component_test'")
+    assert.doesNotMatch(componentSource, /primevue\/(?:button|card|message|select|tag)/)
+    assert.match(componentSource, /const culqiPublicKey = 'pk_test_component_test'/)
+    const { descriptor, errors } = parse(componentSource, {
+      filename: 'TemplateExperienceDetail.vue',
+    })
+    assert.deepEqual(errors, [])
+    const compiled = compileScript(descriptor, {
+      id: 'template-qr-first-click',
+      inlineTemplate: true,
+    })
+    await writeFile(testModuleUrl, compiled.content)
+    const { default: TemplateExperienceDetail } = await import(
+      `${testModuleUrl.href}?test=${randomUUID()}`
+    )
+
+    globalThis.window = {
+      dispatchEvent() {},
+      CulqiCheckout: class {
+        constructor(_publicKey, config) {
+          checkoutConfig = config
+        }
+        open() {
+          checkoutOpens++
+        }
+        close() {}
+      },
+    }
+    globalThis.fetch = async (url, options = {}) => {
+      if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+      if (url.includes('/experience?')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              template: { name: 'Test template', description: 'A checkout test.' },
+              template_features: [],
+              plans: [],
+              purchase_offers: [
+                {
+                  template_price_id: 9,
+                  amount_minor: 1000,
+                  currency: 'PEN',
+                  rights: { customize: true, publish: false, download: true },
+                  payment_methods: [{ key: 'qr', provider: 'culqi' }],
+                },
+              ],
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.includes('/checkout/attempts')) {
+        checkoutRequests.push({ method: options.method, url })
+        return new Response(
+          JSON.stringify({
+            uuid: '00000000-0000-4000-8000-000000000001',
+            template_id: 7,
+            template_price_id: 9,
+            status: 'pending',
+            purchase_confirmed: false,
+            payment_method: 'qr',
+            order_id: 'ord_test_component1',
+            amount_minor: 1000,
+            currency: 'PEN',
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      throw new Error(`Unexpected request: ${url}`)
+    }
+
+    const renderer = createRenderer({
+      createElement: (type) => ({ type, props: {}, children: [], text: '' }),
+      createText: (text) => ({ type: '#text', text, children: [] }),
+      createComment: (text) => ({ type: '#comment', text, children: [] }),
+      setText: (node, text) => {
+        node.text = text
+      },
+      setElementText: (node, text) => {
+        node.text = text
+        node.children = []
+      },
+      patchProp: (node, key, _previous, value) => {
+        node.props[key] = value
+      },
+      insert: (node, parent, anchor) => {
+        node.parent = parent
+        if (anchor) parent.children.splice(parent.children.indexOf(anchor), 0, node)
+        else parent.children.push(node)
+      },
+      remove: (node) => {
+        if (!node.parent) return
+        const index = node.parent.children.indexOf(node)
+        if (index >= 0) node.parent.children.splice(index, 1)
+        node.parent = null
+      },
+      parentNode: (node) => node.parent,
+      nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] || null,
+    })
+    const pinia = createPinia()
+    useAuthStore(pinia).user = { id: 4 }
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    })
+    const root = { children: [] }
+    app = renderer.createApp(TemplateExperienceDetail, {
+      template: { id: 7, slug: 'test-template', name: 'Test template', is_premium: true },
+    })
+    app.use(pinia)
+    app.use(router)
+    app.use(i18n)
+    app.mount(root)
+
+    const allNodes = () => {
+      const nodes = []
+      const visit = (node) => {
+        nodes.push(node)
+        for (const child of node.children || []) visit(child)
+      }
+      visit(root)
+      return nodes
+    }
+    let qrButton
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      qrButton = allNodes().find(
+        (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+      )
+      if (qrButton) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(qrButton, 'the backend offer renders its QR checkout action')
+
+    qrButton.props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30 && checkoutOpens === 0; turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    assert.deepEqual(checkoutRequests, [
+      { method: 'POST', url: '/api/v1/templates/7/checkout/attempts' },
+    ])
+    assert.equal(checkoutOpens, 1)
+    assert.equal(checkoutConfig.settings.order, 'ord_test_component1')
+  } finally {
+    app?.unmount()
+    globalThis.fetch = originalFetch
+    globalThis.window = originalWindow
+    globalThis.document = originalDocument
+    await unlink(testModuleUrl).catch(() => {})
+  }
 })

@@ -2,6 +2,7 @@ import { api } from './api.js'
 
 const confirmationStorageKey = 'manage-template.checkout-confirmation'
 const paymentStoragePrefix = 'manage-template.checkout-attempt.'
+const templatePaymentStoragePrefix = 'manage-template.template-payment.'
 const internalOrigin = 'https://manage-template.internal'
 
 let memoryConfirmation = null
@@ -21,6 +22,17 @@ export function isCardCheckoutAvailable(price) {
   )
 }
 
+export function isYapeCheckoutAvailable(price) {
+  return (
+    price?.currency === 'PEN' &&
+    Number.isSafeInteger(price?.amount_minor) &&
+    price.amount_minor > 0 &&
+    price.amount_minor <= 200_000 &&
+    Array.isArray(price?.checkout_methods) &&
+    price.checkout_methods.some((method) => method?.key === 'yape' && method?.provider === 'culqi')
+  )
+}
+
 export function checkoutPayload(
   priceId,
   method,
@@ -31,7 +43,7 @@ export function checkoutPayload(
 ) {
   if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
     throw new TypeError('A valid catalog price is required.')
-  if (method !== 'card') throw new TypeError('Only card payments are available in this checkout.')
+  if (!['card', 'yape'].includes(method)) throw new TypeError('Choose a supported payment method.')
   if (
     typeof idempotencyKey !== 'string' ||
     idempotencyKey.length < 1 ||
@@ -39,8 +51,12 @@ export function checkoutPayload(
   ) {
     throw new TypeError('A valid idempotency key is required.')
   }
-  if (typeof sourceId !== 'string' || !/^tkn_test_[A-Za-z0-9_-]+$/.test(sourceId)) {
-    throw new TypeError('A valid Culqi test token is required.')
+  const tokenPrefix = method === 'yape' ? 'ype' : 'tkn'
+  if (
+    typeof sourceId !== 'string' ||
+    !new RegExp(`^${tokenPrefix}_test_[A-Za-z0-9_-]+$`).test(sourceId)
+  ) {
+    throw new TypeError(`A valid Culqi test token for ${method} is required.`)
   }
 
   if (
@@ -126,6 +142,148 @@ export function checkoutServiceAttemptByIdempotencyKey(idempotencyKey) {
   return api(`/api/v1/checkout/attempts/by-idempotency-key?${query}`)
 }
 
+export function templateCheckoutMethodAvailable(offer, method) {
+  return (
+    ['card', 'qr'].includes(method) &&
+    Array.isArray(offer?.payment_methods) &&
+    offer.payment_methods.some((entry) => entry?.key === method && entry?.provider === 'culqi')
+  )
+}
+
+export function templateCheckoutPayload(templatePriceId, paymentMethod, idempotencyKey, sourceId) {
+  if (!Number.isSafeInteger(Number(templatePriceId)) || Number(templatePriceId) < 1)
+    throw new TypeError('A valid template offer is required.')
+  if (!['card', 'qr'].includes(paymentMethod))
+    throw new TypeError('Choose a supported payment method.')
+  if (
+    typeof idempotencyKey !== 'string' ||
+    idempotencyKey.length < 1 ||
+    idempotencyKey.length > 128
+  ) {
+    throw new TypeError('A valid payment idempotency key is required.')
+  }
+
+  if (paymentMethod === 'card') {
+    if (typeof sourceId !== 'string' || !/^tkn_test_[A-Za-z0-9_-]+$/.test(sourceId))
+      throw new TypeError('A valid Culqi test card token is required.')
+    return {
+      template_price_id: Number(templatePriceId),
+      payment_method: paymentMethod,
+      idempotency_key: idempotencyKey,
+      source_id: sourceId,
+    }
+  }
+
+  if (sourceId !== undefined && sourceId !== null)
+    throw new TypeError('QR checkout does not accept a payment token.')
+
+  return {
+    template_price_id: Number(templatePriceId),
+    payment_method: paymentMethod,
+    idempotency_key: idempotencyKey,
+  }
+}
+
+export function checkoutTemplateStart(templateId, payload) {
+  if (!Number.isSafeInteger(Number(templateId)) || Number(templateId) < 1)
+    throw new TypeError('A valid template is required.')
+  return api(`/api/v1/templates/${Number(templateId)}/checkout/attempts`, {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function checkoutTemplateAttempt(uuid) {
+  if (typeof uuid !== 'string' || !/^[0-9a-f-]{36}$/i.test(uuid))
+    throw new TypeError('A valid template payment attempt UUID is required.')
+  return api(`/api/v1/template-checkout/attempts/${encodeURIComponent(uuid)}`)
+}
+
+export function templateCheckoutAttemptStorageKey(userId, templateId) {
+  return `${templatePaymentStoragePrefix}${Number(userId)}.${Number(templateId)}`
+}
+
+export function readTemplateCheckoutAttempt(userId, templateId, storage = sessionStorageOrNull()) {
+  if (
+    !Number.isSafeInteger(Number(userId)) ||
+    Number(userId) < 1 ||
+    !Number.isSafeInteger(Number(templateId)) ||
+    Number(templateId) < 1 ||
+    !storage
+  )
+    return null
+  try {
+    const raw = storage.getItem(templateCheckoutAttemptStorageKey(userId, templateId))
+    const value = raw ? JSON.parse(raw) : null
+    if (
+      !value ||
+      !['card', 'qr'].includes(value.payment_method) ||
+      !Number.isSafeInteger(value.template_price_id) ||
+      value.template_price_id < 1 ||
+      typeof value.idempotency_key !== 'string' ||
+      value.idempotency_key.length < 1 ||
+      value.idempotency_key.length > 128 ||
+      (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string')
+    )
+      return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+export function saveTemplateCheckoutAttempt(
+  userId,
+  templateId,
+  attempt,
+  storage = sessionStorageOrNull(),
+) {
+  const templatePriceId = Number(attempt?.template_price_id)
+  if (
+    !Number.isSafeInteger(Number(userId)) ||
+    Number(userId) < 1 ||
+    !Number.isSafeInteger(Number(templateId)) ||
+    Number(templateId) < 1 ||
+    !storage ||
+    !Number.isSafeInteger(templatePriceId) ||
+    templatePriceId < 1 ||
+    !['card', 'qr'].includes(attempt?.payment_method) ||
+    typeof attempt?.idempotency_key !== 'string' ||
+    attempt.idempotency_key.length < 1 ||
+    attempt.idempotency_key.length > 128 ||
+    (attempt.attempt_uuid !== null &&
+      attempt.attempt_uuid !== undefined &&
+      !/^[0-9a-f-]{36}$/i.test(attempt.attempt_uuid))
+  )
+    return false
+
+  const safeRecord = {
+    template_price_id: templatePriceId,
+    payment_method: attempt.payment_method,
+    idempotency_key: attempt.idempotency_key,
+    attempt_uuid: attempt.attempt_uuid || null,
+  }
+  try {
+    const key = templateCheckoutAttemptStorageKey(userId, templateId)
+    const serialized = JSON.stringify(safeRecord)
+    storage.setItem(key, serialized)
+    return storage.getItem(key) === serialized
+  } catch {
+    return false
+  }
+}
+
+export function clearTemplateCheckoutAttempt(userId, templateId, storage = sessionStorageOrNull()) {
+  if (!Number.isSafeInteger(Number(userId)) || Number(userId) < 1 || !storage) return false
+  try {
+    const key = templateCheckoutAttemptStorageKey(userId, templateId)
+    storage.removeItem(key)
+    return storage.getItem(key) === null
+  } catch {
+    return false
+  }
+}
+
 export function confirmedCheckoutAttempt(attempt) {
   return attempt?.status === 'succeeded' && attempt?.terminal_confirmed === true
 }
@@ -178,7 +336,7 @@ export function readCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
     const value = raw ? JSON.parse(raw) : null
     if (
       !value ||
-      value.payment_method !== 'card' ||
+      !['card', 'yape'].includes(value.payment_method) ||
       typeof value.idempotency_key !== 'string' ||
       value.idempotency_key.length < 1 ||
       value.idempotency_key.length > 128 ||
@@ -196,7 +354,9 @@ export function saveCheckoutAttempt(userId, attempt, storage = sessionStorageOrN
   if (!Number.isSafeInteger(Number(userId)) || Number(userId) < 1 || !storage) return false
   const safeRecord = {
     price_id: Number(attempt.price_id),
-    payment_method: 'card',
+    payment_method: ['card', 'yape'].includes(attempt.payment_method)
+      ? attempt.payment_method
+      : 'card',
     idempotency_key: attempt.idempotency_key,
     attempt_uuid: attempt.attempt_uuid || null,
   }
