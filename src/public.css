@@ -184,6 +184,12 @@
   white-space: nowrap;
 }
 
+.public-header .public-preferences {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .public-links a,
 .public-footer-brand {
   line-height: 1.4;
@@ -251,36 +257,272 @@
 
 .public-footer {
   position: static;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  column-gap: 30px;
-  row-gap: 20px;
-  padding-block: 36px;
+  display: block;
+  margin-top: 0;
+  background: color-mix(in srgb, var(--public-soft) 42%, var(--public-bg));
   border-top: 1px solid var(--public-border);
   color: var(--public-text);
-  font-size: 13px;
+}
+
+.public-footer-main {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 22px 24px;
+  padding-block: 42px 34px;
+  border-bottom: 1px solid var(--public-border);
+}
+
+.public-footer-brand-block {
+  grid-column: span 5;
+  min-width: 0;
 }
 
 .public-footer-brand {
   font-weight: 650;
+  text-decoration: none;
 }
 
-.public-footer p,
-.public-footer small {
+.public-footer-brand .public-logo {
+  font-size: 48px;
+}
+
+.public-footer-tagline {
+  max-width: 360px;
+  margin: 16px 0 0;
+  color: var(--public-text);
+  font: 400 clamp(18px, 1.7vw, 21px) / 1.4 var(--public-display-font);
+  text-wrap: balance;
+}
+
+.public-footer-group {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.public-footer-group--explore {
+  grid-column: span 3;
+}
+
+.public-footer-group h2 {
+  margin: 5px 0 14px;
   color: var(--public-muted);
-  font-size: 12px;
+  font: 700 11px / 1.4 var(--public-body-font);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 
-.public-footer nav {
-  flex-wrap: wrap;
-  align-self: flex-start;
+.public-footer-links {
+  display: grid;
+  align-content: start;
+  gap: 0;
 }
 
-.public-footer small {
-  width: 100%;
-  padding-top: 16px;
-  border-top: 1px solid var(--public-border);
+.public-footer-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--public-text);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  text-underline-offset: 4px;
+  transition:
+    color 180ms ease,
+    text-decoration-color 180ms ease;
+}
+
+.public-footer-links a:hover,
+.public-footer-links a[aria-current='page'],
+.public-footer-links a[aria-current='location'] {
+  color: var(--public-accent);
+  text-decoration: underline;
+}
+
+.public-footer-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: 'copyright credit controls';
+  align-items: center;
+  min-height: 72px;
+  gap: 18px;
+  padding-block: 12px;
+}
+
+.public-footer-copyright {
+  grid-area: copyright;
+  justify-self: start;
+}
+
+.public-footer-credit {
+  grid-area: credit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  justify-self: center;
+}
+
+.public-footer-credit-logo {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.public-footer-credit-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.public-footer-bottom .public-footer-credit-copy > small {
+  color: var(--public-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.public-footer-credit-copy > span {
+  color: var(--public-text);
+  font-family: var(--public-body-font);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.public-footer-socials {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: 4px;
+  color: var(--public-muted);
+  font-size: 14px;
+}
+
+.public-footer-socials i {
+  line-height: 1;
+}
+
+.public-footer-bottom small {
+  color: var(--public-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.public-footer-controls {
+  grid-area: controls;
+  justify-self: end;
+}
+
+.public-footer-controls .public-preferences {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.public-footer-controls .public-languages button,
+.public-footer-controls .public-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--public-muted);
+  cursor: pointer;
+  font: 600 13px / 1 var(--public-body-font);
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.public-footer-controls .public-languages button:hover,
+.public-footer-controls .public-theme:hover {
+  background: var(--public-soft);
+  color: var(--public-accent);
+}
+
+.public-footer-controls .public-languages button[aria-pressed='true'] {
+  color: var(--public-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.public-footer-controls .public-theme .pi {
+  font-size: 16px;
+}
+
+@media (max-width: 1100px) {
+  .public-footer-main {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 20px 18px;
+    padding-block: 36px 30px;
+  }
+
+  .public-footer-brand-block {
+    grid-column: 1 / -1;
+    padding-bottom: 8px;
+  }
+
+  .public-footer-group {
+    grid-column: span 2;
+  }
+
+  .public-footer-group--explore {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 600px) {
+  .public-footer-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding-block: 30px 24px;
+  }
+
+  .public-footer-brand-block,
+  .public-footer-group {
+    grid-column: 1;
+  }
+
+  .public-footer-brand-block {
+    padding-bottom: 8px;
+  }
+
+  .public-footer-tagline {
+    margin-top: 12px;
+  }
+
+  .public-footer-group h2 {
+    margin-bottom: 8px;
+  }
+
+  .public-footer-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'copyright'
+      'credit'
+      'controls';
+    align-items: start;
+    min-height: 0;
+    gap: 10px;
+    padding-block: 16px;
+  }
+
+  .public-footer-credit,
+  .public-footer-controls {
+    justify-self: start;
+  }
 }
 
 :is(.public-layout, .public-checkout-dialog, .public-select-overlay) {

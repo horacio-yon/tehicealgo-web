@@ -884,5 +884,10 @@
   "terms.pending.complaints": "Contact channel and complaint-handling process.",
   "terms.pending.privacy": "Separate privacy policy under personal data regulations.",
   "terms.pending.version": "Effective date and version number.",
-  "terms.pending.review": "Review of the draft by Peruvian legal counsel."
+  "terms.pending.review": "Review of the draft by Peruvian legal counsel.",
+  "public.explore": "Explore",
+  "public.terms": "Terms and conditions",
+  "public.mySpace": "My space",
+  "publicFooter.developedBy": "Developed by",
+  "publicFooter.codeaName": "Codea con Horacio"
 }

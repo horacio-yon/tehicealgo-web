@@ -1,12 +1,16 @@
 <script setup>
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
+import { useAuthStore } from '../stores/auth.js'
+import PublicPreferences from './PublicPreferences.vue'
 
 defineProps({ plansAvailable: { type: Boolean, required: true } })
-const { t, locale, setLocale } = useLocale()
-const { theme, toggleTheme } = useTheme()
+const { t } = useLocale()
 const route = useRoute()
+const auth = useAuthStore()
+const accountPath = computed(() => (auth.user ? '/dashboard' : '/login'))
+const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
 </script>
 
 <template>
@@ -26,27 +30,9 @@ const route = useRoute()
       <RouterLink v-if="plansAvailable" to="/pricing">{{ t('Plans') }}</RouterLink>
     </nav>
     <div class="public-controls">
-      <div class="public-languages" role="group" :aria-label="t('Language')">
-        <button
-          v-for="language in ['es', 'en']"
-          :key="language"
-          type="button"
-          :aria-pressed="locale === language"
-          @click="setLocale(language)"
-        >
-          {{ language.toUpperCase() }}
-        </button>
-      </div>
-      <button
-        class="public-theme"
-        type="button"
-        :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')"
-        @click="toggleTheme"
-      >
-        <i :class="['pi', theme === 'dark' ? 'pi-sun' : 'pi-moon']" aria-hidden="true"></i>
-      </button>
-      <RouterLink class="public-login" to="/login">
-        {{ t('Sign in') }} <span aria-hidden="true">↗</span>
+      <PublicPreferences />
+      <RouterLink class="public-login" :to="accountPath">
+        {{ accountLabel }} <span aria-hidden="true">↗</span>
       </RouterLink>
     </div>
   </header>

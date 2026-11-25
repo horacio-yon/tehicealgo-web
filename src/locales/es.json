@@ -884,5 +884,10 @@
   "terms.pending.complaints": "Canal y procedimiento de atención de consultas y reclamos.",
   "terms.pending.privacy": "Política de privacidad separada, conforme a la normativa de datos personales.",
   "terms.pending.version": "Fecha de vigencia y número de versión.",
-  "terms.pending.review": "Revisión del borrador con asesoría legal peruana."
+  "terms.pending.review": "Revisión del borrador con asesoría legal peruana.",
+  "public.explore": "Explorar",
+  "public.terms": "Términos y condiciones",
+  "public.mySpace": "Mi espacio",
+  "publicFooter.developedBy": "Desarrollado por",
+  "publicFooter.codeaName": "Codea con Horacio"
 }
