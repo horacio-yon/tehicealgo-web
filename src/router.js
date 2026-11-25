@@ -20,6 +20,7 @@ export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: empty, meta: { screen: 'home' } },
+    { path: '/terms', component: empty, meta: { screen: 'terms' } },
     {
       path: '/pricing',
       component: PlanPricingView,

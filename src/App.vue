@@ -7,6 +7,7 @@ import { useLocale } from './i18n.js'
 import { authService } from './services/auth.js'
 import CatalogView from './components/CatalogView.vue'
 import LandingView from './components/LandingView.vue'
+import TermsView from './components/TermsView.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from './theme.js'
 const { t, locale, setLocale } = useLocale()
@@ -123,11 +124,12 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 
 <template>
   <PublicLayout
-    v-if="['home', 'catalog', 'pricing'].includes(screen)"
+    v-if="['home', 'catalog', 'pricing', 'terms'].includes(screen)"
     v-slot="{ plansAvailable, loadPlanAvailability }"
   >
     <LandingView v-if="screen === 'home'" :plans-available="plansAvailable" />
     <CatalogView v-else-if="screen === 'catalog'" />
+    <TermsView v-else-if="screen === 'terms'" />
     <RouterView v-else v-slot="{ Component }">
       <component :is="Component" :load-plan-availability="loadPlanAvailability" />
     </RouterView>
