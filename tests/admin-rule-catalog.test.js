@@ -2,10 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   adminRuleCatalogService as catalog,
+  currencyUnitName,
+  decimalSeparatorForLocale,
   defaultRuleValue,
+  formatMinorAmountForInput,
   isValidAccessPriority,
   isValidRuleValue,
   normalizeRuleValue,
+  parseMajorAmountToMinor,
 } from '../src/services/adminRuleCatalog.js'
 import { ApiError } from '../src/services/api.js'
 import { readFile } from 'node:fs/promises'
@@ -32,9 +36,10 @@ test('rule catalog administration uses the existing feature, package, plan and p
   await catalog.prices(12)
   await catalog.setPlanFeature(12, 3, 'remove')
   await catalog.assignFeatureSet(12, 8, 2)
+  const amountInput = parseMajorAmountToMinor('10.00', 'PEN', '.')
   await catalog.savePrice(12, null, {
     currency: 'PEN',
-    amount_minor: 0,
+    amount_minor: amountInput.amountMinor,
     billing_mode: 'one_time',
     period_days: null,
     credits_included: null,
@@ -61,14 +66,87 @@ test('rule catalog administration uses the existing feature, package, plan and p
   assert.deepEqual(JSON.parse(apiRequests[6].options.body), { sort_order: 2 })
   assert.deepEqual(JSON.parse(apiRequests[7].options.body), {
     currency: 'PEN',
-    amount_minor: 0,
+    amount_minor: 1000,
     billing_mode: 'one_time',
     period_days: null,
     credits_included: null,
     is_active: false,
     is_confirmed: false,
   })
+  assert.equal(typeof JSON.parse(apiRequests[7].options.body).amount_minor, 'number')
+  assert.equal(Number.isSafeInteger(JSON.parse(apiRequests[7].options.body).amount_minor), true)
   assert.equal(apiRequests[5].options.headers['X-XSRF-TOKEN'], 'admin-catalog-token')
+})
+
+test('admin price input converts exact major-unit text to safe minor-unit integers', () => {
+  assert.equal(decimalSeparatorForLocale('en'), '.')
+  assert.equal(decimalSeparatorForLocale('es'), ',')
+  assert.equal(currencyUnitName('PEN', 'es'), 'soles peruanos')
+
+  const displayedThousand = formatMinorAmountForInput(1000, 'PEN', '.')
+  assert.equal(displayedThousand, '10.00')
+  assert.deepEqual(parseMajorAmountToMinor(displayedThousand, 'PEN', '.'), {
+    valid: true,
+    amountMinor: 1000,
+  })
+  assert.deepEqual(parseMajorAmountToMinor('10.00', 'PEN', '.'), {
+    valid: true,
+    amountMinor: 1000,
+  })
+  const displayedTen = formatMinorAmountForInput(10, 'PEN', '.')
+  assert.equal(displayedTen, '0.10')
+  assert.deepEqual(parseMajorAmountToMinor(displayedTen, 'PEN', '.'), {
+    valid: true,
+    amountMinor: 10,
+  })
+
+  assert.deepEqual(parseMajorAmountToMinor('10,00', 'PEN', ','), {
+    valid: true,
+    amountMinor: 1000,
+  })
+  assert.equal(parseMajorAmountToMinor('10.00', 'PEN', ',').valid, false)
+  assert.equal(parseMajorAmountToMinor('1,000.00', 'PEN', '.').reason, 'format')
+  assert.equal(parseMajorAmountToMinor('1.000,00', 'PEN', ',').reason, 'format')
+  assert.equal(parseMajorAmountToMinor('10.001', 'PEN', '.').reason, 'precision')
+  assert.equal(parseMajorAmountToMinor('10,001', 'PEN', ',').reason, 'precision')
+
+  assert.equal(parseMajorAmountToMinor('10.01', 'JPY', '.').reason, 'precision')
+  assert.deepEqual(parseMajorAmountToMinor('10.001', 'KWD', '.'), {
+    valid: true,
+    amountMinor: 10001,
+  })
+  assert.equal(parseMajorAmountToMinor('10.0001', 'KWD', '.').reason, 'precision')
+
+  const largestSupportedInput = formatMinorAmountForInput(Number.MAX_SAFE_INTEGER, 'PEN', '.')
+  assert.equal(largestSupportedInput, '90071992547409.91')
+  assert.deepEqual(parseMajorAmountToMinor(largestSupportedInput, 'PEN', '.'), {
+    valid: true,
+    amountMinor: Number.MAX_SAFE_INTEGER,
+  })
+  assert.equal(parseMajorAmountToMinor('90071992547409.92', 'PEN', '.').reason, 'range')
+  assert.equal(parseMajorAmountToMinor('99999999999999999', 'PEN', '.').reason, 'range')
+})
+
+test('admin price form keeps major-unit input as text and submits the checked minor-unit integer', async () => {
+  const component = await readFile(
+    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    'utf8',
+  )
+
+  assert.match(component, /<label for="price-amount">\{\{ priceAmountLabel \}\}<\/label>/)
+  assert.match(
+    component,
+    /v-model="priceAmountInput"[\s\S]*?type="text"[\s\S]*?inputmode="decimal"/,
+  )
+  assert.match(component, /parseMajorAmountToMinor\(/)
+  assert.match(component, /amount_minor:\s*conversion\.amountMinor/)
+  assert.match(component, /if\s*\(!conversion\.valid\)\s*\{[\s\S]*?return/)
+  assert.match(component, /formatMinorAmountForInput\([\s\S]*?price\.amount_minor/)
+  assert.match(component, /Decimal separator[\s\S]*?priceDecimalSeparator/)
+  assert.doesNotMatch(
+    component,
+    /parseFloat\s*\(\s*priceAmountInput|Number\s*\(\s*priceAmountInput/,
+  )
 })
 
 test('new admin features cannot change the backend-managed implementation status from Vue', async (context) => {

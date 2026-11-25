@@ -55,6 +55,104 @@ function numericRuleValue(value) {
   return Number.NaN
 }
 
+function currencyFractionDigits(currency) {
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+      .maximumFractionDigits
+  } catch {
+    return null
+  }
+}
+
+export function decimalSeparatorForLocale(locale) {
+  try {
+    return (
+      new Intl.NumberFormat(locale, {
+        useGrouping: false,
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })
+        .formatToParts(1.1)
+        .find((part) => part.type === 'decimal')?.value || '.'
+    )
+  } catch {
+    return '.'
+  }
+}
+
+export function currencyUnitName(currency, locale) {
+  if (currencyFractionDigits(currency) === null) return null
+  try {
+    return (
+      new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency,
+        currencyDisplay: 'name',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      })
+        .formatToParts(2)
+        .find((part) => part.type === 'currency')?.value || null
+    )
+  } catch {
+    return null
+  }
+}
+
+export function formatMinorAmountForInput(amountMinor, currency, decimalSeparator) {
+  const fractionDigits = currencyFractionDigits(currency)
+  if (
+    fractionDigits === null ||
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor < 0 ||
+    typeof decimalSeparator !== 'string' ||
+    decimalSeparator.length === 0
+  ) {
+    return null
+  }
+
+  const amount = BigInt(amountMinor)
+  const scale = 10n ** BigInt(fractionDigits)
+  const whole = (amount / scale).toString()
+  if (fractionDigits === 0) return whole
+
+  const fraction = (amount % scale).toString().padStart(fractionDigits, '0')
+  return `${whole}${decimalSeparator}${fraction}`
+}
+
+export function parseMajorAmountToMinor(input, currency, decimalSeparator) {
+  const fractionDigits = currencyFractionDigits(currency)
+  if (fractionDigits === null) return { valid: false, reason: 'currency' }
+  if (typeof input !== 'string' || input.length === 0) return { valid: false, reason: 'empty' }
+  if (typeof decimalSeparator !== 'string' || decimalSeparator.length === 0)
+    return { valid: false, reason: 'format' }
+
+  const separatorIndex = input.indexOf(decimalSeparator)
+  let integerPart = input
+  let fractionPart = ''
+  if (separatorIndex !== -1) {
+    if (input.indexOf(decimalSeparator, separatorIndex + decimalSeparator.length) !== -1) {
+      return { valid: false, reason: 'format' }
+    }
+    if (fractionDigits === 0) return { valid: false, reason: 'precision' }
+    integerPart = input.slice(0, separatorIndex)
+    fractionPart = input.slice(separatorIndex + decimalSeparator.length)
+    if (!/^\d+$/.test(fractionPart)) return { valid: false, reason: 'format' }
+    if (fractionPart.length > fractionDigits) return { valid: false, reason: 'precision' }
+  }
+  if (!/^\d+$/.test(integerPart)) return { valid: false, reason: 'format' }
+
+  const whole = integerPart.replace(/^0+(?=\d)/, '')
+  if (whole.length > 16) return { valid: false, reason: 'range' }
+
+  const minorDigits = `${whole}${fractionPart.padEnd(fractionDigits, '0')}`.replace(/^0+(?=\d)/, '')
+  const amountMinor = BigInt(minorDigits)
+  if (amountMinor > BigInt(Number.MAX_SAFE_INTEGER)) return { valid: false, reason: 'range' }
+
+  return { valid: true, amountMinor: Number(amountMinor) }
+}
+
 export const adminRuleCatalogService = {
   features: () => api(`${root}/features`),
   saveFeature: (id, body) =>

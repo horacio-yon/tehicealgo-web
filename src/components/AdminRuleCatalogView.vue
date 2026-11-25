@@ -21,10 +21,14 @@ import { useToast } from 'primevue/usetoast'
 import { useLocale } from '../i18n.js'
 import {
   adminRuleCatalogService as catalog,
+  currencyUnitName,
+  decimalSeparatorForLocale,
   defaultRuleValue,
+  formatMinorAmountForInput,
   isValidAccessPriority,
   isValidRuleValue,
   normalizeRuleValue,
+  parseMajorAmountToMinor,
 } from '../services/adminRuleCatalog.js'
 
 const { t, locale } = useLocale()
@@ -86,12 +90,21 @@ const prices = ref([]),
   editingPriceId = ref(null)
 const priceForm = reactive({
   currency: 'PEN',
-  amount_minor: null,
   billing_mode: 'prepaid_pass',
   period_days: 30,
   credits_included: null,
   is_active: false,
   is_confirmed: false,
+})
+const priceAmountInput = ref(''),
+  priceAmountError = ref('')
+const priceDecimalSeparator = computed(() => decimalSeparatorForLocale(locale.value))
+const priceAmountConversion = computed(() =>
+  parseMajorAmountToMinor(priceAmountInput.value, priceForm.currency, priceDecimalSeparator.value),
+)
+const priceAmountLabel = computed(() => {
+  const name = currencyUnitName(priceForm.currency, locale.value)
+  return `${t('Amount in')} ${priceForm.currency}${name ? ` (${name})` : ''}`
 })
 const activePriorityConflict = computed(
   () =>
@@ -495,20 +508,19 @@ async function unassignPackage(setId) {
 
 function editPrice(price = null) {
   editingPriceId.value = price?.id || null
-  cleanForm(
-    priceForm,
-    price
-      ? { ...price }
-      : {
-          currency: 'PEN',
-          amount_minor: null,
-          billing_mode: 'prepaid_pass',
-          period_days: 30,
-          credits_included: null,
-          is_active: false,
-          is_confirmed: false,
-        },
-  )
+  cleanForm(priceForm, {
+    currency: price?.currency || 'PEN',
+    billing_mode: price?.billing_mode || 'prepaid_pass',
+    period_days: price?.period_days ?? 30,
+    credits_included: price?.credits_included ?? null,
+    is_active: price?.is_active ?? false,
+    is_confirmed: price?.is_confirmed ?? false,
+  })
+  priceAmountInput.value = price
+    ? (formatMinorAmountForInput(price.amount_minor, price.currency, priceDecimalSeparator.value) ??
+      '')
+    : ''
+  priceAmountError.value = ''
   priceDialog.value = true
 }
 const priceTermsLocked = computed(() =>
@@ -518,10 +530,24 @@ const priceTermsLocked = computed(() =>
   ),
 )
 async function savePrice() {
+  const conversion = priceAmountConversion.value
+  if (!conversion.valid) {
+    priceAmountError.value = {
+      empty: 'Enter an amount.',
+      currency: 'Currency must use three uppercase letters.',
+      precision: 'This amount has more decimal places than the currency allows.',
+      range: 'Amount exceeds the supported maximum.',
+      format:
+        'Use only digits and the displayed decimal separator. Do not use thousands separators.',
+    }[conversion.reason]
+    return
+  }
+  priceAmountError.value = ''
   busy.value = true
   try {
     const body = {
       ...priceForm,
+      amount_minor: conversion.amountMinor,
       period_days: priceForm.billing_mode === 'one_time' ? null : priceForm.period_days,
       credits_included: priceForm.credits_included || null,
     }
@@ -1488,18 +1514,35 @@ onMounted(load)
               :disabled="priceTermsLocked"
               required
               maxlength="3"
+              @input="priceAmountError = ''"
             />
           </div>
           <div class="form-field">
-            <label for="price-amount">{{ t('Amount in minor units') }}</label><InputNumber
+            <label for="price-amount">{{ priceAmountLabel }}</label><InputText
               id="price-amount"
-              v-model="priceForm.amount_minor"
+              v-model="priceAmountInput"
+              type="text"
+              inputmode="decimal"
               :disabled="priceTermsLocked"
-              :min="0"
-              :max="9007199254740991"
-              :use-grouping="false"
+              :invalid="Boolean(priceAmountError)"
+              :aria-describedby="
+                priceAmountError ? 'price-amount-help price-amount-error' : 'price-amount-help'
+              "
+              autocomplete="off"
               required
+              @input="priceAmountError = ''"
             />
+            <small id="price-amount-help" class="field-help">
+              {{ t('Decimal separator') }}: <code>{{ priceDecimalSeparator }}</code>.
+              {{ t('Do not use thousands separators.') }}
+            </small>
+            <small
+              v-if="priceAmountError"
+              id="price-amount-error"
+              class="field-error"
+              role="alert"
+              >{{ t(priceAmountError) }}</small
+            >
           </div>
         </div>
         <div class="field-grid">
