@@ -8,6 +8,7 @@
     "format": "prettier --write \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "format:check": "prettier --check \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "test": "node --test",
+    "test:browser": "node --test tests/public-footer.browser.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

@@ -67,12 +67,32 @@ test('footer layout stays compact, token-based, and responsive without shrinking
   assert.match(styles, /\.public-footer-bottom\s*\{[^}]*min-height: 72px/s)
   assert.match(
     styles,
+    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*min-width: 44px/s,
+  )
+  assert.match(
+    styles,
+    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*min-height: 44px/s,
+  )
+  assert.match(
+    styles,
+    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*padding: 0/s,
+  )
+  assert.match(
+    styles,
+    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*width: auto/s,
+  )
+  assert.match(
+    styles,
     /\.public-footer-bottom\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/s,
   )
   assert.match(styles, /\.public-footer-controls\s*\{[^}]*justify-self: end/s)
   assert.match(
     styles,
     /@media \(max-width: 600px\)[\s\S]*'copyright'[\s\S]*'credit'[\s\S]*'controls'/,
+  )
+  assert.match(
+    styles,
+    /@media \(max-width: 800px\)[\s\S]*grid-template-areas:\s*'copyright controls'\s*'credit credit'/,
   )
   assert.match(styles, /@media \(max-width: 1100px\)/)
   assert.match(styles, /@media \(max-width: 600px\)/)
