@@ -810,12 +810,12 @@ body:has(.project-editor) {
 }
 
 .user-shell .admin-brand-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--p-primary-700);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
-  font-size: 25px;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
 }
 
 .user-shell .admin-brand small {
@@ -1634,15 +1634,16 @@ body:has(.project-editor) {
   letter-spacing: 0.02em;
 }
 .guest-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  color: white;
-  background: linear-gradient(145deg, #8d62ca, #58379b);
-  font-size: 17px;
-  box-shadow: 0 6px 16px #6442a633;
+  display: block;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  box-shadow: none;
 }
 .guest-header-actions {
   display: flex;
@@ -1914,9 +1915,10 @@ body:has(.project-editor) {
     font-size: 11px;
   }
   .guest-brand-mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    font-size: 11px;
   }
   .guest-brand small {
     font-size: 9px;

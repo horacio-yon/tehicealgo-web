@@ -150,7 +150,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       </button>
     </div>
     <aside class="brand-panel">
-      <a class="wordmark" href="/login"><span class="brand-icon">m.</span> Manage Template</a>
+      <a class="wordmark" href="/login"
+        ><span class="brand-icon">{{ t('brand.name') }}</span></a
+      >
       <div class="brand-story">
         <span class="eyebrow">{{ t('YOUR NEXT IDEA STARTS HERE') }}</span>
         <h1>{{ t('A home for') }}<br />{{ t('your web ideas.') }}</h1>
@@ -196,7 +198,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
         </button>
       </section>
       <section v-else class="auth-card">
-        <span class="eyebrow">MANAGE TEMPLATE</span>
+        <span class="eyebrow">{{ t('brand.name') }}</span>
         <h2>{{ title }}</h2>
         <p>
           {{
@@ -286,7 +288,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
         <p class="switch"><a href="/catalog">Explore the template collection →</a></p>
       </section>
       <footer>
-        Manage Template <span>{{ t('Workspace / 01') }}</span>
+        {{ t('brand.name') }} <span>{{ t('Workspace / 01') }}</span>
       </footer>
     </main>
   </div>

@@ -1,6 +1,6 @@
-# Manage Template frontend
+# Te hice algo frontend
 
-Vue client for the Manage Template SaaS platform. All user-facing copy is translated into Spanish and English; Spanish is the default. Technical documentation and identifiers use English.
+Vue client for Te hice algo. All user-facing copy is translated into Spanish and English; Spanish is the default. Technical documentation and identifiers use English.
 
 ## Resume checkpoint
 

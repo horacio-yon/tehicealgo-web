@@ -17,9 +17,8 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
   <footer class="public-footer">
     <div class="public-footer-main public-container">
       <div class="public-footer-brand-block">
-        <RouterLink class="public-brand public-footer-brand" to="/" aria-label="Manage Template">
-          <span class="public-logo" aria-hidden="true">m<span>✳</span></span>
-          <span aria-hidden="true">manage<br /><b>template</b></span>
+        <RouterLink class="public-brand public-footer-brand" to="/" :aria-label="t('brand.name')">
+          <span class="public-logo">{{ t('brand.name') }}</span>
         </RouterLink>
         <p class="public-footer-tagline">{{ t('gifts.footer') }}</p>
       </div>
@@ -58,7 +57,7 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
 
     <div class="public-footer-bottom public-container">
       <small class="public-footer-copyright"
-        >© {{ new Date().getFullYear() }} Manage Template</small
+        >© {{ new Date().getFullYear() }} {{ t('brand.name') }}</small
       >
       <div class="public-footer-credit">
         <img

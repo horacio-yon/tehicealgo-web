@@ -157,17 +157,12 @@
 }
 
 .public-logo {
-  position: relative;
-  margin-inline-end: 8px;
-  font: 700 53px / 1 var(--public-display-font);
-}
-
-.public-logo > span {
-  position: absolute;
-  inset-inline-end: -13px;
-  top: 0;
-  color: var(--public-accent);
-  font: 23px / 1 var(--public-display-font);
+  display: block;
+  margin: 0;
+  color: inherit;
+  font: 700 16px / 1.1 var(--public-display-font);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
 }
 
 .public-links,
@@ -283,7 +278,7 @@
 }
 
 .public-footer-brand .public-logo {
-  font-size: 48px;
+  font-size: 17px;
 }
 
 .public-footer-tagline {
@@ -706,11 +701,7 @@
 
 @media (max-width: 420px) {
   .public-logo {
-    font-size: 42px;
-  }
-
-  .public-logo > span {
-    font-size: 18px;
+    font-size: 14px;
   }
 
   .public-brand {

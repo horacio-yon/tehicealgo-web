@@ -55,7 +55,7 @@ export async function openCulqiCardCheckout({
   const CulqiCheckout = await loadCulqiCheckout()
   const checkout = new CulqiCheckout(publicKey, {
     settings: {
-      title: 'Manage Template',
+      title: 'Te hice algo',
       currency: price.currency,
       amount: price.amount_minor,
     },
@@ -117,7 +117,7 @@ export async function openCulqiOrderCheckout({
   const CulqiCheckout = await loadCulqiCheckout()
   const checkout = new CulqiCheckout(publicKey, {
     settings: {
-      title: 'Manage Template',
+      title: 'Te hice algo',
       currency: price.currency,
       amount: price.amount_minor,
       order: orderId,

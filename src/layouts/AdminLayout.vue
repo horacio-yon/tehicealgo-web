@@ -71,11 +71,16 @@ const accountItems = computed(() => [
   <div class="admin-shell" :class="{ 'is-compact': compact }">
     <Toast /><ConfirmDialog />
     <aside class="admin-sidebar">
-      <RouterLink to="/admin" class="admin-brand"
-        ><span class="admin-brand-mark">m.</span
-        ><span v-if="!compact"
-          >Manage Template<small>{{ t('Administration') }}</small></span
-        ></RouterLink
+      <RouterLink
+        to="/admin"
+        class="admin-brand"
+        :title="t('brand.name')"
+        :aria-label="t('brand.name')"
+      >
+        <span class="admin-brand-mark"
+          >{{ t('brand.name') }}<small v-if="!compact">{{ t('Administration') }}</small></span
+        >
+      </RouterLink>
       ><AdminNavigation :compact="compact" />
       <div v-if="!compact" class="sidebar-footer">
         <span class="session-indicator"></span>{{ t('Your session is active') }}
@@ -131,8 +136,7 @@ const accountItems = computed(() => [
       </header>
       <main class="admin-content"><RouterView :key="route.path" /></main>
       <footer class="admin-bottom">
-        <span>Manage Template</span
-        ><RouterLink to="/catalog"
+        <span>{{ t('brand.name') }}</span><RouterLink to="/catalog"
           >{{ t('View public catalog') }} <i class="pi pi-arrow-up-right"></i
         ></RouterLink>
       </footer>

@@ -281,7 +281,7 @@ onUnmounted(() => {
           :aria-label="t('Back to my templates')"
           :disabled="busy"
           @click="router.push('/dashboard/templates')"
-        /><span class="admin-brand-mark">m.</span>
+        /><span class="admin-brand-mark">{{ t('brand.name') }}</span>
         <div class="editor-title">
           <strong>{{ project?.name || t('Visual editor') }}</strong><small
             >{{ t('Visual editor') }}

@@ -65,13 +65,13 @@ watch(
         ><span class="scene-spark" aria-hidden="true">✳</span>
         <div class="scene-sticker">{{ g('giftLabel') }} <span>♡</span></div>
         <div class="scene-letter">
-          <span class="letter-top">MANAGE TEMPLATE <span>♡</span></span>
+          <span class="letter-top">{{ t('brand.name') }} <span>♡</span></span>
           <div class="letter-heart" aria-hidden="true">♥</div>
           <strong>{{ g('letter') }}</strong>
           <p>{{ g('letterBody') }}</p>
           <span class="letter-sign" aria-hidden="true">with love, always</span>
         </div>
-        <div class="scene-envelope" aria-hidden="true"><span>m.</span></div>
+        <div class="scene-envelope" aria-hidden="true"></div>
         <span class="scene-caption">{{ g('illustration') }} ↗</span>
       </div>
     </header>

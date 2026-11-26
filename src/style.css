@@ -61,15 +61,14 @@ a:focus-visible {
 }
 
 .brand-icon {
-  background: #d5edb5;
-  color: #173e30;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 26px;
-  font-weight: 800;
+  display: block;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
 }
 
 .brand-story {
@@ -511,11 +510,12 @@ select {
 
 .auth-layout .wordmark {
   color: var(--public-on-callout);
+  gap: 0;
 }
 
 .auth-layout .brand-icon {
-  background: var(--public-callout-accent);
-  color: var(--public-on-callout-accent);
+  background: transparent;
+  color: var(--public-on-callout);
 }
 
 .auth-layout .brand-story .eyebrow {
@@ -589,6 +589,8 @@ select {
 
 .auth-layout .auth-card .eyebrow {
   color: var(--public-muted);
+  text-transform: none;
+  letter-spacing: -0.02em;
 }
 
 .auth-layout label {

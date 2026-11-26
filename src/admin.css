@@ -47,17 +47,32 @@ body:has(.admin-shell) {
   margin-top: 3px;
 }
 .admin-brand-mark {
-  background: var(--p-primary-700);
-  color: white;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  font:
-    700 24px Georgia,
-    serif;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  flex: 0 1 auto;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  white-space: normal;
+}
+.admin-shell.is-compact .admin-brand {
+  justify-content: center;
+  padding: 12px 7px;
+}
+.admin-shell.is-compact .admin-brand-mark {
+  width: 68px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+}
+.admin-shell.is-compact .admin-brand small {
+  display: none;
 }
 .admin-navigation {
   padding: 4px 14px;

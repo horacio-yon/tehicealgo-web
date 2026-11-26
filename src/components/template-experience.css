@@ -176,16 +176,16 @@
   text-transform: uppercase;
 }
 .preview-mark {
-  width: 29px;
-  height: 29px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--public-accent);
-  color: var(--public-on-accent);
-  font-size: 13px;
+  width: auto;
+  height: auto;
+  display: block;
+  border-radius: 0;
+  background: transparent;
+  color: var(--public-text);
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0;
+  text-transform: none;
 }
 .preview-envelope {
   height: 156px;

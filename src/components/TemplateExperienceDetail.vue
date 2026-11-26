@@ -598,8 +598,9 @@ watch(
           <Card class="preview-card">
             <template #content>
               <div class="preview-card-top">
-                <span class="preview-mark">m.</span
-                ><span>{{ t('A little something for you') }}</span>
+                <span class="preview-mark">{{ t('brand.name') }}</span><span>{{
+                  t('A little something for you')
+                }}</span>
               </div>
               <div class="preview-envelope">
                 <i class="pi pi-envelope" aria-hidden="true"></i><span aria-hidden="true">♡</span>

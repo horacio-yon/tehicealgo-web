@@ -281,12 +281,11 @@ onUnmounted(() => {
   <main class="guest-editor">
     <Toast />
     <header class="guest-editor-header">
-      <a href="/catalog" class="guest-brand"
-        ><span class="guest-brand-mark">m.</span
-        ><span
-          >Manage Template<small>{{ t('guest.editorLabel') }}</small></span
-        ></a
-      >
+      <a href="/catalog" class="guest-brand" :aria-label="t('brand.name')">
+        <span class="guest-brand-mark"
+          >{{ t('brand.name') }}<small>{{ t('guest.editorLabel') }}</small></span
+        >
+      </a>
       <div class="guest-header-actions">
         <SelectButton
           :model-value="locale"

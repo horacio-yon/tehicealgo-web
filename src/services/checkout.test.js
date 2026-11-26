@@ -513,7 +513,7 @@ test('Culqi card checkout is test-key-only, sends no order and explicitly disabl
       onToken: (token) => tokenValues.push(token),
     })
     assert.deepEqual(checkoutConfig.settings, {
-      title: 'Manage Template',
+      title: 'Te hice algo',
       currency: 'PEN',
       amount: 720,
     })
@@ -560,7 +560,7 @@ test('Culqi QR checkout reuses the backend order and enables only the billetera 
     })
     assert.equal(openCount, 1)
     assert.deepEqual(checkoutConfig.settings, {
-      title: 'Manage Template',
+      title: 'Te hice algo',
       currency: 'PEN',
       amount: 1000,
       order: 'ord_test_order123',

@@ -29,7 +29,7 @@ Read and follow the relevant repository skills according to the task:
 
 ## UI/UX and design system
 
-- Preserve the established Manage Template brand identity and visual language.
+- Preserve Te hice algo as the product name and maintain the established visual language.
 - Inspect existing components, layouts, styles, and design tokens before introducing new UI.
 - Reuse existing components and tokens instead of creating parallel design systems.
 - Use the relevant design skills to inform decisions, not to replace the existing visual identity without approval.

@@ -15,9 +15,8 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
 
 <template>
   <header class="public-header public-container">
-    <RouterLink class="public-brand" to="/" aria-label="Manage Template">
-      <span class="public-logo" aria-hidden="true">m<span>✳</span></span>
-      <span aria-hidden="true">manage<br /><b>template</b></span>
+    <RouterLink class="public-brand" to="/" :aria-label="t('brand.name')">
+      <span class="public-logo">{{ t('brand.name') }}</span>
     </RouterLink>
     <nav class="public-links" :aria-label="t('Navigation')">
       <RouterLink to="/catalog">{{ t('Collection') }}</RouterLink>

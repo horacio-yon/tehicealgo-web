@@ -88,10 +88,14 @@ onMounted(() => {
   <div class="admin-shell user-shell" :class="{ 'is-compact': compact }">
     <Toast /><ConfirmDialog />
     <aside class="admin-sidebar">
-      <RouterLink to="/dashboard" class="admin-brand" :title="t('Manage Template')">
-        <span class="admin-brand-mark" aria-hidden="true">m.</span>
-        <span v-if="!compact"
-          >Manage Template<small>{{ t('Your workspace') }}</small></span
+      <RouterLink
+        to="/dashboard"
+        class="admin-brand"
+        :title="t('brand.name')"
+        :aria-label="t('brand.name')"
+      >
+        <span class="admin-brand-mark"
+          >{{ t('brand.name') }}<small v-if="!compact">{{ t('Your workspace') }}</small></span
         >
       </RouterLink>
       <UserNavigation :compact="compact" />
@@ -203,8 +207,7 @@ onMounted(() => {
         ><RouterView :key="route.path" />
       </main>
       <footer class="admin-bottom">
-        <span>Manage Template</span
-        ><RouterLink to="/dashboard/explore"
+        <span>{{ t('brand.name') }}</span><RouterLink to="/dashboard/explore"
           >{{ t('Explore the collection') }} <i class="pi pi-arrow-up-right"></i
         ></RouterLink>
       </footer>

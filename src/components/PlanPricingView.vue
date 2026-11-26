@@ -967,10 +967,7 @@ onUnmounted(() => {
           </select>
         </label>
         <p class="checkout-security-note">
-          <i class="pi pi-shield" aria-hidden="true"></i
-          >{{
-            t('Card details are entered in Culqi Checkout and are not sent to Manage Template.')
-          }}
+          <i class="pi pi-shield" aria-hidden="true"></i>{{ t('culqi.cardDetailsPrivacy') }}
         </p>
         <Message
           v-if="checkoutMessage"
