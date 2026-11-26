@@ -135,7 +135,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     </RouterView>
   </PublicLayout>
   <RouterView v-else-if="['admin', 'workspace', 'editor', 'guest-editor'].includes(screen)" />
-  <div v-else class="workspace">
+  <div v-else class="workspace auth-layout">
     <div class="preferences" role="group" :aria-label="t('Language')">
       <button
         v-for="language in ['es', 'en']"
