@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from './stores/auth.js'
@@ -10,6 +10,7 @@ import LandingView from './components/LandingView.vue'
 import TermsView from './components/TermsView.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from './theme.js'
+import AuthScene from './components/AuthScene.vue'
 const { t, locale, setLocale } = useLocale()
 const { theme, toggleTheme } = useTheme()
 const router = useRouter(),
@@ -17,25 +18,49 @@ const router = useRouter(),
   auth = useAuthStore()
 const { user } = storeToRefs(auth)
 const screen = computed(() => route.meta.screen || 'home')
+const authArrival = ref(false)
+const visiblePasswords = reactive({ password: false, password_confirmation: false })
 const loading = ref(false),
   busy = ref(false),
   error = ref(auth.bootstrapError),
   notice = ref(''),
   errors = ref({})
-const showDemoLogin = import.meta.env.VITE_DEMO_LOGIN === 'true'
+const isLocalDevelopmentHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(
+  globalThis.location?.hostname,
+)
+const demoCredentials =
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_LOGIN === 'true' && isLocalDevelopmentHost
+    ? { email: 'demo@manage-template.test', password: '123456' }
+    : null
 const form = reactive({
   name: '',
-  email: route.query.email || (showDemoLogin ? 'demo@manage-template.test' : ''),
-  password: showDemoLogin ? '123456' : '',
+  email: route.query.email || demoCredentials?.email || '',
+  password: demoCredentials?.password || '',
   password_confirmation: '',
 })
-const labels = {
-  login: 'Welcome back',
-  register: 'Create your workspace',
-  'forgot-password': 'Reset your password',
-  'reset-password': 'Choose a new password',
+const titleKeys = {
+  login: 'auth.title.login',
+  register: 'auth.title.register',
+  'forgot-password': 'auth.title.forgot',
+  'reset-password': 'auth.title.reset',
 }
-const title = computed(() => t(labels[screen.value] || 'Your workspace'))
+const descriptionKeys = {
+  login: 'auth.description.login',
+  register: 'auth.description.register',
+  'forgot-password': 'auth.description.forgot',
+  'reset-password': 'auth.description.reset',
+}
+const actionKeys = {
+  login: 'auth.action.login',
+  register: 'auth.action.register',
+  'forgot-password': 'auth.action.forgot',
+  'reset-password': 'auth.action.reset',
+}
+const title = computed(() => t(titleKeys[screen.value] || 'auth.title.login'))
+const description = computed(() => t(descriptionKeys[screen.value] || 'auth.description.login'))
+const primaryAction = computed(() =>
+  t(busy.value ? 'auth.action.wait' : actionKeys[screen.value] || 'auth.action.login'),
+)
 function setRoute(path) {
   return router.push(path.startsWith('/') ? path : '/' + path)
 }
@@ -65,6 +90,8 @@ watch(
     notice.value = ''
     form.password = ''
     form.password_confirmation = ''
+    visiblePasswords.password = false
+    visiblePasswords.password_confirmation = false
   },
 )
 async function submit() {
@@ -96,7 +123,13 @@ async function submit() {
           : auth.canManageTemplates
             ? '/admin'
             : '/dashboard'
-      await router.replace(redirect)
+      authArrival.value = true
+      try {
+        await router.replace(redirect)
+        await nextTick()
+      } finally {
+        authArrival.value = false
+      }
     }
   } catch (failure) {
     error.value = failure.message
@@ -105,6 +138,8 @@ async function submit() {
     busy.value = false
     form.password = ''
     form.password_confirmation = ''
+    visiblePasswords.password = false
+    visiblePasswords.password_confirmation = false
   }
 }
 async function logout() {
@@ -134,52 +169,60 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       <component :is="Component" :load-plan-availability="loadPlanAvailability" />
     </RouterView>
   </PublicLayout>
-  <RouterView v-else-if="['admin', 'workspace', 'editor', 'guest-editor'].includes(screen)" />
-  <div v-else class="workspace auth-layout">
-    <div class="preferences" role="group" :aria-label="t('Language')">
-      <button
-        v-for="language in ['es', 'en']"
-        :key="language"
-        :aria-pressed="locale === language"
-        @click="setLocale(language)"
-      >
-        {{ language.toUpperCase() }}
-      </button>
-      <button @click="toggleTheme" :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')">
-        {{ theme === 'dark' ? '☀' : '☾' }}
-      </button>
-    </div>
-    <aside class="brand-panel">
-      <a class="wordmark" href="/login"
-        ><span class="brand-icon">{{ t('brand.name') }}</span></a
-      >
-      <div class="brand-story">
-        <span class="eyebrow">{{ t('YOUR NEXT IDEA STARTS HERE') }}</span>
-        <h1>{{ t('A home for') }}<br />{{ t('your web ideas.') }}</h1>
-        <p>{{ t('One workspace to discover, personalize and manage your next website.') }}</p>
-        <div class="design-stack" aria-hidden="true">
-          <div class="mini-window">
-            <div class="window-dots">● ● ●</div>
-            <div class="mini-content">
-              <span>{{ t('MAKE IT YOURS') }}</span><strong
-                >{{ t('Ideas into') }}<br />{{ t('beautiful pages.') }}</strong
-              ><i></i>
-              <div class="mini-blocks"><b></b><b></b><b></b></div>
-            </div>
-          </div>
-          <div class="floating-label">✦ A space to create</div>
+  <RouterView v-else-if="['admin', 'workspace'].includes(screen)" v-slot="{ Component }">
+    <Transition name="auth-arrival" :appear="authArrival" :css="authArrival">
+      <component :is="Component" />
+    </Transition>
+  </RouterView>
+  <RouterView v-else-if="['editor', 'guest-editor'].includes(screen)" />
+  <div v-else class="auth-layout">
+    <header class="auth-header">
+      <a class="auth-wordmark" href="/login" :aria-label="t('brand.name')">
+        <span>{{ t('brand.name') }}</span>
+      </a>
+      <div class="auth-controls">
+        <div class="auth-language" role="group" :aria-label="t('Language')">
+          <button
+            v-for="language in ['es', 'en']"
+            :key="language"
+            type="button"
+            :aria-pressed="locale === language"
+            @click="setLocale(language)"
+          >
+            {{ language.toUpperCase() }}
+          </button>
         </div>
+        <button
+          class="auth-theme-toggle"
+          type="button"
+          :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')"
+          @click="toggleTheme"
+        >
+          <i :class="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'" aria-hidden="true"></i>
+        </button>
       </div>
-      <p class="brand-footer">{{ t('Built around your creativity.') }}</p>
-    </aside>
-    <main>
-      <div v-if="loading" class="auth-card" role="status">Loading your workspace…</div>
-      <section v-else-if="screen === 'dashboard' && user" class="auth-card dashboard">
-        <span class="eyebrow">{{ t('YOUR WORKSPACE') }}</span>
+    </header>
+    <section class="auth-story" aria-labelledby="auth-story-title">
+      <div class="auth-story-content">
+        <p class="auth-story-eyebrow">{{ t('auth.story.eyebrow') }}</p>
+        <h1 id="auth-story-title">
+          {{ t('auth.story.title') }}<br /><em>{{ t('auth.story.titleAccent') }}</em>
+        </h1>
+        <p class="auth-story-description">{{ t('auth.story.description') }}</p>
+        <AuthScene />
+      </div>
+    </section>
+    <main class="auth-main">
+      <div v-if="loading" class="auth-loading" role="status" aria-live="polite">
+        <i class="pi pi-spinner pi-spin" aria-hidden="true"></i>
+        <span>{{ t('auth.loading') }}</span>
+      </div>
+      <section v-else-if="screen === 'dashboard' && user" class="auth-form auth-dashboard">
+        <span class="auth-form-kicker">{{ t('YOUR WORKSPACE') }}</span>
         <h2>{{ t('Hello,') }} {{ user.name }}.</h2>
         <p>{{ t('You are signed in as') }} {{ user.email }}.</p>
-        <div class="status-card">
-          <span class="status-dot"></span> {{ t('Your session is active') }}
+        <div class="auth-session-active">
+          <span class="auth-status-dot"></span> {{ t('Your session is active') }}
         </div>
         <p>
           {{
@@ -188,107 +231,234 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
             )
           }}
         </p>
-        <p><a href="/catalog">Browse the catalog →</a></p>
+        <p>
+          <a href="/catalog">{{ t('Browse the catalog →') }}</a>
+        </p>
         <p v-if="user.permissions?.manage_templates">
           <a href="/admin/templates">{{ t('Manage templates') }}</a>
         </p>
-        <p v-if="error" role="alert" class="message error">{{ t(error) }}</p>
-        <button :disabled="busy" @click="logout">
-          {{ busy ? 'Signing out…' : t('Sign out') }}
+        <p v-if="error" role="alert" class="auth-feedback auth-feedback--error">{{ t(error) }}</p>
+        <button
+          class="auth-submit auth-submit--secondary"
+          type="button"
+          :disabled="busy"
+          @click="logout"
+        >
+          {{ busy ? t('Signing out…') : t('Sign out') }}
         </button>
       </section>
-      <section v-else class="auth-card">
-        <span class="eyebrow">{{ t('brand.name') }}</span>
-        <h2>{{ title }}</h2>
-        <p>
-          {{
-            screen === 'login'
-              ? t('Sign in to continue creating.')
-              : t('Your next project is a few steps away.')
-          }}
+      <section v-else :key="screen" class="auth-form" aria-labelledby="auth-form-title">
+        <header class="auth-form-heading">
+          <p class="auth-form-kicker">{{ t('auth.form.kicker') }}</p>
+          <h2 id="auth-form-title">{{ title }}</h2>
+          <p>{{ description }}</p>
+        </header>
+        <p
+          v-if="error"
+          class="auth-feedback auth-feedback--error"
+          role="alert"
+          aria-live="assertive"
+        >
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          <span>{{ t(error) }}</span>
         </p>
-        <p v-if="error" role="alert" class="message error">{{ t(error) }}</p>
-        <p v-if="notice" role="status" class="message success">{{ t(notice) }}</p>
-        <p v-if="showDemoLogin && screen === 'login'" class="demo-note">
-          {{ t('Local demo account:') }} <strong>demo@manage-template.test</strong> · password
-          <strong>123456</strong>
+        <p
+          v-if="notice"
+          class="auth-feedback auth-feedback--success"
+          role="status"
+          aria-live="polite"
+        >
+          <i class="pi pi-check-circle" aria-hidden="true"></i>
+          <span>{{ t(notice) }}</span>
         </p>
-        <form @submit.prevent="submit">
-          <label v-if="screen === 'register'"
-            >{{ t('Full name')
-            }}<input v-model="form.name" autocomplete="name" required maxlength="255" /><small
-              v-for="message in errors.name"
-              :key="message"
-              >{{ t(message) }}</small
-            ></label
-          >
-          <label
-            >{{ t('Email address')
-            }}<input
+        <p v-if="demoCredentials && screen === 'login'" class="auth-demo-note">
+          <span>{{ t('auth.demo.label') }}</span>
+          <code>{{ demoCredentials.email }}</code>
+          <span aria-hidden="true">·</span>
+          <span>{{ t('auth.demo.passwordLabel') }}</span>
+          <code>{{ demoCredentials.password }}</code>
+        </p>
+        <form class="auth-fields" :aria-busy="busy" @submit.prevent="submit">
+          <div v-if="screen === 'register'" class="auth-field">
+            <label for="auth-name">{{ t('Full name') }}</label>
+            <input
+              id="auth-name"
+              v-model="form.name"
+              autocomplete="name"
+              required
+              maxlength="255"
+              :aria-invalid="Boolean(errors.name?.length)"
+              :aria-describedby="errors.name?.length ? 'auth-name-errors' : undefined"
+            />
+            <div
+              v-if="errors.name?.length"
+              id="auth-name-errors"
+              class="auth-field-errors"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <small v-for="message in errors.name" :key="message">{{ t(message) }}</small>
+            </div>
+          </div>
+          <div class="auth-field">
+            <label for="auth-email">{{ t('Email address') }}</label>
+            <input
+              id="auth-email"
               v-model="form.email"
               type="email"
               autocomplete="email"
               required
               maxlength="254"
-              placeholder="you@example.com"
-            /><small v-for="message in errors.email" :key="message">{{ t(message) }}</small></label
-          >
-          <template v-if="screen !== 'forgot-password'">
-            <label
-              >{{ t('Password')
-              }}<input
-                v-model="form.password"
-                type="password"
-                :autocomplete="screen === 'login' ? 'current-password' : 'new-password'"
-                required
-                :minlength="screen === 'login' ? 1 : 12"
-                maxlength="1024"
-              /><small v-for="message in errors.password" :key="message">{{
-                t(message)
-              }}</small></label
+              :aria-invalid="Boolean(errors.email?.length)"
+              :aria-describedby="errors.email?.length ? 'auth-email-errors' : undefined"
+            />
+            <div
+              v-if="errors.email?.length"
+              id="auth-email-errors"
+              class="auth-field-errors"
+              aria-live="polite"
+              aria-atomic="true"
             >
-            <label v-if="screen !== 'login'"
-              >{{ t('Confirm password')
-              }}<input
-                v-model="form.password_confirmation"
-                type="password"
-                autocomplete="new-password"
-                required
-                minlength="12"
-                maxlength="1024"
-            /></label>
-            <p v-if="screen !== 'login'" class="password-hint">
-              {{ t('Use at least 12 characters with letters and numbers.') }}
-            </p>
+              <small v-for="message in errors.email" :key="message">{{ t(message) }}</small>
+            </div>
+          </div>
+          <template v-if="screen !== 'forgot-password'">
+            <div class="auth-field">
+              <label for="auth-password">{{ t('Password') }}</label>
+              <div class="auth-password-control">
+                <input
+                  id="auth-password"
+                  v-model="form.password"
+                  :type="visiblePasswords.password ? 'text' : 'password'"
+                  :autocomplete="screen === 'login' ? 'current-password' : 'new-password'"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required
+                  :minlength="screen === 'login' ? 1 : 12"
+                  maxlength="1024"
+                  :aria-invalid="Boolean(errors.password?.length)"
+                  :aria-describedby="
+                    [
+                      screen !== 'login' && 'auth-password-hint',
+                      errors.password?.length && 'auth-password-errors',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  "
+                />
+                <button
+                  class="auth-password-toggle"
+                  type="button"
+                  aria-controls="auth-password"
+                  :aria-label="
+                    t(visiblePasswords.password ? 'auth.password.hide' : 'auth.password.show')
+                  "
+                  @click="visiblePasswords.password = !visiblePasswords.password"
+                >
+                  <i
+                    :class="visiblePasswords.password ? 'pi pi-eye-slash' : 'pi pi-eye'"
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              </div>
+              <small v-if="screen !== 'login'" id="auth-password-hint" class="auth-field-hint">
+                {{ t('Use at least 12 characters with letters and numbers.') }}
+              </small>
+              <div
+                v-if="errors.password?.length"
+                id="auth-password-errors"
+                class="auth-field-errors"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <small v-for="message in errors.password" :key="message">{{ t(message) }}</small>
+              </div>
+            </div>
+            <div v-if="screen !== 'login'" class="auth-field">
+              <label for="auth-password-confirmation">{{ t('Confirm password') }}</label>
+              <div class="auth-password-control">
+                <input
+                  id="auth-password-confirmation"
+                  v-model="form.password_confirmation"
+                  :type="visiblePasswords.password_confirmation ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required
+                  minlength="12"
+                  maxlength="1024"
+                  :aria-invalid="Boolean(errors.password_confirmation?.length)"
+                  :aria-describedby="
+                    errors.password_confirmation?.length
+                      ? 'auth-password-confirmation-errors'
+                      : undefined
+                  "
+                />
+                <button
+                  class="auth-password-toggle"
+                  type="button"
+                  aria-controls="auth-password-confirmation"
+                  :aria-label="
+                    t(
+                      visiblePasswords.password_confirmation
+                        ? 'auth.password.hide'
+                        : 'auth.password.show',
+                    )
+                  "
+                  @click="
+                    visiblePasswords.password_confirmation = !visiblePasswords.password_confirmation
+                  "
+                >
+                  <i
+                    :class="
+                      visiblePasswords.password_confirmation ? 'pi pi-eye-slash' : 'pi pi-eye'
+                    "
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              </div>
+              <div
+                v-if="errors.password_confirmation?.length"
+                id="auth-password-confirmation-errors"
+                class="auth-field-errors"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <small v-for="message in errors.password_confirmation" :key="message">
+                  {{ t(message) }}
+                </small>
+              </div>
+            </div>
           </template>
-          <a v-if="screen === 'login'" class="forgot" href="/forgot-password">{{
-            t('Forgot password?')
-          }}</a>
-          <button :disabled="busy">
-            {{
-              busy
-                ? 'Please wait…'
-                : screen === 'login'
-                  ? 'Sign in →'
-                  : screen === 'register'
-                    ? 'Create account →'
-                    : screen === 'forgot-password'
-                      ? 'Send reset link →'
-                      : 'Save new password →'
-            }}
+          <a v-if="screen === 'login'" class="auth-forgot" href="/forgot-password">
+            {{ t('Forgot password?') }}
+            <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+          </a>
+          <button class="auth-submit" type="submit" :disabled="busy">
+            <i v-if="busy" class="pi pi-spinner pi-spin" aria-hidden="true"></i>
+            <span>{{ primaryAction }}</span>
+            <i v-if="!busy" class="pi pi-arrow-right" aria-hidden="true"></i>
           </button>
         </form>
-        <p class="switch">
-          {{ screen === 'login' ? t('New here?') : t('Already have an account?') }}
-          <a :href="screen === 'login' ? '/register' : '/login'">{{
-            screen === 'login' ? t('Create an account') : t('Sign in')
-          }}</a>
-        </p>
-        <p class="session-note">{{ t('Your workspace uses a cookie session.') }}</p>
-        <p class="switch"><a href="/catalog">Explore the template collection →</a></p>
+        <div class="auth-form-meta">
+          <p v-if="screen === 'login'" class="auth-switch">
+            {{ t('New here?') }}
+            <a href="/register">{{ t('Create an account') }}</a>
+          </p>
+          <p v-else-if="screen === 'register'" class="auth-switch">
+            {{ t('Already have an account?') }} <a href="/login">{{ t('Sign in') }}</a>
+          </p>
+          <p v-else class="auth-switch">
+            {{ t('auth.returnToLogin') }} <a href="/login">{{ t('Sign in') }}</a>
+          </p>
+          <a class="auth-catalog-link" href="/catalog">{{ t('auth.catalogLink') }}</a>
+        </div>
       </section>
-      <footer>
-        {{ t('brand.name') }} <span>{{ t('Workspace / 01') }}</span>
+      <footer class="auth-footer">
+        <span>© {{ new Date().getFullYear() }} {{ t('brand.name') }}</span>
+        <span
+          ><small>{{ t('auth.footer.developedBy') }}</small> Codea con Horacio</span
+        >
       </footer>
     </main>
   </div>

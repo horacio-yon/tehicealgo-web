@@ -1,0 +1,247 @@
+.auth-art-letter-parallax {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+.auth-chapter--letter {
+  --envelope-fold: color-mix(in srgb, var(--auth-envelope) 70%, var(--auth-envelope-ink));
+  --envelope-light: color-mix(in srgb, var(--auth-envelope) 66%, var(--public-on-callout));
+  --paper-fibre: color-mix(in srgb, var(--auth-paper-ink) 12%, transparent);
+}
+
+.auth-chapter--letter .auth-art-envelope {
+  border-color: var(--envelope-fold);
+  background: linear-gradient(155deg, var(--envelope-light), var(--envelope-fold));
+  box-shadow: 4px 19px 23px -8px #140e1bc7;
+}
+
+.auth-chapter--letter .auth-art-flap {
+  inset: 0 -1px;
+  background:
+    repeating-linear-gradient(24deg, transparent 0 3px, var(--paper-fibre) 4px, transparent 5px),
+    linear-gradient(170deg, var(--envelope-fold), var(--envelope-light) 60%);
+  clip-path: polygon(0 0, 100% 0, 55% 66%, 51% 70%, 48% 70%, 43% 66%);
+}
+
+.auth-chapter--letter .auth-art-envelope-front {
+  height: 32%;
+  background:
+    conic-gradient(
+      from 206deg at 49% 72%,
+      var(--envelope-light) 0deg 58deg,
+      var(--envelope-fold) 59deg 60deg,
+      var(--auth-envelope) 62deg 165deg,
+      var(--envelope-fold) 166deg 168deg,
+      var(--envelope-light) 169deg
+    ),
+    var(--auth-envelope);
+  clip-path: polygon(0 0, 47% 63%, 50% 65%, 53% 63%, 100% 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 -2px 0 var(--envelope-fold);
+}
+
+.auth-chapter--letter .auth-art-letter {
+  border-radius: 3px 4px 2px 2px;
+  background: linear-gradient(
+    135deg,
+    var(--auth-paper),
+    color-mix(in srgb, var(--auth-paper) 85%, var(--auth-envelope))
+  );
+  box-shadow:
+    2px 8px 14px -4px #1e152970,
+    0 2px 1px var(--envelope-fold);
+}
+
+.auth-chapter--letter .auth-art-letter::before {
+  inset: 5px;
+  border: 1px solid var(--paper-fibre);
+  background: repeating-linear-gradient(
+    18deg,
+    transparent 0 2px,
+    var(--paper-fibre) 3px,
+    transparent 4px
+  );
+  opacity: 0.24;
+}
+
+.auth-chapter--letter .auth-art-letter-signature {
+  bottom: 22px;
+}
+
+.auth-chapter--letter .auth-art-sticker {
+  right: 20%;
+  bottom: 15%;
+  width: clamp(26px, 4vw, 37px);
+  height: clamp(26px, 4vw, 37px);
+  border-radius: 44% 50% 43% 48%;
+  box-shadow:
+    inset 0 0 0 3px #ffffff30,
+    0 3px 7px #291b38a1;
+  background: linear-gradient(
+    140deg,
+    var(--public-art-olive),
+    var(--public-callout-accent) 60%,
+    var(--envelope-fold)
+  );
+}
+
+.auth-gift-stage {
+  --gift-fold: color-mix(in srgb, var(--public-art-lilac) 68%, var(--public-art-lilac-ink));
+  --gift-deep: color-mix(in srgb, var(--public-art-lilac) 30%, var(--public-art-lilac-ink));
+  --gift-ribbon-shadow: color-mix(
+    in srgb,
+    var(--public-art-olive) 50%,
+    var(--public-art-olive-ink)
+  );
+  --gift-contact: color-mix(in srgb, var(--public-callout) 40%, #100c12);
+  position: absolute;
+  inset: 0;
+}
+
+.auth-gift-artwork {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.auth-gift-note {
+  margin: 0;
+  color: var(--public-art-olive-ink);
+  font: 400 18px / 1.05 var(--public-display-font);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.auth-digital-print {
+  position: absolute;
+  z-index: 1;
+  inset: 42% 9% 16% 49%;
+  rotate: 9deg;
+}
+
+.auth-digital-print-face {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 8% 12% 8% 24%;
+  border: 4px double color-mix(in srgb, var(--public-art-rose-ink) 40%, var(--public-art-rose));
+  border-radius: 5px;
+  background: var(--public-art-rose);
+  box-shadow: 7px 12px 20px #170e2385;
+  color: var(--public-art-rose-ink);
+}
+
+.auth-digital-print-face span {
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+.auth-digital-print-face strong,
+.auth-digital-screen strong {
+  font: 400 clamp(14px, 2.15vw, 26px) / 1.05 var(--public-display-font);
+  text-wrap: balance;
+}
+
+.auth-digital-device {
+  position: absolute;
+  z-index: 2;
+  inset: 3% 44% 8% 19%;
+  rotate: -9deg;
+}
+
+.auth-digital-screen {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3%;
+  overflow: hidden;
+  border: clamp(4px, 0.6vw, 7px) solid var(--public-callout);
+  border-radius: clamp(14px, 2.5vw, 24px);
+  padding: 12% 8%;
+  background:
+    radial-gradient(
+      ellipse at 30% 5%,
+      color-mix(in srgb, var(--public-art-lilac-ink) 80%, transparent),
+      transparent 88%
+    ),
+    color-mix(in srgb, var(--public-callout) 52%, #13111a);
+  box-shadow:
+    0 0 0 1px var(--public-art-lilac-ink),
+    5px 4px 0 color-mix(in srgb, var(--public-art-lilac) 40%, var(--public-callout)),
+    10px 17px 22px #170e23a0;
+  color: var(--public-on-callout);
+  text-align: center;
+}
+
+.auth-digital-screen::after {
+  position: absolute;
+  inset: 3% auto auto 35%;
+  width: 30%;
+  height: 2px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--public-on-callout) 62%, var(--public-callout));
+  content: '';
+}
+
+.auth-digital-botanical {
+  width: min(86%, 125px);
+  max-height: 60%;
+}
+
+.auth-cinema-caption {
+  position: relative;
+  border-block-start: 0;
+}
+
+.auth-cinema-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+}
+
+.auth-cinema-count {
+  color: var(--public-callout-accent);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.auth-cinema-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.auth-cinema-progress span {
+  flex: 1;
+  height: 2px;
+  background: color-mix(in srgb, var(--public-on-callout) 32%, transparent);
+}
+
+.auth-cinema-progress span::after {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--public-callout-accent);
+  content: '';
+}
+
+.auth-cinema-progress [data-state='done']::after {
+  transform: scaleX(1);
+  opacity: 0.7;
+}
+
+.auth-cinema-progress [data-state='active']::after {
+  transform: scaleX(var(--chapter-progress, 1));
+}
