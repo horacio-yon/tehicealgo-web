@@ -13,6 +13,7 @@ node_modules
 dist
 dist-ssr
 *.local
+/public-visual-evidence/
 
 # Editor directories and files
 .vscode/*
