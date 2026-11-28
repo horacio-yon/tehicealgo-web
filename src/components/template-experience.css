@@ -807,3 +807,277 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Gift-first detail: show the actual product artwork and offer before plan mechanics. */
+.template-experience {
+  border-radius: 20px;
+  box-shadow: 0 16px 44px color-mix(in srgb, var(--public-text) 6%, transparent);
+}
+
+.experience-topbar {
+  min-height: 48px;
+  padding-block: 4px;
+  border-bottom-color: color-mix(in srgb, var(--public-border) 70%, transparent);
+}
+
+.experience-hero {
+  grid-template-columns: minmax(0, 1.08fr) minmax(280px, 0.92fr);
+  align-items: center;
+  gap: clamp(22px, 3.6vw, 52px);
+  padding: clamp(22px, 3vw, 34px) clamp(22px, 5vw, 62px) 32px;
+  background: linear-gradient(135deg, var(--public-bg), var(--public-surface));
+}
+
+.experience-copy > .p-tag {
+  margin-bottom: 9px;
+}
+
+.experience-copy h1 {
+  font-size: clamp(38px, 4.5vw, 58px);
+}
+
+.experience-lede {
+  max-width: 48ch;
+  margin: 10px 0 0;
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.55;
+}
+
+.experience-purchase-callout {
+  width: fit-content;
+  align-items: center;
+  gap: 15px;
+  margin-top: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.experience-purchase-price span {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.experience-purchase-price strong {
+  font-size: 22px;
+}
+
+.experience-purchase-callout > .p-button {
+  min-height: 46px;
+  padding-inline: 18px;
+}
+
+.experience-gift-includes {
+  margin-top: 18px;
+}
+
+.experience-gift-includes h2 {
+  margin: 0 0 6px;
+  color: var(--public-text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.experience-gift-includes > p,
+.experience-gift-includes > ul {
+  margin: 0;
+  color: var(--public-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.experience-gift-includes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.experience-gift-includes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--public-text);
+}
+
+.experience-gift-includes li i {
+  color: var(--public-accent);
+  font-size: 11px;
+}
+
+.experience-offer-note {
+  max-width: 440px;
+  margin: 14px 0 0;
+}
+
+.experience-highlights {
+  margin-top: 17px;
+}
+
+.experience-actions {
+  margin-top: 21px;
+}
+
+.experience-art {
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  margin: 0;
+  isolation: auto;
+}
+
+.individual-license {
+  grid-template-columns: minmax(0, 0.68fr) minmax(0, 1.32fr);
+  align-items: center;
+  gap: 25px;
+  padding: 26px clamp(22px, 5vw, 62px) 30px;
+  background: color-mix(in srgb, var(--public-soft) 74%, var(--public-surface));
+}
+
+.individual-license h2 {
+  margin: 8px 0 7px;
+  font-size: clamp(22px, 2.1vw, 27px);
+}
+
+.individual-license-list {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 650px;
+}
+
+.individual-license-card {
+  border-color: color-mix(in srgb, var(--public-border) 78%, transparent) !important;
+  border-radius: 13px !important;
+  background: var(--public-surface) !important;
+}
+
+.individual-license-card .p-card-content {
+  gap: 12px;
+  padding: 18px;
+}
+
+.template-purchase-signin {
+  margin: 0;
+  font-size: 12px;
+}
+
+.template-purchase-signin .p-message-content {
+  align-items: flex-start;
+  line-height: 1.5;
+}
+
+.experience-includes {
+  padding: 34px clamp(22px, 5vw, 62px) 46px;
+}
+
+.includes-heading h2 {
+  max-width: 620px;
+  font-size: clamp(27px, 3vw, 36px);
+}
+
+@media (max-width: 650px) {
+  .experience-purchase-callout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 8px;
+  }
+
+  .experience-purchase-callout > .p-button {
+    width: 100%;
+    flex: none;
+    justify-content: center;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 850px) {
+  .experience-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 0.8fr);
+    padding-inline: clamp(20px, 4vw, 36px);
+  }
+
+  .individual-license {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .experience-topbar {
+    min-height: 48px;
+  }
+
+  .experience-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    padding: 21px 18px 23px;
+    background: var(--public-surface);
+  }
+
+  .experience-copy h1 {
+    font-size: clamp(37px, 11vw, 48px);
+  }
+
+  .experience-lede {
+    margin-top: 8px;
+    font-size: 15px;
+  }
+
+  .experience-purchase-callout {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 13px;
+  }
+
+  .experience-purchase-callout > .p-button {
+    flex: 0 1 auto;
+    min-height: 46px;
+    padding-inline: 13px;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .experience-gift-includes {
+    margin-top: 15px;
+  }
+
+  .experience-gift-includes ul {
+    gap: 8px 14px;
+  }
+
+  .experience-art {
+    width: min(100%, 470px);
+    margin-inline: auto;
+  }
+
+  .experience-art .public-template-artwork--detail {
+    aspect-ratio: 1.38;
+    border-radius: 16px;
+  }
+
+  .individual-license {
+    gap: 16px;
+    padding: 24px 18px;
+  }
+
+  .individual-license-card .p-card-content {
+    padding: 16px;
+  }
+
+  .experience-includes {
+    padding: 29px 18px 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .experience-purchase-callout > .p-button,
+  .experience-art * {
+    transition: none !important;
+  }
+}

@@ -196,8 +196,11 @@ test('a valid QR order opens exactly once from the first checkout click', async 
   const originalWindow = globalThis.window
   const originalDocument = globalThis.document
   let checkoutOpens = 0
+  let checkoutStatusReads = 0
+  let rejectAsAlreadyPurchased = false
   const checkoutRequests = []
   let checkoutConfig
+  let checkoutInstance
   let app
 
   try {
@@ -209,6 +212,10 @@ test('a valid QR order opens exactly once from the first checkout click', async 
       .replace(
         "import HostedCheckout from './HostedCheckout.vue'",
         'const HostedCheckout = { render: () => null }',
+      )
+      .replace(
+        "import PublicTemplateArtwork from './PublicTemplateArtwork.vue'",
+        'const PublicTemplateArtwork = { render: () => null }',
       )
       .replace(
         /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Select from 'primevue\/select'\r?\nimport Tag from 'primevue\/tag'/m,
@@ -235,6 +242,7 @@ test('a valid QR order opens exactly once from the first checkout click', async 
       CulqiCheckout: class {
         constructor(_publicKey, config) {
           checkoutConfig = config
+          checkoutInstance = this
         }
         open() {
           checkoutOpens++
@@ -259,14 +267,45 @@ test('a valid QR order opens exactly once from the first checkout click', async 
                   rights: { customize: true, publish: false, download: true },
                   payment_methods: [{ key: 'qr', provider: 'culqi' }],
                 },
+                {
+                  template_price_id: 10,
+                  amount_minor: 1500,
+                  currency: 'PEN',
+                  rights: { customize: false, publish: true, download: true },
+                  payment_methods: [{ key: 'card', provider: 'culqi' }],
+                },
               ],
             },
           }),
           { headers: { 'Content-Type': 'application/json' } },
         )
       }
+      if (url.includes('/template-checkout/attempts/')) {
+        checkoutRequests.push({ method: options.method || 'GET', url })
+        return new Response(
+          JSON.stringify({
+            uuid: '00000000-0000-4000-8000-000000000001',
+            template_id: 7,
+            template_price_id: 9,
+            status: 'succeeded',
+            purchase_confirmed: ++checkoutStatusReads > 1,
+            payment_method: 'qr',
+            order_id: 'ord_test_component1',
+            order_expires_at: '2030-01-01T00:00:00.000Z',
+            amount_minor: 1000,
+            currency: 'PEN',
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        )
+      }
       if (url.includes('/checkout/attempts')) {
         checkoutRequests.push({ method: options.method, url })
+        if (rejectAsAlreadyPurchased) {
+          return new Response(
+            JSON.stringify({ message: 'This template is already available in your purchases.' }),
+            { status: 422, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
         return new Response(
           JSON.stringify({
             uuid: '00000000-0000-4000-8000-000000000001',
@@ -319,14 +358,17 @@ test('a valid QR order opens exactly once from the first checkout click', async 
       history: createMemoryHistory(),
       routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
     })
-    const root = { children: [] }
-    app = renderer.createApp(TemplateExperienceDetail, {
-      template: { id: 7, slug: 'test-template', name: 'Test template', is_premium: true },
-    })
-    app.use(pinia)
-    app.use(router)
-    app.use(i18n)
-    app.mount(root)
+    let root = { children: [] }
+    const mountComponent = () => {
+      app = renderer.createApp(TemplateExperienceDetail, {
+        template: { id: 7, slug: 'test-template', name: 'Test template', is_premium: true },
+      })
+      app.use(pinia)
+      app.use(router)
+      app.use(i18n)
+      app.mount(root)
+    }
+    mountComponent()
 
     const allNodes = () => {
       const nodes = []
@@ -336,6 +378,16 @@ test('a valid QR order opens exactly once from the first checkout click', async 
       }
       visit(root)
       return nodes
+    }
+    const checkoutMethodCount = (method) => {
+      const icon = method === 'card' ? 'pi pi-credit-card' : 'pi pi-qrcode'
+      const label = i18n.global.t(method === 'card' ? 'Buy with card' : 'Pay by QR')
+      return allNodes().filter(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === icon &&
+          node.props['data-label'] === label,
+      ).length
     }
     let qrButton
     for (let turn = 0; turn < 30; turn++) {
@@ -358,6 +410,145 @@ test('a valid QR order opens exactly once from the first checkout click', async 
     ])
     assert.equal(checkoutOpens, 1)
     assert.equal(checkoutConfig.settings.order, 'ord_test_component1')
+    checkoutInstance.culqi()
+    for (let turn = 0; turn < 30 && checkoutStatusReads < 1; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await nextTick()
+    assert.equal(checkoutStatusReads, 1)
+    assert.equal(
+      checkoutMethodCount('qr'),
+      1,
+      'a succeeded status without purchase confirmation keeps QR available',
+    )
+    assert.equal(
+      checkoutMethodCount('card'),
+      1,
+      'a succeeded status without purchase confirmation keeps card available',
+    )
+    assert.ok(
+      allNodes().some(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === 'pi pi-arrow-down' &&
+          String(node.props['data-label']).includes(i18n.global.t('template.purchaseFor')),
+      ),
+      'the top action remains a purchase action until Laravel confirms access',
+    )
+    const orderExpiryLabel = i18n.global.t('Order expires')
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      if (
+        allNodes().some(
+          (node) => node.type === 'span' && String(node.text).includes(orderExpiryLabel),
+        )
+      )
+        break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(
+      allNodes().some(
+        (node) => node.type === 'span' && String(node.text).includes(orderExpiryLabel),
+      ),
+      'the unconfirmed status remains pending after the first status check',
+    )
+
+    checkoutInstance.culqi()
+    for (let turn = 0; turn < 30 && checkoutStatusReads < 2; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await nextTick()
+    assert.equal(checkoutStatusReads, 2)
+    const purchasesLabel = i18n.global.t('Go to My purchases')
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      if (
+        allNodes().some(
+          (node) => node.type === 'button' && node.props['data-label'] === purchasesLabel,
+        )
+      )
+        break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(
+      checkoutMethodCount('qr') + checkoutMethodCount('card'),
+      0,
+      'a confirmed purchase hides all checkout methods for the template',
+    )
+    assert.ok(
+      allNodes().some(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === 'pi pi-arrow-right' &&
+          node.props['data-label'] === i18n.global.t('Go to My purchases'),
+      ),
+      'the top action links to purchases after access is confirmed',
+    )
+    assert.ok(
+      allNodes().some((node) =>
+        String(node.text || '').includes(i18n.global.t('gift.detail.accessConfirmed')),
+      ),
+      'Laravel confirmation has a distinct confirmed-access state',
+    )
+    const offerCards = allNodes().filter((node) =>
+      String(node.props?.class || '').includes('individual-license-card'),
+    )
+    assert.equal(offerCards.length, 2)
+    for (const card of offerCards) {
+      const descendants = []
+      const visit = (node) => {
+        descendants.push(node)
+        for (const child of node.children || []) visit(child)
+      }
+      visit(card)
+      assert.equal(
+        descendants.filter((node) => node.type === 'li').length,
+        2,
+        'each offer keeps its rights visible after purchase confirmation',
+      )
+    }
+
+    app.unmount()
+    rejectAsAlreadyPurchased = true
+    root = { children: [] }
+    mountComponent()
+    let restoredQrButton
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      restoredQrButton = allNodes().find(
+        (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+      )
+      if (restoredQrButton) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(restoredQrButton, 'a fresh page load starts with catalog payment methods')
+    restoredQrButton.props.onClick({ preventDefault() {} })
+    let alreadyAccessShown = false
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      alreadyAccessShown = allNodes().some((node) =>
+        String(node.text || '').includes(i18n.global.t('gift.detail.alreadyAccess')),
+      )
+      if (alreadyAccessShown) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(alreadyAccessShown, 'Laravel duplicate-purchase rejection explains existing access')
+    assert.equal(
+      checkoutMethodCount('qr') + checkoutMethodCount('card'),
+      0,
+      'a duplicate-purchase rejection hides every checkout method',
+    )
+    assert.ok(
+      allNodes().some(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === 'pi pi-arrow-right' &&
+          node.props['data-label'] === i18n.global.t('Go to My purchases'),
+      ),
+      'the top action links to purchases after Laravel reports existing access',
+    )
   } finally {
     app?.unmount()
     globalThis.fetch = originalFetch

@@ -50,7 +50,7 @@ watch(thumbnailUrl, () => {
       :aria-label="t('gifts.fallback')"
     >
       <div class="public-template-artwork-meta">
-        <span>{{ template.category?.name || t('gifts.gift') }}</span>
+        <span>{{ template.category?.public_name || t('gifts.gift') }}</span>
         <i class="pi pi-image" aria-hidden="true"></i>
       </div>
       <div class="public-template-artwork-copy">

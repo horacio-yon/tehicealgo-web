@@ -169,13 +169,86 @@ test(
     context.after(close)
     await send('Page.enable')
     await send('Runtime.enable')
+    const dispatchKey = async (key, code, keyCode) => {
+      const params = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode }
+      await send('Input.dispatchKeyEvent', { ...params, type: 'keyDown' })
+      if (key === 'Enter') {
+        await send('Input.dispatchKeyEvent', { ...params, type: 'char', text: '\r' })
+      }
+      await send('Input.dispatchKeyEvent', { ...params, type: 'keyUp' })
+    }
+    const tabAndEnter = async (selector) => {
+      const previousElementFocused = await evaluate(`(() => {
+        const target = document.querySelector(${JSON.stringify(selector)});
+        const focusables = [...document.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        )].filter((element) =>
+          element.getClientRects().length && getComputedStyle(element).visibility === 'visible'
+        );
+        const targetIndex = focusables.indexOf(target);
+        if (targetIndex < 1) return false;
+        focusables[targetIndex - 1].focus({ preventScroll: true });
+        return document.activeElement === focusables[targetIndex - 1];
+      })()`)
+      assert.equal(previousElementFocused, true, `focusable element before ${selector} exists`)
+      await dispatchKey('Tab', 'Tab', 9)
+      const focusedTarget = await evaluate(`(() => ({
+        isTarget: document.activeElement === document.querySelector(${JSON.stringify(selector)}),
+        scrollY: window.scrollY,
+        focusSlug: document.activeElement?.dataset?.templateDetailTrigger || null,
+        search: document.querySelector('.catalog-search input')?.value || '',
+        tier: document.querySelector('.catalog-filters select')?.value || '',
+      }))()`)
+      assert.equal(focusedTarget.isTarget, true, `Tab should move focus to ${selector}`)
+      await dispatchKey('Enter', 'Enter', 13)
+      return focusedTarget
+    }
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
         const catalogNativeFetch = window.fetch.bind(window);
+        const catalogNativeSetTimeout = window.setTimeout.bind(window);
+        const catalogNativeClearTimeout = window.clearTimeout.bind(window);
+        window.catalogSearchRequests = [];
+        window.catalogControlledSearches = {};
+        const catalogSearchDebounces = new Map();
+        let catalogSearchDebounceId = 0;
+        window.fireCatalogSearchDebounce = () => {
+          const pending = catalogSearchDebounces.entries().next().value;
+          if (!pending) return false;
+          const [id, timer] = pending;
+          catalogSearchDebounces.delete(id);
+          timer.callback(...timer.args);
+          return true;
+        };
+        window.setTimeout = (callback, delay, ...args) => {
+          if (delay === 280) {
+            const id = 'catalog-search-' + (++catalogSearchDebounceId);
+            catalogSearchDebounces.set(id, { callback, args });
+            return id;
+          }
+          return catalogNativeSetTimeout(callback, delay, ...args);
+        };
+        window.clearTimeout = (id) => {
+          if (catalogSearchDebounces.delete(id)) return;
+          catalogNativeClearTimeout(id);
+        };
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           if (/\\/api\\/v1\\/templates\\/[^/]+$/.test(url.pathname)) {
             return new Promise((resolve) => setTimeout(() => resolve(catalogNativeFetch(request, ...options)), 1000));
+          }
+          if (url.pathname === '/api/v1/templates' && url.searchParams.has('q')) {
+            const query = url.searchParams.get('q');
+            window.catalogSearchRequests.push(query);
+            if (query === '__ux01_search_a__' || query === '__older_search__') {
+              return new Promise((resolve) => {
+                window.catalogControlledSearches[query] = async () => {
+                  resolve(await catalogNativeFetch(request, ...options));
+                };
+              });
+            }
+            const delay = 80;
+            return new Promise((resolve) => setTimeout(() => resolve(catalogNativeFetch(request, ...options)), delay));
           }
           return catalogNativeFetch(request, ...options);
         };
@@ -194,7 +267,7 @@ test(
     const homeTemplateUrl = new URL(homeTemplateHref, 'http://127.0.0.1')
     assert.equal(homeTemplateUrl.pathname, '/catalog')
     assert.equal(homeTemplateUrl.searchParams.get('template'), template.slug)
-    await evaluate("document.querySelector('.gift-product')?.click()")
+    await tabAndEnter('.gift-product')
     await waitFor(
       () => evaluate("new URL(location.href).searchParams.get('template')"),
       'home to template detail route',
@@ -202,6 +275,10 @@ test(
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.template-experience #experience-title'))"),
       'template detail opened from home',
+    )
+    await waitFor(
+      () => evaluate("document.activeElement?.id === 'experience-title'"),
+      'home keyboard navigation focuses the detail title',
     )
     await evaluate("document.querySelector('.experience-purchase-callout .p-button')?.click()")
     await waitFor(
@@ -229,12 +306,199 @@ test(
       () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
       'collection after returning from home detail',
     )
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "[...document.querySelectorAll('.catalog-category-chip')].some((chip) => chip.dataset.categorySlug === 'landing-pages')",
+        ),
+      'catalog category chip',
+    )
+    const collectionPresentation = await evaluate(`(() => ({
+      heading: document.querySelector('#catalog-title')?.innerText.replace(/\\s+/g, ' ').trim(),
+      description: document.querySelector('.catalog-heading p')?.textContent.trim(),
+      placeholder: document.querySelector('.catalog-search input')?.placeholder,
+      searchLabelBounds: (() => {
+        const label = document.querySelector('.catalog-search .sr-only');
+        const bounds = label?.getBoundingClientRect();
+        return bounds ? { width: bounds.width, height: bounds.height } : null;
+      })(),
+      searchButtonBounds: (() => {
+        const bounds = document.querySelector('.catalog-search-row .catalog-search-button')?.getBoundingClientRect();
+        return bounds ? { left: bounds.left, right: bounds.right, width: bounds.width } : null;
+      })(),
+      filtersOpen: document.querySelector('.catalog-advanced-filters')?.open,
+      categoryChips: [...document.querySelectorAll('.catalog-category-chip[data-category-slug]')]
+        .map((chip) => chip.dataset.categorySlug),
+      categoryLabels: [...document.querySelectorAll('.catalog-category-chip')]
+        .map((chip) => chip.textContent.trim()),
+      cardCategory: document.querySelector('.template-category-label')?.textContent.trim() || null,
+      detailAction: [...document.querySelectorAll('.template-card button')]
+        .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'))?.textContent.trim(),
+      firstCardTop: document.querySelector('.template-card')?.getBoundingClientRect().top,
+      viewport: innerHeight,
+      width: document.documentElement.scrollWidth,
+      viewportWidth: innerWidth,
+    }))()`)
+    assert.equal(collectionPresentation.heading, 'Encuentra una forma especial de decirlo')
+    assert.equal(
+      collectionPresentation.description,
+      'Descubre detalles digitales para sorprender a alguien especial.',
+    )
+    assert.equal(collectionPresentation.placeholder, 'Cumpleaños, amor, Navidad…')
+    assert.equal(collectionPresentation.filtersOpen, false)
+    assert.ok(collectionPresentation.searchLabelBounds?.width < 2)
+    assert.ok(collectionPresentation.searchLabelBounds?.height < 2)
+    assert.ok(collectionPresentation.searchButtonBounds?.width >= 44)
+    assert.ok(collectionPresentation.searchButtonBounds?.left >= 0)
+    assert.ok(
+      collectionPresentation.searchButtonBounds?.right <= collectionPresentation.viewportWidth,
+    )
+    assert.ok(collectionPresentation.categoryChips.includes('landing-pages'))
+    assert.ok(collectionPresentation.categoryLabels.includes('Detalles digitales'))
+    assert.equal(collectionPresentation.categoryLabels.includes('Landing pages'), false)
+    assert.equal(collectionPresentation.cardCategory, template.category?.public_name || null)
+    assert.match(collectionPresentation.detailAction, /Ver detalle/)
+    assert.ok(collectionPresentation.firstCardTop < collectionPresentation.viewport)
+    assert.ok(collectionPresentation.width <= collectionPresentation.viewportWidth)
+
+    await evaluate(`document.querySelectorAll('.public-languages button')
+      && [...document.querySelectorAll('.public-languages button')]
+        .find((button) => button.textContent.trim() === 'EN')?.click()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#catalog-title')?.innerText.replace(/\\s+/g, ' ').trim() === 'Find a special way to say it'",
+        ),
+      'English catalog copy',
+    )
+    const englishCollection = await evaluate(`({
+      description: document.querySelector('.catalog-heading p')?.textContent.trim(),
+      placeholder: document.querySelector('.catalog-search input')?.placeholder,
+      count: document.querySelector('.catalog-resultbar span')?.textContent.trim(),
+      detailAction: [...document.querySelectorAll('.template-card button')]
+        .find((item) => item.textContent.includes('View detail'))?.textContent.trim(),
+    })`)
+    assert.equal(
+      englishCollection.description,
+      'Discover digital gifts to surprise someone special.',
+    )
+    assert.equal(englishCollection.placeholder, 'Birthday, love, Christmas…')
+    assert.match(englishCollection.count, /1 detail available/)
+    assert.match(englishCollection.detailAction, /View detail/)
+    await evaluate(`[...document.querySelectorAll('.public-languages button')]
+      .find((button) => button.textContent.trim() === 'ES')?.click()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#catalog-title')?.innerText.replace(/\\s+/g, ' ').trim() === 'Encuentra una forma especial de decirlo'",
+        ),
+      'Spanish catalog copy restored',
+    )
+
+    await evaluate(`(() => {
+      const search = document.querySelector('.catalog-search input');
+      search.value = '__ux01_search_a__';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await evaluate('window.fireCatalogSearchDebounce()')
+    await waitFor(
+      () => evaluate("Boolean(window.catalogControlledSearches?.['__ux01_search_a__'])"),
+      'controlled search A request',
+    )
+    const requestCountAfterA = await evaluate('window.catalogSearchRequests.length')
+    await evaluate(`(() => {
+      const search = document.querySelector('.catalog-search input');
+      search.value = ${JSON.stringify(template.name)};
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await evaluate("window.catalogControlledSearches['__ux01_search_a__']()")
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    )
+    assert.equal(
+      await evaluate('window.catalogSearchRequests.length'),
+      requestCountAfterA,
+      'search B must still be waiting for its debounce when response A resolves',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('.template-card h2')?.textContent.trim()"),
+      template.name,
+      'response A must not replace the visible results after the search text changes to B',
+    )
+    await evaluate('window.fireCatalogSearchDebounce()')
+    await waitFor(
+      () =>
+        evaluate(
+          `window.catalogSearchRequests.slice(${requestCountAfterA}).includes(${JSON.stringify(template.name)})`,
+        ),
+      'debounced search B request',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.catalog-resultbar span')?.textContent.includes('1 detalle disponible')",
+        ),
+      'search B result',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('.template-card h2')?.textContent.trim()"),
+      template.name,
+      'search B must load its own matching results normally',
+    )
+
+    await evaluate(`(() => {
+      const search = document.querySelector('.catalog-search input');
+      search.value = '__older_search__';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await evaluate('window.fireCatalogSearchDebounce()')
+    await waitFor(
+      () => evaluate("Boolean(window.catalogControlledSearches?.['__older_search__'])"),
+      'first debounced search request',
+    )
+    const requestCountAfterOlder = await evaluate('window.catalogSearchRequests.length')
+    await evaluate(`(() => {
+      const search = document.querySelector('.catalog-search input');
+      search.value = ${JSON.stringify(template.name)};
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await evaluate('window.fireCatalogSearchDebounce()')
+    await waitFor(
+      () =>
+        evaluate(
+          `window.catalogSearchRequests.slice(${requestCountAfterOlder}).includes(${JSON.stringify(template.name)})`,
+        ),
+      'newest debounced search request',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.catalog-resultbar span')?.textContent.includes('1 detalle disponible')",
+        ),
+      'newest search result',
+    )
+    await evaluate("window.catalogControlledSearches['__older_search__']()")
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('.template-card h2')?.textContent.trim()"),
+      template.name,
+      'the slow older search must not replace the newest results',
+    )
+
     const collectionCard = await evaluate(`(() => ({
       count: document.querySelector('.catalog-resultbar span')?.textContent.trim(),
       image: Boolean(document.querySelector('.template-card .public-template-artwork > img')),
       fallback: Boolean(document.querySelector('.template-card .public-template-artwork-fallback')),
     }))()`)
-    assert.match(collectionCard.count, /1 plantilla/)
+    assert.match(collectionCard.count, /1 detalle disponible/)
     if (template.thumbnail?.status === 'ready' && template.thumbnail.url) {
       assert.equal(collectionCard.image, true)
     } else {
@@ -296,20 +560,12 @@ test(
         ),
       'filtered catalog results',
     )
-    const savedPosition = await evaluate(`(() => {
+    await evaluate(`(() => {
       const button = [...document.querySelectorAll('.template-card button')]
-        .find((item) => item.textContent.includes('Ver detalles') || item.textContent.includes('View details'));
+        .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'));
       button.scrollIntoView({ block: 'center', behavior: 'instant' });
-      button.focus();
-      return {
-        scrollY: window.scrollY,
-        focusSlug: ${JSON.stringify(template.slug)},
-        search: document.querySelector('.catalog-search input').value,
-        tier: document.querySelector('.catalog-filters select').value,
-      };
     })()`)
-    await evaluate(`[...document.querySelectorAll('.template-card button')]
-      .find((item) => item.textContent.includes('Ver detalles') || item.textContent.includes('View details')).click()`)
+    const savedPosition = await tabAndEnter('.template-card .text-button')
     await waitFor(
       () => evaluate("new URL(location.href).searchParams.get('template')"),
       'template query navigation',
@@ -327,6 +583,10 @@ test(
       () => evaluate("Boolean(document.querySelector('.template-experience #experience-title'))"),
       'template detail',
     )
+    await waitFor(
+      () => evaluate("document.activeElement?.id === 'experience-title'"),
+      'catalog keyboard navigation focuses the detail title',
+    )
 
     const purchaseSummary = await evaluate(`(() => {
       const section = document.querySelector('.individual-license');
@@ -337,6 +597,10 @@ test(
         button: button?.textContent.trim() || '',
         methods: [...document.querySelectorAll('.template-purchase-methods .p-button')]
           .map((item) => item.textContent.trim()),
+        heroRights: [...document.querySelectorAll('.experience-gift-includes li span')]
+          .map((item) => item.textContent.trim()),
+        includesTitle: document.querySelector('#gift-includes-title')?.textContent.trim(),
+        signInNote: document.querySelector('.template-purchase-signin')?.textContent.trim() || '',
         rights: [...document.querySelectorAll('.individual-license-rights li span')]
           .map((item) => item.textContent.trim()),
         paymentBeforeComparison: Boolean(section && comparison &&
@@ -350,6 +614,18 @@ test(
       JSON.stringify({ button: purchaseSummary.button, price: purchaseSummary.price }),
     )
     assert.equal(purchaseSummary.methods.length, offer.payment_methods.length)
+    assert.equal(purchaseSummary.includesTitle, 'Qué incluye este detalle')
+    assert.ok(purchaseSummary.signInNote.includes('Inicia sesión'))
+    assert.deepEqual(
+      purchaseSummary.heroRights.sort(),
+      Object.entries(offer.rights)
+        .filter(([, included]) => included)
+        .map(
+          ([right]) =>
+            ({ customize: 'Personalizar', publish: 'Publicar', download: 'Descargar' })[right],
+        )
+        .sort(),
+    )
     assert.deepEqual(
       purchaseSummary.rights.sort(),
       Object.entries(offer.rights)
@@ -443,15 +719,27 @@ test(
       () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
       'catalog after route reset',
     )
-    const latePosition = await evaluate(`(() => {
+    const lateRequestCount = await evaluate('window.catalogSearchRequests.length')
+    await evaluate(`(() => {
       const search = document.querySelector('.catalog-search input');
-      search.value = 'remember this search';
+      search.value = ${JSON.stringify(template.name)};
       search.dispatchEvent(new Event('input', { bubbles: true }));
       const tier = document.querySelector('.catalog-filters select');
       tier.value = 'premium';
       tier.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('.catalog-filters').requestSubmit();
+    })()`)
+    await waitFor(
+      () => evaluate(`window.catalogSearchRequests.length > ${lateRequestCount}`),
+      'late-response search results',
+    )
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
+      'matching result before opening the delayed detail',
+    )
+    const latePosition = await evaluate(`(() => {
       const button = [...document.querySelectorAll('.template-card button')]
-        .find((item) => item.textContent.includes('Ver detalles') || item.textContent.includes('View details'));
+        .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'));
       button.scrollIntoView({ block: 'center', behavior: 'instant' });
       button.focus();
       button.click();
@@ -477,7 +765,7 @@ test(
       width: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
     })`)
-    assert.equal(restored.search, 'remember this search')
+    assert.equal(restored.search, template.name)
     assert.equal(restored.display, 'block')
     assert.equal(restored.detailVisible, false, 'a late detail response must not reopen the detail')
     assert.equal(restored.focusSlug, latePosition.focusSlug)
@@ -513,6 +801,17 @@ test(
         detailWidth.width <= detailWidth.viewport,
         `detail overflows at ${width}px: ${JSON.stringify(detailWidth)}`,
       )
+      if (width <= 390) {
+        const purchaseLayout = await evaluate(`(() => {
+          const price = document.querySelector('.experience-purchase-price')?.getBoundingClientRect();
+          const button = document.querySelector('.experience-purchase-callout .p-button')?.getBoundingClientRect();
+          return price && button ? { priceBottom: price.bottom, buttonTop: button.top } : null;
+        })()`)
+        assert.ok(
+          purchaseLayout?.buttonTop >= purchaseLayout?.priceBottom,
+          `mobile purchase button should follow the price at ${width}px: ${JSON.stringify(purchaseLayout)}`,
+        )
+      }
       await send('Page.navigate', {
         url: 'http://127.0.0.1:' + vite.httpServer.address().port + '/pricing',
       })

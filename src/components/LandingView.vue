@@ -13,6 +13,15 @@ const loading = ref(true)
 const error = ref('')
 const g = (key) => t('gifts.' + key)
 let positionedHow = false
+function giftCardDescription(template) {
+  const description = template?.description?.trim()
+  const identity = [template?.name, template?.slug]
+    .filter(Boolean)
+    .map((value) => value.trim().toLocaleLowerCase())
+  return description && !identity.includes(description.toLocaleLowerCase())
+    ? description
+    : g('productDescription')
+}
 async function load() {
   loading.value = true
   error.value = ''
@@ -102,7 +111,12 @@ watch(
           :aria-label="`${g('details')}: ${item.name}`"
           ><PublicTemplateArtwork :template="item" variant="home" />
           <div class="gift-product-info">
-            <h3>{{ item.name }}</h3>
+            <div>
+              <span v-if="item.category?.public_name" class="gift-product-category">{{
+                item.category.public_name
+              }}</span>
+              <h3>{{ item.name }}</h3>
+            </div>
             <span>{{
               item.is_premium
                 ? item.prices?.[0]
@@ -111,7 +125,7 @@ watch(
                 : t('Free')
             }}</span>
           </div>
-          <p v-if="item.description" class="gift-description">{{ item.description }}</p>
+          <p class="gift-description">{{ giftCardDescription(item) }}</p>
           <span class="gift-discover"
             >{{ g('details') }} <span aria-hidden="true">↗</span></span
           ></RouterLink
