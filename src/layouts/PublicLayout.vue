@@ -47,7 +47,9 @@ onUnmounted(() => {
 <template>
   <div class="public-layout">
     <a class="public-skip" href="#public-content">{{ t('Skip to main content') }}</a>
-    <PublicHeader :plans-available="plansAvailable" />
+    <div class="public-header-shell">
+      <PublicHeader :plans-available="plansAvailable" />
+    </div>
     <main id="public-content" class="public-main" tabindex="-1">
       <slot :plans-available="plansAvailable" :load-plan-availability="loadPlanAvailability" />
     </main>

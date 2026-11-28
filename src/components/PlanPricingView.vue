@@ -95,7 +95,7 @@ function displayPeriod(price) {
 }
 
 function billingMode(mode) {
-  return planBillingModeLabel(mode, t)
+  return planBillingModeLabel(mode === 'prepaid_pass' ? 'one_time' : mode, t)
 }
 
 function benefitValue(benefit) {
@@ -104,7 +104,7 @@ function benefitValue(benefit) {
 
 function planTone(plan) {
   const key = String(plan?.key || '').toLowerCase()
-  if (key === 'guest' || key === 'invitado') return 'guest'
+  if (key === 'guest' || key === 'invitado' || key === 'registered_free') return 'guest'
   if (key === 'gold' || key === 'platinum') return key
   return 'standard'
 }
@@ -116,21 +116,6 @@ function planIcon(plan) {
     platinum: 'pi-star',
     standard: 'pi-sparkles',
   }[planTone(plan)]
-}
-
-function planDescription(plan) {
-  if (typeof plan?.description === 'string' && plan.description.trim()) {
-    return plan.description
-  }
-
-  const descriptions = {
-    guest: 'plan.description.guest',
-    invitado: 'plan.description.guest',
-    gold: 'plan.description.gold',
-    platinum: 'plan.description.platinum',
-  }
-  const descriptionKey = descriptions[String(plan?.key || '').toLowerCase()]
-  return descriptionKey ? t(descriptionKey) : ''
 }
 
 function pricingAction(plan) {
@@ -796,15 +781,12 @@ onUnmounted(() => {
                       severity="contrast"
                     />
                   </div>
-                  <p v-if="planDescription(plan)" class="pricing-plan-description">
-                    {{ planDescription(plan) }}
-                  </p>
                 </div>
               </header>
 
               <section class="pricing-price-block" :aria-label="t('Plan price')">
                 <strong v-if="priceState(plan) === 'free_reference'" class="pricing-price-status">{{
-                  t('Free reference')
+                  t('Free option')
                 }}</strong>
                 <strong v-else-if="priceState(plan) === 'pending'" class="pricing-price-status">{{
                   t('Price pending')
@@ -1056,21 +1038,30 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+:global(.pricing-main.public-section) {
+  padding-top: clamp(16px, 2.2vw, 28px);
+  padding-bottom: 48px;
+}
 .pricing-section {
   width: 100%;
   min-width: 0;
 }
 .pricing-heading {
   max-width: 780px;
-  margin: 0 auto 56px;
+  margin: 0 auto 20px;
   text-align: center;
+}
+.pricing-heading .public-title {
+  margin: 3px 0 5px;
+  font-size: clamp(32px, 3.8vw, 48px);
+  line-height: 1.05;
 }
 .pricing-heading p {
   max-width: 620px;
   margin: 0 auto;
   color: var(--public-muted);
-  font-size: 16px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.6;
   text-wrap: pretty;
 }
 .pricing-state,
@@ -1153,28 +1144,28 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 29px 28px 27px;
+  padding: 18px 25px 21px;
 }
 .pricing-card-heading {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
-  padding-bottom: 21px;
+  gap: 8px;
+  padding-bottom: 13px;
   border-bottom: 1px solid var(--public-border);
 }
 .pricing-plan-icon {
-  width: 48px;
-  height: 48px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 24%, var(--public-border));
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 22%, var(--public-border));
+  border-radius: 11px;
   background: color-mix(in srgb, var(--pricing-plan-accent) 9%, var(--public-surface));
   color: var(--pricing-plan-accent);
 }
 .pricing-plan-icon .pi {
-  font-size: 18px;
+  font-size: 15px;
 }
 .pricing-plan-copy {
   width: 100%;
@@ -1205,18 +1196,11 @@ onUnmounted(() => {
   font-size: 10px;
   font-weight: 700;
 }
-.pricing-plan-description {
-  margin: 8px 0 0;
-  color: var(--public-muted);
-  font-size: 12px;
-  line-height: 1.55;
-  text-wrap: pretty;
-}
 .pricing-price-block {
-  min-height: 155px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 22px 0 20px;
+  padding: 13px 0;
   border-bottom: 1px solid var(--public-border);
 }
 .pricing-price-status {
@@ -1229,7 +1213,7 @@ onUnmounted(() => {
 }
 .pricing-price-list {
   display: grid;
-  gap: 18px;
+  gap: 14px;
 }
 .pricing-price-entry {
   min-width: 0;
@@ -1385,7 +1369,7 @@ onUnmounted(() => {
 }
 .pricing-benefits {
   flex: 1;
-  padding-top: 21px;
+  padding-top: 17px;
 }
 .pricing-benefits h3 {
   margin: 0 0 16px;
@@ -1515,15 +1499,19 @@ onUnmounted(() => {
   }
 }
 @media (max-width: 700px) {
+  :global(.pricing-main.public-section) {
+    padding-top: 14px;
+    padding-bottom: 40px;
+  }
   .pricing-heading {
-    margin-bottom: 37px;
+    margin-bottom: 16px;
   }
   .pricing-heading p {
     font-size: 14px;
     line-height: 1.65;
   }
   .pricing-card :deep(.p-card-content) {
-    padding: 25px 24px 24px;
+    padding: 18px 20px 20px;
   }
   .pricing-price-block {
     min-height: 0;
@@ -1531,13 +1519,13 @@ onUnmounted(() => {
 }
 @media (max-width: 480px) {
   .pricing-heading {
-    margin-bottom: 31px;
+    margin-bottom: 20px;
   }
   .pricing-plan-title-row h2 {
     font-size: 21px;
   }
   .pricing-card :deep(.p-card-content) {
-    padding: 22px 20px 22px;
+    padding: 16px 18px 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

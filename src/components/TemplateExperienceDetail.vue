@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Message from 'primevue/message'
@@ -38,6 +38,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const experience = ref(null)
 const selectedPlanKey = ref('')
+const paymentSection = ref(null)
 const loading = ref(false)
 const error = ref('')
 const createError = ref('')
@@ -49,6 +50,8 @@ const creatingAttempt = ref(false)
 const openingCheckout = ref(false)
 const checkoutBusy = computed(() => creatingAttempt.value || openingCheckout.value)
 const offers = computed(() => experience.value?.purchase_offers || [])
+const headlineOffer = computed(() => offers.value[0] || null)
+const activePurchasePriceId = ref(null)
 const culqiPublicKey = import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''
 let pollTimer = null
 let pollRequestToken = null
@@ -111,6 +114,7 @@ function invalidateContext() {
   purchaseState.value = 'idle'
   purchaseError.value = ''
   purchaseAttempt.value = null
+  activePurchasePriceId.value = null
   loading.value = false
   error.value = ''
   experience.value = null
@@ -130,8 +134,24 @@ function comparePlans() {
   router.push(pricingPath(`/catalog?template=${encodeURIComponent(props.template.slug)}`))
 }
 
+async function scrollToPayment() {
+  await nextTick()
+  if (!paymentSection.value) return
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  paymentSection.value.scrollIntoView({
+    behavior: reducedMotion ? 'instant' : 'smooth',
+    block: 'start',
+  })
+  paymentSection.value.focus({ preventScroll: true })
+}
+
 function offerMethods(offer) {
   return ['card', 'qr'].filter((method) => templateCheckoutMethodAvailable(offer, method))
+}
+
+function statusBelongsTo(offer) {
+  const activeId = Number(activePurchasePriceId.value ?? purchaseAttempt.value?.template_price_id)
+  return Boolean(activeId && activeId === Number(offer.template_price_id))
 }
 
 function canStartMethod(offer, method) {
@@ -159,9 +179,7 @@ function rightsFor(offer) {
     offer.rights?.customize && t('Customize'),
     offer.rights?.publish && t('Publish'),
     offer.rights?.download && t('Download'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].filter(Boolean)
 }
 
 function clearPoll() {
@@ -189,6 +207,7 @@ function applyAttempt(attempt, context) {
     return false
 
   purchaseAttempt.value = attempt
+  activePurchasePriceId.value = Number(attempt.template_price_id) || null
   rememberAttempt(attempt, context)
 
   if (attempt.status === 'succeeded' && attempt.purchase_confirmed === true) {
@@ -256,6 +275,7 @@ async function restoreAttempt(context = captureContext()) {
   const saved = readTemplateCheckoutAttempt(context.userId, context.templateId)
   if (!saved) return
   if (!isCurrentContext(context)) return
+  activePurchasePriceId.value = Number(saved.template_price_id) || null
   activeIdempotencyKey = saved.idempotency_key
   if (saved.attempt_uuid) {
     purchaseState.value = 'pending'
@@ -349,6 +369,7 @@ async function openCard(offer) {
   const context = captureContext()
   if (!auth.user?.id) return signInForPurchase()
   if (purchaseState.value === 'pending' || checkoutBusy.value) return
+  activePurchasePriceId.value = Number(offer.template_price_id) || null
   nextIdempotencyKey('card', offer, context)
   const formSession = Symbol('template-card')
   checkoutSession = formSession
@@ -423,6 +444,7 @@ async function startQr(offer) {
   if (!offer) return
   if (!auth.user?.id) return signInForPurchase()
   if (purchaseState.value === 'pending' || checkoutBusy.value) return
+  activePurchasePriceId.value = Number(offer.template_price_id) || null
   const context = captureContext()
   nextIdempotencyKey('qr', offer, context)
   await submitAttempt(offer, 'qr', null, context)
@@ -523,8 +545,8 @@ watch(
 <template>
   <section class="template-experience" aria-labelledby="experience-title" :aria-busy="loading">
     <div class="experience-topbar">
-      <span><i class="pi pi-gift" aria-hidden="true"></i>{{ t('A gift worth opening') }}</span>
       <Button
+        class="experience-back-button"
         :label="t('Back to collection')"
         icon="pi pi-arrow-left"
         text
@@ -556,7 +578,19 @@ watch(
             icon="pi pi-sparkles"
             severity="warn"
           />
-          <h2 id="experience-title">{{ experience.template.name }}</h2>
+          <h1 id="experience-title">{{ experience.template.name }}</h1>
+          <div v-if="headlineOffer" class="experience-purchase-callout">
+            <div class="experience-purchase-price">
+              <span>{{ t('Individual template license') }}</span>
+              <strong>{{ displayPrice(headlineOffer) }}</strong>
+            </div>
+            <Button
+              :label="`${t('template.purchaseFor')} ${displayPrice(headlineOffer)}`"
+              icon="pi pi-arrow-down"
+              icon-pos="right"
+              @click="scrollToPayment"
+            />
+          </div>
           <p class="experience-lede">{{ experience.template.description }}</p>
           <ul
             v-if="sections.templateFeatures.length"
@@ -583,10 +617,6 @@ watch(
               outlined
               @click="comparePlans"
             />
-            <span v-if="offers.length" class="experience-note"
-              ><i class="pi pi-info-circle" aria-hidden="true"></i
-              >{{ t('Individual purchase options are listed below.') }}</span
-            >
           </div>
           <Message v-if="createError" severity="error" :closable="false" role="alert">{{
             t(createError)
@@ -618,6 +648,199 @@ watch(
           ></span>
         </div>
       </header>
+
+      <section
+        v-if="template.is_premium || offers.length"
+        class="individual-license"
+        id="individual-license"
+        ref="paymentSection"
+        tabindex="-1"
+        aria-labelledby="individual-license-title"
+      >
+        <div>
+          <span class="experience-eyebrow">{{ t('Separate from plan benefits') }}</span>
+          <h2 id="individual-license-title">{{ t('Individual template license') }}</h2>
+          <p>
+            {{ t('This template’s individual license and plan features are shown separately.') }}
+          </p>
+        </div>
+        <HostedCheckout
+          v-if="!offers.length"
+          :price="{ template_price_id: 0 }"
+          product="template"
+          :template-id="Number(template.id)"
+        />
+        <div v-if="offers.length" class="individual-license-list">
+          <Card
+            v-for="offer in offers"
+            :key="offer.template_price_id"
+            class="individual-license-card"
+          >
+            <template #content>
+              <strong>{{ displayPrice(offer) }}</strong>
+              <ul v-if="rightsFor(offer).length" class="individual-license-rights">
+                <li v-for="right in rightsFor(offer)" :key="right">
+                  <i class="pi pi-check" aria-hidden="true"></i><span>{{ right }}</span>
+                </li>
+              </ul>
+              <p v-else class="individual-license-empty-rights">
+                {{ t('No additional permissions') }}
+              </p>
+              <HostedCheckout
+                :price="offer"
+                product="template"
+                :template-id="Number(template.id)"
+              />
+              <div v-if="offerMethods(offer).length" class="template-purchase-methods">
+                <Button
+                  v-if="offerMethods(offer).includes('card')"
+                  :label="auth.user ? t('Buy with card') : t('Sign in to buy')"
+                  icon="pi pi-credit-card"
+                  :disabled="!canStartMethod(offer, 'card')"
+                  @click="auth.user ? openCard(offer) : signInForPurchase()"
+                />
+                <Button
+                  v-if="offerMethods(offer).includes('qr')"
+                  :label="auth.user ? t('Pay by QR') : t('Sign in to buy')"
+                  icon="pi pi-qrcode"
+                  severity="secondary"
+                  outlined
+                  :disabled="!canStartMethod(offer, 'qr')"
+                  @click="auth.user ? startQr(offer) : signInForPurchase()"
+                />
+              </div>
+              <Tag
+                v-else-if="!hostedOption(offer)"
+                :value="t('Checkout unavailable')"
+                severity="secondary"
+              />
+              <div
+                v-if="statusBelongsTo(offer) && (purchaseState !== 'idle' || purchaseError)"
+                class="template-purchase-status"
+                aria-live="polite"
+              >
+                <Message
+                  v-if="purchaseState === 'succeeded'"
+                  severity="success"
+                  :closable="false"
+                  role="status"
+                >
+                  <span>{{
+                    t('Your purchase is confirmed and this template is ready to use.')
+                  }}</span>
+                  <Button
+                    :label="t('Go to My purchases')"
+                    icon="pi pi-arrow-right"
+                    icon-pos="right"
+                    text
+                    @click="router.push('/dashboard/purchases')"
+                  />
+                </Message>
+                <Message
+                  v-else-if="
+                    ['pending', 'processing', 'tokenizing', 'resume'].includes(purchaseState)
+                  "
+                  severity="info"
+                  :closable="false"
+                  role="status"
+                >
+                  <span>{{
+                    t(
+                      purchaseState === 'resume'
+                        ? 'Resume this payment with the same attempt.'
+                        : 'We are checking the payment. Access will appear after Culqi confirms it.',
+                    )
+                  }}</span>
+                  <Button
+                    v-if="purchaseState === 'tokenizing'"
+                    :label="t('Cancel card payment')"
+                    icon="pi pi-times"
+                    text
+                    @click="cancelCardCheckout"
+                  />
+                  <span v-if="purchaseAttempt?.order_expires_at">
+                    {{ t('Order expires') }}
+                    {{ orderExpirationLabel(purchaseAttempt.order_expires_at) }}
+                  </span>
+                  <Button
+                    v-if="
+                      purchaseState === 'pending' &&
+                      purchaseAttempt?.payment_method === 'qr' &&
+                      purchaseAttempt?.order_id
+                    "
+                    :label="t('Open the same QR payment')"
+                    icon="pi pi-qrcode"
+                    text
+                    :disabled="checkoutBusy"
+                    @click="openOrder()"
+                  />
+                  <Button
+                    v-if="purchaseState === 'resume' && purchaseAttempt?.payment_method === 'qr'"
+                    :label="t('Resume QR payment')"
+                    icon="pi pi-refresh"
+                    text
+                    :disabled="checkoutBusy"
+                    @click="
+                      startQr(
+                        offers.find(
+                          (entry) =>
+                            Number(entry.template_price_id) ===
+                            Number(purchaseAttempt.template_price_id),
+                        ),
+                      )
+                    "
+                  />
+                </Message>
+                <Message
+                  v-else-if="purchaseState === 'expired'"
+                  severity="warn"
+                  :closable="false"
+                  role="status"
+                >
+                  <span>{{ t('The QR order expired. You can safely start a new payment.') }}</span>
+                  <Button
+                    :label="t('Try again')"
+                    icon="pi pi-refresh"
+                    text
+                    @click="retryPurchase"
+                  />
+                </Message>
+                <Message
+                  v-else-if="purchaseState === 'failed'"
+                  severity="warn"
+                  :closable="false"
+                  role="status"
+                >
+                  <span>{{ t('The payment was not completed. You can try again.') }}</span>
+                  <Button
+                    :label="t('Try again')"
+                    icon="pi pi-refresh"
+                    text
+                    @click="retryPurchase"
+                  />
+                </Message>
+                <Message
+                  v-else-if="purchaseState === 'error' || purchaseError"
+                  severity="error"
+                  :closable="false"
+                  role="alert"
+                >
+                  <span>{{ t(purchaseError) }}</span>
+                  <Button
+                    :label="t('Try again')"
+                    icon="pi pi-refresh"
+                    text
+                    @click="purchaseState = 'idle'"
+                  />
+                </Message>
+              </div>
+            </template>
+          </Card>
+        </div>
+        <Message v-else severity="secondary" :closable="false">{{
+          t('Pricing unavailable')
+        }}</Message>
+      </section>
 
       <section class="experience-includes" aria-labelledby="experience-includes-title">
         <div class="includes-heading">
@@ -724,178 +947,6 @@ watch(
         <Message v-else severity="info" :closable="false" class="experience-empty">{{
           t('No public plans are available for this template yet.')
         }}</Message>
-      </section>
-
-      <section
-        v-if="template.is_premium || offers.length"
-        class="individual-license"
-        aria-labelledby="individual-license-title"
-      >
-        <div>
-          <span class="experience-eyebrow">{{ t('Separate from plan benefits') }}</span>
-          <h2 id="individual-license-title">{{ t('Individual template license') }}</h2>
-          <p>
-            {{ t('This template’s individual license and plan features are shown separately.') }}
-          </p>
-        </div>
-        <HostedCheckout
-          v-if="!offers.length"
-          :price="{ template_price_id: 0 }"
-          product="template"
-          :template-id="Number(template.id)"
-        />
-        <div v-if="offers.length" class="individual-license-list">
-          <Card
-            v-for="offer in offers"
-            :key="offer.template_price_id"
-            class="individual-license-card"
-          >
-            <template #content>
-              <strong>{{ displayPrice(offer) }}</strong>
-              <span>{{
-                [
-                  offer.rights?.customize && t('Customize'),
-                  offer.rights?.publish && t('Publish'),
-                  offer.rights?.download && t('Download'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              }}</span>
-              <span v-if="!rightsFor(offer)">{{ t('No additional permissions') }}</span>
-              <HostedCheckout
-                :price="offer"
-                product="template"
-                :template-id="Number(template.id)"
-              />
-              <div v-if="offerMethods(offer).length" class="template-purchase-methods">
-                <Button
-                  v-if="offerMethods(offer).includes('card')"
-                  :label="auth.user ? t('Buy with card') : t('Sign in to buy')"
-                  icon="pi pi-credit-card"
-                  :disabled="!canStartMethod(offer, 'card')"
-                  @click="auth.user ? openCard(offer) : signInForPurchase()"
-                />
-                <Button
-                  v-if="offerMethods(offer).includes('qr')"
-                  :label="auth.user ? t('Pay by QR') : t('Sign in to buy')"
-                  icon="pi pi-qrcode"
-                  severity="secondary"
-                  outlined
-                  :disabled="!canStartMethod(offer, 'qr')"
-                  @click="auth.user ? startQr(offer) : signInForPurchase()"
-                />
-              </div>
-              <Tag
-                v-else-if="!hostedOption(offer)"
-                :value="t('Checkout unavailable')"
-                severity="secondary"
-              />
-            </template>
-          </Card>
-        </div>
-        <Message v-else severity="secondary" :closable="false">{{
-          t('Pricing unavailable')
-        }}</Message>
-        <div class="template-purchase-status" aria-live="polite">
-          <Message
-            v-if="purchaseState === 'succeeded'"
-            severity="success"
-            :closable="false"
-            role="status"
-          >
-            <span>{{ t('Your purchase is confirmed and this template is ready to use.') }}</span>
-            <Button
-              :label="t('Go to My purchases')"
-              icon="pi pi-arrow-right"
-              icon-pos="right"
-              text
-              @click="router.push('/dashboard/purchases')"
-            />
-          </Message>
-          <Message
-            v-else-if="['pending', 'processing', 'tokenizing', 'resume'].includes(purchaseState)"
-            severity="info"
-            :closable="false"
-            role="status"
-          >
-            <span>{{
-              t(
-                purchaseState === 'resume'
-                  ? 'Resume this payment with the same attempt.'
-                  : 'We are checking the payment. Access will appear after Culqi confirms it.',
-              )
-            }}</span>
-            <Button
-              v-if="purchaseState === 'tokenizing'"
-              :label="t('Cancel card payment')"
-              icon="pi pi-times"
-              text
-              @click="cancelCardCheckout"
-            />
-            <span v-if="purchaseAttempt?.order_expires_at">
-              {{ t('Order expires') }} {{ orderExpirationLabel(purchaseAttempt.order_expires_at) }}
-            </span>
-            <Button
-              v-if="
-                purchaseState === 'pending' &&
-                purchaseAttempt?.payment_method === 'qr' &&
-                purchaseAttempt?.order_id
-              "
-              :label="t('Open the same QR payment')"
-              icon="pi pi-qrcode"
-              text
-              :disabled="checkoutBusy"
-              @click="openOrder()"
-            />
-            <Button
-              v-if="purchaseState === 'resume' && purchaseAttempt?.payment_method === 'qr'"
-              :label="t('Resume QR payment')"
-              icon="pi pi-refresh"
-              text
-              :disabled="checkoutBusy"
-              @click="
-                startQr(
-                  offers.find(
-                    (offer) =>
-                      Number(offer.template_price_id) === Number(purchaseAttempt.template_price_id),
-                  ),
-                )
-              "
-            />
-          </Message>
-          <Message
-            v-else-if="purchaseState === 'expired'"
-            severity="warn"
-            :closable="false"
-            role="status"
-          >
-            <span>{{ t('The QR order expired. You can safely start a new payment.') }}</span>
-            <Button :label="t('Try again')" icon="pi pi-refresh" text @click="retryPurchase" />
-          </Message>
-          <Message
-            v-else-if="purchaseState === 'failed'"
-            severity="warn"
-            :closable="false"
-            role="status"
-          >
-            <span>{{ t('The payment was not completed. You can try again.') }}</span>
-            <Button :label="t('Try again')" icon="pi pi-refresh" text @click="retryPurchase" />
-          </Message>
-          <Message
-            v-else-if="purchaseState === 'error' || purchaseError"
-            severity="error"
-            :closable="false"
-            role="alert"
-          >
-            <span>{{ t(purchaseError) }}</span>
-            <Button
-              :label="t('Try again')"
-              icon="pi pi-refresh"
-              text
-              @click="purchaseState = 'idle'"
-            />
-          </Message>
-        </div>
       </section>
     </template>
   </section>

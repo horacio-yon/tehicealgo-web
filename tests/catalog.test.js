@@ -30,7 +30,7 @@ test('omits empty optional filters', () => {
   assert.equal(catalogQuery({ q: '', category: null, tags: [] }), '')
 })
 
-test('restores a returned template by slug even when it is absent from the current catalog page', async (context) => {
+test('validates a deep-linked template by slug independently of the current catalog page', async (context) => {
   const firstPage = Array.from({ length: 12 }, (_, index) => ({ slug: `template-${index + 1}` }))
   const returned = templateForCheckoutReturn(firstPage, 'template-on-page-two')
   assert.deepEqual(returned, { slug: 'template-on-page-two' })
@@ -46,8 +46,11 @@ test('restores a returned template by slug even when it is absent from the curre
 
   assert.equal(requestedUrl, '/api/v1/templates/template-on-page-two')
   assert.equal(detail.data.name, 'Second page template')
-  assert.match(view, /templateForCheckoutReturn\(templates\.value, requestedSlug\)/)
-  assert.match(view, /await openTemplate\(returnedTemplate\)/)
+  assert.match(view, /watch\(\s*\(\) => route\.query\.template/)
+  assert.match(view, /templateForCheckoutReturn\(\[\], slug\)/)
+  assert.match(view, /currentTemplateSlug\(\) === requested\.slug/)
+  assert.match(view, /saveCollectionState\(requested\.slug\)/)
+  assert.match(view, /restoreCollection\(previous\)/)
   assert.match(view, /consumeCheckoutConfirmation\(returnPath\)/)
   assert.match(view, /checkoutConfirmation/)
 })

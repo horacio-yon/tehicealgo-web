@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '../i18n.js'
 import { catalogService, formatPrice } from '../services/catalog.js'
+import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 defineProps({ plansAvailable: { type: Boolean, required: true } })
 const { t, locale } = useLocale()
 const route = useRoute()
@@ -93,20 +94,13 @@ watch(
         <button class="gift-button" @click="load">{{ t('Try again') }} ↻</button>
       </div>
       <div v-else-if="templates.length" class="gift-products">
-        <a
-          v-for="(item, index) in templates"
+        <RouterLink
+          v-for="item in templates"
           :key="item.id"
           class="gift-product"
-          :href="`/catalog?q=${encodeURIComponent(item.name)}`"
-          ><div class="gift-product-art" :class="'gift-palette-' + (index % 3)">
-            <span class="gift-category">{{ item.category?.name || g('gift') }}</span><span
-              class="product-flower"
-              aria-hidden="true"
-              >{{ ['✳', '♡', '✦'][index % 3] }}</span
-            ><strong>{{ item.name }}</strong
-            ><small>{{ g('fallback') }}</small
-            ><span class="product-arrow" aria-hidden="true">↗</span>
-          </div>
+          :to="{ path: '/catalog', query: { template: item.slug } }"
+          :aria-label="`${g('details')}: ${item.name}`"
+          ><PublicTemplateArtwork :template="item" variant="home" />
           <div class="gift-product-info">
             <h3>{{ item.name }}</h3>
             <span>{{
@@ -118,7 +112,9 @@ watch(
             }}</span>
           </div>
           <p v-if="item.description" class="gift-description">{{ item.description }}</p>
-          <span class="gift-discover">{{ g('details') }} ↗</span></a
+          <span class="gift-discover"
+            >{{ g('details') }} <span aria-hidden="true">↗</span></span
+          ></RouterLink
         >
       </div>
       <p v-else class="gift-state">{{ t('No templates found.') }}</p>
