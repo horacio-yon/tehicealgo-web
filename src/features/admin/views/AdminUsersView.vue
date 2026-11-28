@@ -10,7 +10,7 @@ import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useLocale } from '@/core/i18n.js'
-import { adminService } from '../services/admin.js'
+import { adminService } from '@/features/admin/services/admin.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 
 const { t, locale } = useLocale()

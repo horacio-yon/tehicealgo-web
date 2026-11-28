@@ -6,7 +6,7 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
-import { adminService } from '../services/admin.js'
+import { adminService } from '@/features/admin/services/admin.js'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 const { t } = useLocale(),

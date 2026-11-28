@@ -10,7 +10,7 @@ import {
   isValidRuleValue,
   normalizeRuleValue,
   parseMajorAmountToMinor,
-} from '../src/services/adminRuleCatalog.js'
+} from './adminRuleCatalog.js'
 import { ApiError } from '@/core/api.js'
 import { readFile } from 'node:fs/promises'
 
@@ -129,7 +129,7 @@ test('admin price input converts exact major-unit text to safe minor-unit intege
 
 test('admin price form keeps major-unit input as text and submits the checked minor-unit integer', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
 
@@ -176,7 +176,7 @@ test('new admin features cannot change the backend-managed implementation status
 
 test('the catalog screen follows the backend flag and exposes no checkout action', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
   assert.match(component, /failure\?\.status === 404/)
@@ -186,7 +186,7 @@ test('the catalog screen follows the backend flag and exposes no checkout action
 
 test('Spanish catalog copy has no replacement characters in words or malformed punctuation', async () => {
   const locale = JSON.parse(
-    await readFile(new URL('../src/core/locales/es.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../../../core/locales/es.json', import.meta.url), 'utf8'),
   )
   const malformedCopy = Object.entries(locale).filter(
     ([, value]) =>
@@ -201,7 +201,7 @@ test('Spanish catalog copy has no replacement characters in words or malformed p
 
 test('plan prices are easy to open from the plan row and appear before rules', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
   const plansTab = component.indexOf('<TabPanel value="plans">')
@@ -225,7 +225,7 @@ test('plan prices are easy to open from the plan row and appear before rules', a
 
 test('catalog notice uses the theme-aware information tokens for readable contrast', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
   const noticeStyles = component.slice(
@@ -241,14 +241,14 @@ test('catalog notice uses the theme-aware information tokens for readable contra
 
 test('catalog tabs show all sections, connect the active tab to its panel, and scroll only on narrow screens', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
   const spanish = JSON.parse(
-    await readFile(new URL('../src/core/locales/es.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../../../core/locales/es.json', import.meta.url), 'utf8'),
   )
   const english = JSON.parse(
-    await readFile(new URL('../src/core/locales/en.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../../../core/locales/en.json', import.meta.url), 'utf8'),
   )
   const tabValues = [...component.matchAll(/<Tab value="([^"]+)"/g)].map((match) => match[1])
   const panelValues = [...component.matchAll(/<TabPanel value="([^"]+)"/g)].map((match) => match[1])
@@ -316,7 +316,7 @@ test('numeric rule editors remain empty until a value is entered and preserve ex
 
 test('plan form requires a unique access priority distinct from display order', async () => {
   const component = await readFile(
-    new URL('../src/components/AdminRuleCatalogView.vue', import.meta.url),
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
     'utf8',
   )
   assert.match(component, /v-model="planForm\.access_priority"/)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adminService } from '../src/services/admin.js'
+import { adminService } from './admin.js'
 
 test('updates and restores a version editable schema through the admin API', async (context) => {
   const previousDocument = globalThis.document

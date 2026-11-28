@@ -29,7 +29,7 @@ import {
   isValidRuleValue,
   normalizeRuleValue,
   parseMajorAmountToMinor,
-} from '../services/adminRuleCatalog.js'
+} from '@/features/admin/services/adminRuleCatalog.js'
 
 const { t, locale } = useLocale()
 const toast = useToast()

@@ -2,10 +2,10 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { sessionGuard } from '@/core/navigation.js'
 const AdminLayout = () => import('./layouts/AdminLayout.vue')
-const AdminOverview = () => import('./components/AdminOverview.vue')
-const AdminTemplatesView = () => import('./components/AdminTemplatesView.vue')
-const AdminUsersView = () => import('./components/AdminUsersView.vue')
-const AdminModuleView = () => import('./components/AdminModuleView.vue')
+const AdminOverview = () => import('@/features/admin/views/AdminOverview.vue')
+const AdminTemplatesView = () => import('@/features/admin/views/AdminTemplatesView.vue')
+const AdminUsersView = () => import('@/features/admin/views/AdminUsersView.vue')
+const AdminModuleView = () => import('@/features/admin/views/AdminModuleView.vue')
 const UserDashboardLayout = () => import('./layouts/UserDashboardLayout.vue')
 const UserWorkspaceView = () => import('./components/UserWorkspaceView.vue')
 const UserActivityView = () => import('./components/UserActivityView.vue')
