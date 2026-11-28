@@ -33,6 +33,21 @@ export const Message = defineComponent({
   },
 })
 
+export const Dialog = defineComponent({
+  props: { visible: Boolean, header: String, modal: Boolean, closeOnEscape: Boolean },
+  emits: ['update:visible'],
+  setup(props, { attrs, slots }) {
+    return () =>
+      props.visible
+        ? h(
+            'div',
+            { ...attrs, role: 'dialog', 'aria-modal': 'true', 'data-header': props.header },
+            slots.default?.(),
+          )
+        : null
+  },
+})
+
 export const Select = defineComponent({
   props: { modelValue: [String, Number], options: Array },
   emits: ['update:modelValue'],

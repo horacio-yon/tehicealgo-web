@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
@@ -17,6 +17,10 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
+import {
+  createTemplateCoverContext,
+  templateCoverDisplayUrl,
+} from '@/features/admin/services/templateCoverContext.js'
 import { adminService } from '@/features/admin/services/admin.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { formatPrice } from '@/shared/services/catalog.js'
@@ -73,6 +77,17 @@ const versions = ref([]),
   previewHasExternalResources = ref(false),
   embeddedSchemaLoaded = ref(false)
 const versionLoading = ref(false)
+const coverFile = ref(null)
+const coverUrl = ref('')
+const coverPreview = ref('')
+const coverError = ref('')
+const coverBusy = ref(false)
+const coverImageFailed = ref(false)
+let coverObjectUrl = ''
+const coverContext = createTemplateCoverContext()
+const coverDisplayUrl = computed(() =>
+  templateCoverDisplayUrl(coverPreview.value || coverUrl.value),
+)
 const testProjects = ref([]),
   testProjectsLoading = ref(false)
 const originalSchema = ref('[]')
@@ -164,7 +179,13 @@ async function lookup(kind, search = '') {
   }
 }
 async function edit(item = null) {
+  coverContext.activate(item?.id ?? null)
   editing.value = item?.id || null
+  clearCoverSelection()
+  coverUrl.value = item?.cover?.url || ''
+  coverError.value = ''
+  coverBusy.value = false
+  coverImageFailed.value = false
   archive.value = null
   versions.value = []
   testProjects.value = []
@@ -279,6 +300,117 @@ function selectUpload(event) {
 
   entrypoint.value = standaloneHtmlSelected.value ? archive.value.name : ''
   previewUploadedVersion(true)
+}
+function clearCoverSelection() {
+  if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl)
+  coverObjectUrl = ''
+  coverFile.value = null
+  coverPreview.value = ''
+  coverImageFailed.value = false
+}
+function invalidateCoverContext() {
+  coverContext.invalidate()
+  coverBusy.value = false
+}
+watch(
+  visible,
+  (isVisible) => {
+    if (!isVisible) invalidateCoverContext()
+  },
+  { flush: 'sync' },
+)
+function selectCover(event) {
+  const selected = event.target.files?.[0] || null
+  event.target.value = ''
+  coverError.value = ''
+  coverImageFailed.value = false
+  clearCoverSelection()
+
+  if (!selected) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(selected.type)) {
+    coverError.value = t('Choose a JPEG, PNG, or WebP image.')
+    return
+  }
+  if (selected.size > 3 * 1024 * 1024) {
+    coverError.value = t('Cover images must be 3 MiB or smaller.')
+    return
+  }
+
+  coverFile.value = selected
+  coverObjectUrl = URL.createObjectURL(selected)
+  coverPreview.value = coverObjectUrl
+}
+async function uploadCover() {
+  const context = coverContext.capture()
+  if (!context || context.templateId !== editing.value || !coverFile.value || coverBusy.value)
+    return
+  coverBusy.value = true
+  coverError.value = ''
+  const body = new FormData()
+  body.append('cover', coverFile.value)
+
+  const operation = await coverContext.run(
+    context,
+    () => adminService.uploadCover(context.templateId, body),
+    {
+      onSuccess: (result) => {
+        coverUrl.value = result.data.cover?.url || ''
+        clearCoverSelection()
+        notify('Cover image saved')
+      },
+      onError: (failure) => {
+        coverError.value = uploadFailureMessage(failure) || t('Could not upload cover image.')
+        clearCoverSelection()
+      },
+      onFinally: () => {
+        coverBusy.value = false
+      },
+    },
+  )
+
+  if (!operation.stale && operation.succeeded && coverContext.isCurrent(context)) await load()
+}
+function removeCover() {
+  if (coverFile.value) {
+    clearCoverSelection()
+    coverError.value = ''
+    return
+  }
+  const context = coverContext.capture()
+  if (!context || context.templateId !== editing.value || !coverUrl.value || coverBusy.value) return
+
+  confirm.require({
+    header: t('Remove cover image?'),
+    message: t('This removes the cover image from this template.'),
+    rejectLabel: t('Cancel'),
+    acceptLabel: t('Remove image'),
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: async () => {
+      if (!coverContext.isCurrent(context)) return
+      coverBusy.value = true
+      coverError.value = ''
+      const operation = await coverContext.run(
+        context,
+        () => adminService.removeCover(context.templateId),
+        {
+          onSuccess: () => {
+            coverUrl.value = ''
+            coverImageFailed.value = false
+            notify('Cover image removed')
+          },
+          onError: (failure) => {
+            coverError.value = uploadFailureMessage(failure) || t('Could not remove cover image.')
+          },
+          onFinally: () => {
+            coverBusy.value = false
+          },
+        },
+      )
+
+      if (!operation.stale && operation.succeeded && coverContext.isCurrent(context)) await load()
+    },
+  })
 }
 function parseEditableSchema() {
   if (schemaSyntaxError.value) throw new Error(schemaSyntaxError.value)
@@ -599,7 +731,9 @@ async function save() {
       isTemplates.value ? { ...form } : { name: form.name, slug: form.slug },
     )
     if (isTemplates.value) {
+      const isNewTemplate = !editing.value
       editing.value = result.data.id
+      if (isNewTemplate) coverContext.activate(result.data.id)
       await loadVersions(result.data.id)
     } else {
       visible.value = false
@@ -687,6 +821,8 @@ onMounted(() => {
 })
 onUnmounted(() => {
   request++
+  invalidateCoverContext()
+  if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl)
 })
 </script>
 
@@ -1049,6 +1185,87 @@ onUnmounted(() => {
               />
             </div>
           </div>
+          <div class="editor-section-heading">
+            <span class="step-number">03</span>
+            <div>
+              <h3>{{ t('Cover image') }}</h3>
+              <p>{{ t('Choose one static cover image for this template.') }}</p>
+            </div>
+          </div>
+          <Message v-if="!editing" severity="secondary" :closable="false">
+            {{ t('Save the template details first to upload its cover image.') }}
+          </Message>
+          <section v-else class="template-cover-field" :aria-busy="coverBusy">
+            <p id="template-cover-help" class="field-help">
+              {{
+                t(
+                  'JPEG, PNG, or WebP. Maximum 3 MiB, 3000 px per side, and 8 megapixels. A 4:3 image is recommended.',
+                )
+              }}
+            </p>
+            <div class="template-cover-workspace">
+              <div class="template-cover-preview">
+                <img
+                  v-if="coverDisplayUrl && !coverImageFailed"
+                  :src="coverDisplayUrl"
+                  :alt="t('Cover image preview')"
+                  @error="coverImageFailed = true"
+                />
+                <span v-else>{{
+                  t(coverUrl ? 'Cover preview unavailable' : 'No cover image selected')
+                }}</span>
+              </div>
+              <div class="template-cover-controls">
+                <label for="template-cover-file" class="template-cover-file-label">
+                  {{ t('Choose cover image') }}
+                </label>
+                <input
+                  id="template-cover-file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-describedby="template-cover-help template-cover-error"
+                  :aria-invalid="Boolean(coverError)"
+                  :disabled="coverBusy"
+                  @change="selectCover"
+                />
+                <Button
+                  v-if="coverFile"
+                  :label="t(coverUrl ? 'Replace cover image' : 'Upload cover image')"
+                  icon="pi pi-upload"
+                  :loading="coverBusy"
+                  :disabled="coverBusy"
+                  @click="uploadCover"
+                />
+                <Button
+                  v-if="coverFile"
+                  :label="t('Cancel image selection')"
+                  severity="secondary"
+                  outlined
+                  :disabled="coverBusy"
+                  @click="removeCover"
+                />
+                <Button
+                  v-else-if="coverUrl"
+                  :label="t('Remove cover image')"
+                  icon="pi pi-trash"
+                  severity="secondary"
+                  outlined
+                  :loading="coverBusy"
+                  :disabled="coverBusy"
+                  @click="removeCover"
+                />
+              </div>
+            </div>
+            <Message
+              v-if="coverError"
+              id="template-cover-error"
+              severity="error"
+              :closable="false"
+              role="alert"
+            >
+              {{ coverError }}
+            </Message>
+          </section>
           <Message v-if="!editing" severity="secondary" :closable="false">{{
             t('Save the template details first to upload its project files.')
           }}</Message></template
@@ -1068,7 +1285,7 @@ onUnmounted(() => {
         class="admin-editor-form template-version-form"
       >
         <div class="editor-section-heading">
-          <span class="step-number">03</span>
+          <span class="step-number">04</span>
           <div>
             <h3>{{ t('Project files and versions') }}</h3>
             <p>

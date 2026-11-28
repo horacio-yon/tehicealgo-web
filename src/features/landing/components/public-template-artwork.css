@@ -1,62 +1,45 @@
 .public-template-artwork {
   min-width: 0;
-  aspect-ratio: 1.62;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
+  border-radius: 12px;
   background: var(--public-soft);
   color: var(--public-text);
 }
 
-.public-template-artwork--home {
-  aspect-ratio: 1.5;
-  border-radius: 12px;
-}
-
 .public-template-artwork--detail {
   width: 100%;
-  aspect-ratio: 1.18;
   border: 1px solid var(--public-border);
   border-radius: 22px;
   background: var(--public-surface);
   box-shadow: 0 18px 48px color-mix(in srgb, var(--public-text) 8%, transparent);
 }
 
-.public-template-artwork > img {
+.public-template-artwork > img,
+.public-template-artwork-trigger img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transition: transform 260ms ease;
 }
 
-.public-template-artwork-state {
+.public-template-artwork-trigger {
+  display: block;
   width: 100%;
   height: 100%;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 20px;
-  background: var(--public-soft);
-  color: var(--public-muted);
-  font-size: 13px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: zoom-in;
 }
 
-.public-template-artwork-state i {
-  color: var(--public-accent);
-}
-
-.gift-product:hover .public-template-artwork > img,
-.gift-product:focus-visible .public-template-artwork > img,
-.gift-product:focus-within .public-template-artwork > img,
-.template-card:hover .public-template-artwork > img,
-.template-card:focus-within .public-template-artwork > img {
-  transform: scale(1.025);
-}
-
-.gift-product:active .public-template-artwork > img,
-.template-card:active .public-template-artwork > img {
-  transform: scale(1.01);
+.public-template-artwork-trigger:focus-visible {
+  outline: 3px solid var(--public-accent);
+  outline-offset: -4px;
 }
 
 .public-template-artwork-fallback {
@@ -140,20 +123,43 @@
   overflow-wrap: anywhere;
 }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .gift-product:hover .public-template-artwork > img,
+  .gift-product:hover .public-template-artwork-trigger img,
+  .template-card:hover .public-template-artwork > img,
+  .template-card:hover .public-template-artwork-trigger img,
+  .public-template-artwork-trigger:hover img {
+    transform: scale(1.015);
+  }
+}
+
+.public-template-artwork-viewer .p-dialog-content {
+  padding: 0 20px 20px;
+  background: var(--public-surface);
+}
+
+.public-template-artwork-viewer-image {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(72vh, 760px);
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--public-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .public-template-artwork > img,
-  .gift-product,
-  .template-card {
+  .public-template-artwork-trigger img {
     transition: none;
   }
 
   .gift-product:hover .public-template-artwork > img,
-  .gift-product:focus-visible .public-template-artwork > img,
-  .gift-product:focus-within .public-template-artwork > img,
+  .gift-product:hover .public-template-artwork-trigger img,
   .template-card:hover .public-template-artwork > img,
-  .template-card:focus-within .public-template-artwork > img,
-  .gift-product:active .public-template-artwork > img,
-  .template-card:active .public-template-artwork > img {
+  .template-card:hover .public-template-artwork-trigger img,
+  .public-template-artwork-trigger:hover img {
     transform: none;
   }
 }

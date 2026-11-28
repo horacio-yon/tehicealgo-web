@@ -5,6 +5,9 @@ export const adminService = {
     api('/api/v1/admin/' + kind + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body }),
   remove: (kind, id) => api('/api/v1/admin/' + kind + '/' + id, { method: 'DELETE' }),
   duplicate: (id) => api('/api/v1/admin/templates/' + id + '/duplicate', { method: 'POST' }),
+  uploadCover: (id, body) =>
+    api('/api/v1/admin/templates/' + id + '/cover', { method: 'POST', body }),
+  removeCover: (id) => api('/api/v1/admin/templates/' + id + '/cover', { method: 'DELETE' }),
   testProjects: (templateId) => api('/api/v1/admin/templates/' + templateId + '/test-projects'),
   createTestProject: (templateId, body) =>
     api('/api/v1/admin/templates/' + templateId + '/test-projects', { method: 'POST', body }),
