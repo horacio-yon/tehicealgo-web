@@ -1,0 +1,125 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  hostedOption,
+  safeHostedUrl,
+  hostedAttemptByIdempotencyKey,
+  startHostedAttempt,
+  captureHostedAttempt,
+  clearConfirmedHostedAttempt,
+} from './hostedCheckout.js'
+
+test('hosted options require an explicit backend method and safe sandbox redirect', () => {
+  assert.deepEqual(hostedOption({ payment_methods: [{ key: 'card', provider: 'mercadopago' }] }), {
+    key: 'card',
+    provider: 'mercadopago',
+  })
+  assert.equal(hostedOption({ payment_methods: [{ key: 'card', provider: 'culqi' }] }), null)
+  assert.equal(
+    safeHostedUrl('https://www.mercadopago.com.pe/checkout/v1/redirect', 'mercadopago'),
+    null,
+  )
+  assert.equal(
+    safeHostedUrl('https://sandbox.mercadopago.com/mla/checkout/pay?pref_id=test', 'mercadopago'),
+    'https://sandbox.mercadopago.com/mla/checkout/pay?pref_id=test',
+  )
+  assert.equal(
+    safeHostedUrl('https://sandbox.mercadopago.com.pe/checkout/pay', 'mercadopago'),
+    null,
+  )
+  assert.equal(hostedOption({ currency: 'USD', amount_minor: 1000 }), null)
+  assert.deepEqual(hostedOption({ checkout_methods: [{ key: 'paypal', provider: 'paypal' }] }), {
+    key: 'paypal',
+    provider: 'paypal',
+  })
+  assert.equal(safeHostedUrl('https://attacker.test/?token=x', 'paypal'), null)
+  assert.equal(safeHostedUrl('https://www.sandbox.paypal.com.attacker.test/', 'paypal'), null)
+  assert.equal(safeHostedUrl('https://user@www.sandbox.paypal.com/', 'paypal'), null)
+  assert.equal(
+    safeHostedUrl('https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1', 'paypal'),
+    'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1',
+  )
+})
+
+test('idempotency-key recovery uses authenticated GET endpoints for passes and owned templates', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const requests = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=test' }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    return new Response(JSON.stringify({ found: false, attempt: null }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await hostedAttemptByIdempotencyKey('pass', null, 'same key')
+    await hostedAttemptByIdempotencyKey('template', 7, 'same-key')
+    assert.deepEqual(
+      requests.map(({ url }) => url),
+      [
+        '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=same%20key',
+        '/api/v1/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=same-key',
+      ],
+    )
+    assert.ok(requests.every(({ options }) => (options.method || 'GET') === 'GET'))
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.document = originalDocument
+  }
+})
+
+test('hosted checkout sends only the catalog reference, method and original key; capture sends no browser order', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const requests = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=test' }
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    return new Response(JSON.stringify({ uuid: '00000000-0000-4000-8000-000000000001' }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await startHostedAttempt({ product: 'pass', priceId: 7, key: 'original-key', method: 'paypal' })
+    await captureHostedAttempt('pass', '00000000-0000-4000-8000-000000000001')
+    const posts = requests.filter(({ options }) => options.method === 'POST')
+    assert.deepEqual(JSON.parse(posts[0].options.body), {
+      price_id: 7,
+      idempotency_key: 'original-key',
+      payment_method: 'paypal',
+      action: 'purchase',
+    })
+    assert.equal(posts[1].options.body, undefined)
+    assert.match(posts[1].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.document = originalDocument
+  }
+})
+
+test('only the confirmed original UUID can release its saved recovery key for another purchase', () => {
+  const originalStorage = globalThis.sessionStorage
+  const removed = []
+  globalThis.sessionStorage = {
+    getItem: () => JSON.stringify({ uuid: 'original' }),
+    removeItem: (key) => removed.push(key),
+  }
+  try {
+    clearConfirmedHostedAttempt(1, 'pass', { uuid: 'original', status: 'pending' })
+    clearConfirmedHostedAttempt(1, 'pass', {
+      uuid: 'other',
+      status: 'succeeded',
+      terminal_confirmed: true,
+    })
+    assert.equal(removed.length, 0)
+    clearConfirmedHostedAttempt(1, 'pass', {
+      uuid: 'original',
+      status: 'succeeded',
+      terminal_confirmed: true,
+    })
+    assert.deepEqual(removed, ['manage-template.hosted.1.pass.pass'])
+  } finally {
+    globalThis.sessionStorage = originalStorage
+  }
+})

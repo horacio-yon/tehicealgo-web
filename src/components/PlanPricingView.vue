@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
+import HostedCheckout from './HostedCheckout.vue'
+import { hostedOption } from '../services/hostedCheckout.js'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
@@ -875,8 +877,15 @@ onUnmounted(() => {
                       class="pricing-checkout-pending"
                       >{{ t('A Platinum upgrade is not available for this account yet.') }}</small
                     >
+                    <HostedCheckout
+                      :price="price"
+                      product="pass"
+                      :action="pricingAction(plan) || 'purchase'"
+                      :allowed="Boolean(pricingAction(plan))"
+                      :gold-links="goldLinks"
+                    />
                     <small
-                      v-if="!isCardCheckoutAvailable(price)"
+                      v-if="!isCardCheckoutAvailable(price) && !hostedOption(price)"
                       class="pricing-checkout-pending"
                       >{{ t('Card checkout is not available for this price yet.') }}</small
                     >
@@ -923,6 +932,7 @@ onUnmounted(() => {
       </p>
     </div>
 
+    <HostedCheckout v-if="allPrices().length === 0" :price="{ id: 0 }" product="pass" />
     <Dialog
       v-model:visible="checkoutVisible"
       modal

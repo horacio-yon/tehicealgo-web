@@ -37,6 +37,11 @@ export const router = createRouter({
       meta: { screen: 'workspace', requiresAuth: true },
       children: [
         {
+          path: 'payment-return',
+          component: () => import('./components/HostedPaymentReturn.vue'),
+          meta: { title: 'Check payment status' },
+        },
+        {
           path: '',
           component: UserWorkspaceView,
           props: { mode: 'home' },

@@ -1,4 +1,8 @@
 {
+  "View subscription": "Ver suscripción",
+  "Continue with PayPal": "Continuar con PayPal",
+  "Resume the original payment before choosing another offer.": "Retoma el pago original antes de elegir otra oferta.",
+  "Payment is pending confirmation from the provider.": "El pago está pendiente de confirmación del proveedor.",
   "brand.name": "Te hice algo",
   "auth.story.eyebrow": "UN DETALLE DIGITAL. UNA EMOCIÓN REAL.",
   "auth.story.title": "Hay cosas que merecen",
@@ -857,6 +861,8 @@
   "Laravel confirmed that no payment attempt exists. Choose a plan to start a new payment.": "Laravel confirmó que no existe el intento de pago. Elige un plan para iniciar una compra nueva.",
   "Choose a plan": "Elegir un plan",
   "Retry the same payment attempt to safely recover its result.": "Reintenta el mismo intento para recuperar su resultado de forma segura.",
+  "The payment page was not created. You can safely retry the same attempt.": "No se creó la página de pago. Puedes reintentar el mismo intento de forma segura.",
+  "The payment request may still be processing. Check its status before trying again.": "La solicitud de pago aún podría estar procesándose. Consulta su estado antes de volver a intentarlo.",
   "The return destination was not accepted. Payment will remain on this page.": "No se aceptó el destino de retorno. El pago permanecerá en esta página.",
   "culqi.cardDetailsPrivacy": "Los datos de la tarjeta se ingresan en Culqi Checkout y no se envían a Te hice algo.",
   "Checking payment status...": "Consultando el estado del pago...",

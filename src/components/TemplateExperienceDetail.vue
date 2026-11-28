@@ -5,6 +5,8 @@ import Card from 'primevue/card'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
+import HostedCheckout from './HostedCheckout.vue'
+import { hostedOption } from '../services/hostedCheckout.js'
 import { useRouter } from 'vue-router'
 import { useLocale } from '../i18n.js'
 import { useAuthStore } from '../stores/auth.js'
@@ -736,6 +738,12 @@ watch(
             {{ t('This template’s individual license and plan features are shown separately.') }}
           </p>
         </div>
+        <HostedCheckout
+          v-if="!offers.length"
+          :price="{ template_price_id: 0 }"
+          product="template"
+          :template-id="Number(template.id)"
+        />
         <div v-if="offers.length" class="individual-license-list">
           <Card
             v-for="offer in offers"
@@ -754,6 +762,11 @@ watch(
                   .join(' · ')
               }}</span>
               <span v-if="!rightsFor(offer)">{{ t('No additional permissions') }}</span>
+              <HostedCheckout
+                :price="offer"
+                product="template"
+                :template-id="Number(template.id)"
+              />
               <div v-if="offerMethods(offer).length" class="template-purchase-methods">
                 <Button
                   v-if="offerMethods(offer).includes('card')"
@@ -772,7 +785,11 @@ watch(
                   @click="auth.user ? startQr(offer) : signInForPurchase()"
                 />
               </div>
-              <Tag v-else :value="t('Checkout unavailable')" severity="secondary" />
+              <Tag
+                v-else-if="!hostedOption(offer)"
+                :value="t('Checkout unavailable')"
+                severity="secondary"
+              />
             </template>
           </Card>
         </div>

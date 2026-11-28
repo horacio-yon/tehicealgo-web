@@ -207,6 +207,10 @@ test('a valid QR order opens exactly once from the first checkout click', async 
     }
     const componentSource = (await readFile(componentUrl, 'utf8'))
       .replace(
+        "import HostedCheckout from './HostedCheckout.vue'",
+        'const HostedCheckout = { render: () => null }',
+      )
+      .replace(
         /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Select from 'primevue\/select'\r?\nimport Tag from 'primevue\/tag'/m,
         "import { Button, Card, Message, Select, Tag } from '../../tests/vue-component-stubs.js'",
       )

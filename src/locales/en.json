@@ -1,4 +1,8 @@
 {
+  "View subscription": "View subscription",
+  "Continue with PayPal": "Continue with PayPal",
+  "Resume the original payment before choosing another offer.": "Resume the original payment before choosing another offer.",
+  "Payment is pending confirmation from the provider.": "Payment is pending confirmation from the provider.",
   "brand.name": "Te hice algo",
   "auth.story.eyebrow": "A DIGITAL GESTURE. A REAL EMOTION.",
   "auth.story.title": "Some things deserve",
@@ -857,6 +861,8 @@
   "Laravel confirmed that no payment attempt exists. Choose a plan to start a new payment.": "Laravel confirmed that no payment attempt exists. Choose a plan to start a new payment.",
   "Choose a plan": "Choose a plan",
   "Retry the same payment attempt to safely recover its result.": "Retry the same payment attempt to safely recover its result.",
+  "The payment page was not created. You can safely retry the same attempt.": "The payment page was not created. You can safely retry the same attempt.",
+  "The payment request may still be processing. Check its status before trying again.": "The payment request may still be processing. Check its status before trying again.",
   "The return destination was not accepted. Payment will remain on this page.": "The return destination was not accepted. Payment will remain on this page.",
   "culqi.cardDetailsPrivacy": "Card details are entered in Culqi Checkout and are not sent to Te hice algo.",
   "Checking payment status...": "Checking payment status...",
