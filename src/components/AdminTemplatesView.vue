@@ -16,12 +16,12 @@ import FileUpload from 'primevue/fileupload'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRouter } from 'vue-router'
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 import { adminService } from '../services/admin.js'
-import { useAuthStore } from '../stores/auth.js'
-import { formatPrice } from '../services/catalog.js'
-import { useWorkspaceStore } from '../stores/workspace.js'
-import { workspaceService, isolatedPreviewUrl } from '../services/workspace.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { formatPrice } from '@/shared/services/catalog.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { workspaceService, isolatedPreviewUrl } from '@/shared/services/workspace.js'
 const props = defineProps({ mode: { type: String, default: 'templates' } })
 const { t, locale } = useLocale(),
   confirm = useConfirm(),

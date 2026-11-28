@@ -7,7 +7,7 @@ import SelectButton from 'primevue/selectbutton'
 import Message from 'primevue/message'
 import FileUpload from 'primevue/fileupload'
 import { computed, reactive } from 'vue'
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 
 const props = defineProps({
   name: String,

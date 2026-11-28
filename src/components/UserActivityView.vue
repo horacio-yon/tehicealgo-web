@@ -7,9 +7,9 @@ import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
-import { useLocale } from '../i18n.js'
-import { workspaceService } from '../services/workspace.js'
-import { formatPrice } from '../services/catalog.js'
+import { useLocale } from '@/core/i18n.js'
+import { workspaceService } from '@/shared/services/workspace.js'
+import { formatPrice } from '@/shared/services/catalog.js'
 const props = defineProps({ kind: String })
 const { t, locale } = useLocale(),
   router = useRouter(),

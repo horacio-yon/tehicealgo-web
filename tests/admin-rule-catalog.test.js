@@ -11,7 +11,7 @@ import {
   normalizeRuleValue,
   parseMajorAmountToMinor,
 } from '../src/services/adminRuleCatalog.js'
-import { ApiError } from '../src/services/api.js'
+import { ApiError } from '@/core/api.js'
 import { readFile } from 'node:fs/promises'
 
 test('rule catalog administration uses the existing feature, package, plan and price API', async (context) => {
@@ -186,7 +186,7 @@ test('the catalog screen follows the backend flag and exposes no checkout action
 
 test('Spanish catalog copy has no replacement characters in words or malformed punctuation', async () => {
   const locale = JSON.parse(
-    await readFile(new URL('../src/locales/es.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../src/core/locales/es.json', import.meta.url), 'utf8'),
   )
   const malformedCopy = Object.entries(locale).filter(
     ([, value]) =>
@@ -245,10 +245,10 @@ test('catalog tabs show all sections, connect the active tab to its panel, and s
     'utf8',
   )
   const spanish = JSON.parse(
-    await readFile(new URL('../src/locales/es.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../src/core/locales/es.json', import.meta.url), 'utf8'),
   )
   const english = JSON.parse(
-    await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'),
+    await readFile(new URL('../src/core/locales/en.json', import.meta.url), 'utf8'),
   )
   const tabValues = [...component.matchAll(/<Tab value="([^"]+)"/g)].map((match) => match[1])
   const panelValues = [...component.matchAll(/<TabPanel value="([^"]+)"/g)].map((match) => match[1])

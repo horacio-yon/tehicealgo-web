@@ -4,8 +4,8 @@ import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
 import PageContainer from './PageContainer.vue'
 import SettingsRow from './SettingsRow.vue'
-import { useWorkspaceStore } from '../stores/workspace.js'
-import { useLocale } from '../i18n.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { useLocale } from '@/core/i18n.js'
 
 const workspace = useWorkspaceStore()
 const { t, locale } = useLocale()

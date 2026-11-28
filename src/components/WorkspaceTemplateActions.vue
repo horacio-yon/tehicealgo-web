@@ -1,6 +1,6 @@
 <script setup>
 import Button from 'primevue/button'
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 const props = defineProps({ item: Object, project: Boolean, busy: Boolean, compact: Boolean })
 defineEmits(['edit', 'preview', 'publish', 'download', 'unpublish', 'access'])
 const { t } = useLocale()

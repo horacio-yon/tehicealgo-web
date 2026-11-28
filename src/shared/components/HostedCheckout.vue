@@ -1,0 +1,345 @@
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth.js'
+import { useLocale } from '@/core/i18n.js'
+import { createCheckoutIdempotencyKey } from '../services/checkout.js'
+import { formatPrice } from '../services/catalog.js'
+import {
+  hostedAttempt,
+  hostedAttemptByIdempotencyKey,
+  hostedOption,
+  safeHostedUrl,
+  startHostedAttempt,
+  clearConfirmedHostedAttempt,
+} from '../services/hostedCheckout.js'
+
+const props = defineProps({
+  price: { type: Object, required: true },
+  product: { type: String, required: true },
+  templateId: { type: Number, default: null },
+  action: { type: String, default: 'purchase' },
+  goldLinks: { type: Array, default: () => [] },
+  allowed: { type: Boolean, default: true },
+})
+const auth = useAuthStore()
+const router = useRouter()
+const { t, locale } = useLocale()
+const busy = ref(false)
+const error = ref('')
+const attempt = ref(null)
+const savedRecord = ref(null)
+const goldLink = ref(null)
+const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
+const label = computed(() =>
+  option.value?.provider === 'mercadopago' ? 'Continue with card' : 'Continue with PayPal',
+)
+const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
+const context = computed(
+  () => `${auth.user?.id}:${props.product}:${props.templateId}:${priceId.value}:${props.action}`,
+)
+const storageKey = computed(
+  () => `manage-template.hosted.${auth.user?.id}.${props.product}.${props.templateId || 'pass'}`,
+)
+let generation = 0
+let disposed = false
+const recoveryPending = computed(
+  () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
+)
+
+function confirmed(value) {
+  return (
+    value?.status === 'succeeded' &&
+    (props.product === 'pass'
+      ? value.terminal_confirmed === true
+      : value.purchase_confirmed === true)
+  )
+}
+
+async function check() {
+  const current = generation
+  const originalContext = context.value
+  const keyName = storageKey.value
+  const record = savedRecord.value
+  const uuid = attempt.value?.uuid
+  if (busy.value) return
+  if (!uuid && !record?.postMayHaveStarted) return
+  busy.value = true
+  try {
+    if (!uuid) {
+      const result = await hostedAttemptByIdempotencyKey(
+        props.product,
+        props.templateId,
+        record.key,
+      )
+      if (disposed || generation !== current || originalContext !== context.value) return
+      if (result?.found === true && result.attempt?.uuid) {
+        const recovered = { ...record, uuid: result.attempt.uuid, postMayHaveStarted: false }
+        sessionStorage.setItem(keyName, JSON.stringify(recovered))
+        savedRecord.value = recovered
+        attempt.value = result.attempt
+        clearConfirmedHostedAttempt(auth.user.id, props.product, result.attempt)
+      } else if (result?.found === false) {
+        const safeToStart = { ...record, postMayHaveStarted: false }
+        sessionStorage.setItem(keyName, JSON.stringify(safeToStart))
+        savedRecord.value = safeToStart
+      } else {
+        throw new Error('The checkout status could not be verified.')
+      }
+    } else {
+      const value = await hostedAttempt(props.product, uuid)
+      if (!disposed && generation === current && originalContext === context.value) {
+        attempt.value = value
+        clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+      }
+    }
+  } catch (failure) {
+    if (!disposed && generation === current && originalContext === context.value)
+      error.value = failure.message
+  } finally {
+    if (!disposed && generation === current && originalContext === context.value) busy.value = false
+  }
+}
+
+async function recoverByKey(record, keyName, current, originalContext) {
+  const result = await hostedAttemptByIdempotencyKey(props.product, props.templateId, record.key)
+  if (disposed || generation !== current || originalContext !== context.value) return null
+  if (result?.found === true && result.attempt?.uuid) {
+    const recovered = { ...record, uuid: result.attempt.uuid, postMayHaveStarted: false }
+    sessionStorage.setItem(keyName, JSON.stringify(recovered))
+    savedRecord.value = recovered
+    attempt.value = result.attempt
+    clearConfirmedHostedAttempt(auth.user.id, props.product, result.attempt)
+    return result
+  }
+  if (result?.found === false) {
+    const safeToStart = { ...record, postMayHaveStarted: false }
+    sessionStorage.setItem(keyName, JSON.stringify(safeToStart))
+    savedRecord.value = safeToStart
+    return result
+  }
+  throw new Error('The checkout status could not be verified.')
+}
+
+async function sendPreference(record, keyName, current, originalContext) {
+  const sending = { ...record, postMayHaveStarted: true }
+  try {
+    sessionStorage.setItem(keyName, JSON.stringify(sending))
+    savedRecord.value = sending
+    if (attempt.value?.uuid) {
+      attempt.value = { ...attempt.value, preference_retry_available: false }
+    }
+    const value = await startHostedAttempt({
+      product: props.product,
+      templateId: props.templateId,
+      priceId: record.priceId,
+      key: record.key,
+      method: record.method,
+      action: record.action,
+      goldLink: record.goldLink,
+    })
+    if (disposed || generation !== current || originalContext !== context.value) return
+    if (
+      typeof value?.uuid !== 'string' ||
+      (attempt.value?.uuid && value.uuid !== attempt.value.uuid)
+    ) {
+      throw new Error('The server returned a different checkout attempt.')
+    }
+    const saved = { ...record, uuid: value.uuid, postMayHaveStarted: false }
+    sessionStorage.setItem(keyName, JSON.stringify(saved))
+    savedRecord.value = saved
+    attempt.value = value
+    clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+  } catch (failure) {
+    if (disposed || generation !== current || originalContext !== context.value) return
+    try {
+      await recoverByKey(sending, keyName, current, originalContext)
+    } catch {
+      // Keep the uncertain marker so neither this screen nor a reload can send again.
+    }
+    if (!disposed && generation === current && originalContext === context.value)
+      error.value = failure.message
+  }
+}
+
+async function start() {
+  if (!auth.user)
+    return router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+  if (
+    !option.value ||
+    busy.value ||
+    !props.allowed ||
+    (props.action !== 'purchase' && !goldLink.value && !savedRecord.value)
+  )
+    return
+  if (attempt.value?.uuid) return check()
+  const current = generation
+  const originalContext = context.value
+  const keyName = storageKey.value
+  busy.value = true
+  error.value = ''
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
+    const record = saved || {
+      priceId: priceId.value,
+      method: option.value.key,
+      key: createCheckoutIdempotencyKey(),
+      action: props.action,
+      goldLink: goldLink.value,
+      option: option.value,
+    }
+    sessionStorage.setItem(keyName, JSON.stringify(record))
+    savedRecord.value = record
+    if (record.uuid) {
+      const value = await hostedAttempt(props.product, record.uuid)
+      if (disposed || generation !== current || originalContext !== context.value) return
+      attempt.value = value
+      clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+      return
+    }
+    if (record.postMayHaveStarted) {
+      const result = await recoverByKey(record, keyName, current, originalContext)
+      if (result?.found !== false) return
+    }
+    await sendPreference(record, keyName, current, originalContext)
+  } catch (failure) {
+    if (!disposed && generation === current && originalContext === context.value)
+      error.value = failure.message
+  } finally {
+    if (!disposed && generation === current && originalContext === context.value) busy.value = false
+  }
+}
+
+async function retryPreference() {
+  if (!attempt.value?.uuid || attempt.value.preference_retry_available !== true || busy.value)
+    return
+  const record = savedRecord.value
+  if (!record?.key || record.uuid !== attempt.value.uuid) return
+  const current = generation
+  const originalContext = context.value
+  const keyName = storageKey.value
+  busy.value = true
+  error.value = ''
+  try {
+    await sendPreference(record, keyName, current, originalContext)
+  } finally {
+    if (!disposed && generation === current && originalContext === context.value) busy.value = false
+  }
+}
+
+watch(
+  context,
+  () => {
+    generation++
+    attempt.value = null
+    savedRecord.value = null
+    error.value = ''
+    busy.value = false
+    goldLink.value =
+      props.goldLinks.length === 1 ? props.goldLinks[0].logical_subscription_id : null
+    if (!auth.user) return
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey.value) || 'null')
+      if (saved) savedRecord.value = saved
+      if (saved?.uuid) {
+        attempt.value = { uuid: saved.uuid }
+        void check()
+      }
+    } catch {
+      /* The start action reports unavailable storage before sending anything. */
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  disposed = true
+  generation++
+})
+</script>
+
+<template>
+  <div v-if="option" class="hosted-checkout" :aria-busy="busy">
+    <strong v-if="attempt?.amount_minor">{{
+      formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US')
+    }}</strong>
+    <label v-if="action !== 'purchase'">
+      {{ t('Choose a Gold subscription.') }}
+      <select v-model="goldLink" :disabled="busy || Boolean(attempt)">
+        <option :value="null" disabled>{{ t('Choose a Gold subscription.') }}</option>
+        <option
+          v-for="link in goldLinks"
+          :key="link.logical_subscription_id"
+          :value="link.logical_subscription_id"
+        >
+          {{ link.logical_subscription_id }}
+        </option>
+      </select>
+    </label>
+    <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
+    <Message v-if="confirmed(attempt)" severity="success" :closable="false">{{
+      t('Your payment is confirmed and your access period is active.')
+    }}</Message>
+    <RouterLink
+      v-if="confirmed(attempt)"
+      :to="product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
+      >{{ t(product === 'template' ? 'Go to My purchases' : 'View subscription') }}</RouterLink
+    >
+    <template v-else-if="attempt?.uuid">
+      <Message severity="info" :closable="false">{{
+        t(
+          attempt.manual_review_required || attempt.status === 'review'
+            ? 'This payment needs manual review before access can be granted.'
+            : attempt.preference_retry_available === true
+              ? 'The payment page was not created. You can safely retry the same attempt.'
+              : 'Payment is pending confirmation from the provider.',
+        )
+      }}</Message>
+      <a
+        v-if="safeHostedUrl(attempt.approval_url, attempt.provider)"
+        :href="safeHostedUrl(attempt.approval_url, attempt.provider)"
+        >{{ t(label) }}</a
+      >
+      <Button :label="t('Check payment status')" :loading="busy" @click="check" />
+      <Button
+        v-if="attempt.preference_retry_available === true"
+        :label="t('Retry the same attempt')"
+        :loading="busy"
+        :disabled="busy"
+        @click="retryPreference"
+      />
+    </template>
+    <template v-else-if="recoveryPending">
+      <Message severity="info" :closable="false">{{
+        t('The payment request may still be processing. Check its status before trying again.')
+      }}</Message>
+      <Button :label="t('Check payment status')" :loading="busy" @click="check" />
+    </template>
+    <Button
+      v-else
+      :label="t(label)"
+      :loading="busy"
+      :disabled="!allowed || (action !== 'purchase' && !goldLink && !savedRecord)"
+      @click="start"
+    />
+  </div>
+</template>
+
+<style scoped>
+.hosted-checkout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 100%;
+}
+.hosted-checkout label {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.hosted-checkout select {
+  max-width: 100%;
+}
+</style>

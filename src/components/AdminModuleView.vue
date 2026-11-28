@@ -2,8 +2,8 @@
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
 import Tag from 'primevue/tag'
-import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
+import { useLocale } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
 import AdminRuleCatalogView from './AdminRuleCatalogView.vue'
 defineProps({ section: String })
 const { t, locale, setLocale } = useLocale(),

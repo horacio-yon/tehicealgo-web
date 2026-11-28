@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from './stores/auth.js'
-import { sessionGuard } from './services/navigation.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { sessionGuard } from '@/core/navigation.js'
 const AdminLayout = () => import('./layouts/AdminLayout.vue')
 const AdminOverview = () => import('./components/AdminOverview.vue')
 const AdminTemplatesView = () => import('./components/AdminTemplatesView.vue')
@@ -13,7 +13,7 @@ const UserSubscriptionView = () => import('./components/UserSubscriptionView.vue
 const UserSettingsView = () => import('./components/UserSettingsView.vue')
 const ProjectEditor = () => import('./components/ProjectEditor.vue')
 const GuestProjectEditor = () => import('./components/GuestProjectEditor.vue')
-const PlanPricingView = () => import('./components/PlanPricingView.vue')
+const PlanPricingView = () => import('@/features/landing/views/PlanPricingView.vue')
 
 const empty = { render: () => null }
 export const router = createRouter({

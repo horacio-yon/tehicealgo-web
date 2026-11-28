@@ -4,20 +4,20 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 import { createRenderer, h, reactive } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useAuthStore } from '../src/stores/auth.js'
-import { i18n } from '../src/i18n.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { i18n } from '@/core/i18n.js'
 
 export async function mountCheckout(props) {
-  const sourceUrl = new URL('../src/components/HostedCheckout.vue', import.meta.url)
-  const moduleUrl = new URL(`../src/components/.hosted-${randomUUID()}.mjs`, import.meta.url)
+  const sourceUrl = new URL('../src/shared/components/HostedCheckout.vue', import.meta.url)
+  const moduleUrl = new URL(`../src/shared/components/.hosted-${randomUUID()}.mjs`, import.meta.url)
   const source = (await readFile(sourceUrl, 'utf8'))
     .replace(
       "import Button from 'primevue/button'",
-      "import { Button } from '../../tests/vue-component-stubs.js'",
+      "import { Button } from '../../../tests/vue-component-stubs.js'",
     )
     .replace(
       "import Message from 'primevue/message'",
-      "import { Message } from '../../tests/vue-component-stubs.js'",
+      "import { Message } from '../../../tests/vue-component-stubs.js'",
     )
   const { descriptor } = parse(source)
   await writeFile(

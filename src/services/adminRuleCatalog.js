@@ -1,4 +1,4 @@
-import { api } from './api.js'
+import { api } from '@/core/api.js'
 
 const root = '/api/v1/admin/rule-catalog'
 

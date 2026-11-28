@@ -1,5 +1,5 @@
 <script setup>
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 
 defineProps({
   title: { type: String, required: true },

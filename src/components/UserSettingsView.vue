@@ -5,9 +5,9 @@ import SelectButton from 'primevue/selectbutton'
 import { RouterLink } from 'vue-router'
 import PageContainer from './PageContainer.vue'
 import SettingsRow from './SettingsRow.vue'
-import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
-import { useAuthStore } from '../stores/auth.js'
+import { useLocale } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
 
 const { t, locale, setLocale } = useLocale()
 const { themePreference, setTheme } = useTheme()

@@ -1,11 +1,11 @@
 <script setup>
 import { onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useLocale } from '../i18n.js'
-import { catalogService } from '../services/catalog.js'
-import PublicHeader from '../components/PublicHeader.vue'
-import PublicFooter from '../components/PublicFooter.vue'
-import '../public.css'
+import { useLocale } from '@/core/i18n.js'
+import { catalogService } from '@/shared/services/catalog.js'
+import PublicHeader from '@/features/landing/components/PublicHeader.vue'
+import PublicFooter from '@/features/landing/components/PublicFooter.vue'
+import '@/layouts/public.css'
 
 const { t } = useLocale()
 const route = useRoute()

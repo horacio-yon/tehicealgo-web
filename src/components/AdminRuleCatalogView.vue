@@ -18,7 +18,7 @@ import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 import {
   adminRuleCatalogService as catalog,
   currencyUnitName,

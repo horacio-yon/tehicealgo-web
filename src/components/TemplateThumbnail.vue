@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import Skeleton from 'primevue/skeleton'
-import { apiUrl } from '../services/api.js'
-import { useLocale } from '../i18n.js'
+import { apiUrl } from '@/core/api.js'
+import { useLocale } from '@/core/i18n.js'
 const props = defineProps({ thumbnail: Object, name: String })
 const { t } = useLocale(),
   failed = ref(false)

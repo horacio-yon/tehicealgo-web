@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { useLocale } from '../i18n.js'
+import { useLocale } from '@/core/i18n.js'
 import { chapterDuration, useAuthScene } from '../composables/useAuthScene.js'
 import AuthGiftArtwork from './AuthGiftArtwork.vue'
 

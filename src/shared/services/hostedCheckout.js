@@ -1,0 +1,125 @@
+import { api } from '@/core/api.js'
+
+export function clearConfirmedHostedAttempt(userId, product, attempt) {
+  if (
+    attempt?.status !== 'succeeded' ||
+    (product === 'template'
+      ? attempt.purchase_confirmed !== true
+      : attempt.terminal_confirmed !== true)
+  )
+    return
+  const key = `manage-template.hosted.${userId}.${product}.${product === 'template' ? attempt.template_id : 'pass'}`
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (saved?.uuid === attempt.uuid) sessionStorage.removeItem(key)
+  } catch {
+    /* Confirmed access is valid even when storage cannot be cleaned up. */
+  }
+}
+
+export function hostedOption(price) {
+  const methods = price?.checkout_methods || price?.payment_methods || []
+  return (
+    methods.find(
+      (entry) =>
+        (entry.key === 'paypal' && entry.provider === 'paypal') ||
+        (entry.key === 'card' && entry.provider === 'mercadopago'),
+    ) || null
+  )
+}
+
+export function safeHostedUrl(value, provider) {
+  try {
+    const url = new URL(value)
+    const host = { paypal: 'www.sandbox.paypal.com', mercadopago: 'sandbox.mercadopago.com' }[
+      provider
+    ]
+    return host &&
+      url.protocol === 'https:' &&
+      url.hostname === host &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function hostedAttempt(product, uuid) {
+  if (!['pass', 'template'].includes(product) || !/^[0-9a-f-]{36}$/i.test(uuid))
+    throw new TypeError('A valid payment attempt UUID is required.')
+  return api(
+    product === 'pass'
+      ? `/api/v1/checkout/attempts/${uuid}`
+      : `/api/v1/template-checkout/attempts/${uuid}`,
+  )
+}
+
+export function hostedAttemptByIdempotencyKey(product, templateId, key) {
+  if (
+    !['pass', 'template'].includes(product) ||
+    typeof key !== 'string' ||
+    key.length < 1 ||
+    key.length > 128
+  )
+    throw new TypeError('A valid payment attempt key is required.')
+  if (
+    product === 'template' &&
+    (!Number.isSafeInteger(Number(templateId)) || Number(templateId) < 1)
+  )
+    throw new TypeError('A valid template is required.')
+  const path =
+    product === 'pass'
+      ? '/api/v1/checkout/attempts/by-idempotency-key'
+      : `/api/v1/templates/${Number(templateId)}/checkout/attempts/by-idempotency-key`
+  return api(`${path}?idempotency_key=${encodeURIComponent(key)}`)
+}
+
+export function captureHostedAttempt(product, uuid) {
+  if (!['pass', 'template'].includes(product) || !/^[0-9a-f-]{36}$/i.test(uuid))
+    throw new TypeError('A valid payment attempt UUID is required.')
+  return api(`/api/v1/hosted-checkout/${product}/attempts/${uuid}/capture`, { method: 'POST' })
+}
+
+export function startHostedAttempt({
+  product,
+  templateId,
+  priceId,
+  key,
+  method,
+  action = 'purchase',
+  goldLink = null,
+}) {
+  if (
+    !['pass', 'template'].includes(product) ||
+    !Number.isSafeInteger(Number(priceId)) ||
+    Number(priceId) < 1 ||
+    !['paypal', 'card'].includes(method) ||
+    typeof key !== 'string' ||
+    !key ||
+    key.length > 128
+  )
+    throw new TypeError('A valid catalog price is required.')
+  if (
+    product === 'template' &&
+    (!Number.isSafeInteger(Number(templateId)) || Number(templateId) < 1)
+  )
+    throw new TypeError('A valid template is required.')
+  const body = {
+    [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
+    idempotency_key: key,
+    payment_method: method,
+  }
+  if (product === 'pass') {
+    body.action = action
+    if (action === 'renew_gold') body.logical_subscription_id = goldLink
+    if (action === 'upgrade_platinum') body.upgrade_source_logical_subscription_id = goldLink
+  }
+  return api(
+    product === 'pass'
+      ? '/api/v1/checkout/attempts'
+      : `/api/v1/templates/${Number(templateId)}/checkout/attempts`,
+    { method: 'POST', body },
+  )
+}

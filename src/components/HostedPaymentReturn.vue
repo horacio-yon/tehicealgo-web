@@ -3,13 +3,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
-import { useAuthStore } from '../stores/auth.js'
-import { useLocale } from '../i18n.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { useLocale } from '@/core/i18n.js'
 import {
   captureHostedAttempt,
   hostedAttempt,
   clearConfirmedHostedAttempt,
-} from '../services/hostedCheckout.js'
+} from '@/shared/services/hostedCheckout.js'
 
 const route = useRoute()
 const auth = useAuthStore()

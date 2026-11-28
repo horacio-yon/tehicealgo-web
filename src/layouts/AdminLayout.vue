@@ -10,9 +10,9 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import AdminNavigation from '../components/AdminNavigation.vue'
-import { useAuthStore } from '../stores/auth.js'
-import { useLocale, readPreference } from '../i18n.js'
-import { useTheme } from '../theme.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { useLocale, readPreference } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
 const auth = useAuthStore(),
   router = useRouter(),
   route = useRoute(),

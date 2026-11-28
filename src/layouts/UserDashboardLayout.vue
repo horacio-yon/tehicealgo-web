@@ -13,10 +13,10 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import UserNavigation from '../components/UserNavigation.vue'
-import { useAuthStore } from '../stores/auth.js'
-import { useWorkspaceStore } from '../stores/workspace.js'
-import { useLocale, readPreference } from '../i18n.js'
-import { useTheme } from '../theme.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { useLocale, readPreference } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
 const auth = useAuthStore(),
   workspace = useWorkspaceStore(),
   route = useRoute(),

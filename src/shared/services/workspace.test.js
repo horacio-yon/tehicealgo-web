@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createPinia, setActivePinia } from 'pinia'
+import { isolatedPreviewUrl, workspaceService } from '@/shared/services/workspace.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
+
+const token = 'a'.repeat(64)
+test('accepts only capability URLs on the configured isolated preview origin', () => {
+  const url = 'http://127.0.0.1:8001/preview/' + token + '/index.html'
+  assert.equal(isolatedPreviewUrl(url, 'http://127.0.0.1:8001', 'http://localhost:5173'), url)
+  for (const unsafe of [
+    'javascript:alert(1)',
+    'https://attacker.example/preview/' + token + '/index.html',
+    'http://user:password@127.0.0.1:8001/preview/' + token + '/index.html',
+    'http://127.0.0.1:8001/api/v1/auth/me',
+  ])
+    assert.throws(() =>
+      isolatedPreviewUrl(unsafe, 'http://127.0.0.1:8001', 'http://localhost:5173'),
+    )
+  assert.throws(() =>
+    isolatedPreviewUrl(
+      'http://localhost:8001/preview/' + token + '/index.html',
+      'http://localhost:8001',
+      'http://localhost:5173',
+    ),
+  )
+})
+
+test('discards an old overview response after the session has been cleared', async (context) => {
+  setActivePinia(createPinia())
+  let resolve
+  context.mock.method(
+    workspaceService,
+    'overview',
+    () =>
+      new Promise((done) => {
+        resolve = done
+      }),
+  )
+  const store = useWorkspaceStore(),
+    auth = useAuthStore()
+  auth.user = { id: 1 }
+  const pending = store.refresh()
+  auth.expire()
+  resolve({ data: { profile: { name: 'Previous user' } } })
+  await pending
+  assert.equal(store.overview, null)
+  assert.equal(auth.user, null)
+  assert.equal(store.loading, false)
+})

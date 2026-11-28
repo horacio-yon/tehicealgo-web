@@ -13,11 +13,11 @@ import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import EditorProperties from './EditorProperties.vue'
 import PublicationDialog from './PublicationDialog.vue'
-import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
-import { consumeCheckoutConfirmation, pricingPath } from '../services/checkout.js'
-import { useWorkspaceStore } from '../stores/workspace.js'
-import { workspaceService, isolatedPreviewUrl } from '../services/workspace.js'
+import { useLocale } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
+import { consumeCheckoutConfirmation, pricingPath } from '@/shared/services/checkout.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { workspaceService, isolatedPreviewUrl } from '@/shared/services/workspace.js'
 const { t, locale, setLocale } = useLocale(),
   { theme, toggleTheme } = useTheme(),
   route = useRoute(),

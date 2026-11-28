@@ -1,4 +1,4 @@
-import { api } from './api.js'
+import { api } from '@/core/api.js'
 export const adminService = {
   list: (kind, query) => api('/api/v1/admin/' + kind + '?' + new URLSearchParams(query)),
   save: (kind, id, body) =>

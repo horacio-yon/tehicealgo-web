@@ -12,17 +12,17 @@ import Toast from 'primevue/toast'
 import { useToast } from 'primevue/usetoast'
 import EditorProperties from './EditorProperties.vue'
 import PublicationDialog from './PublicationDialog.vue'
-import { useLocale } from '../i18n.js'
-import { useTheme } from '../theme.js'
-import { useAuthStore } from '../stores/auth.js'
+import { useLocale } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
 import {
   guestService,
   getGuestClaimToken,
   secondsUntil,
   takeGuestRecoveryNotice,
-} from '../services/guest.js'
-import { consumeCheckoutConfirmation, pricingPath } from '../services/checkout.js'
-import { isolatedPreviewUrl } from '../services/workspace.js'
+} from '@/shared/services/guest.js'
+import { consumeCheckoutConfirmation, pricingPath } from '@/shared/services/checkout.js'
+import { isolatedPreviewUrl } from '@/shared/services/workspace.js'
 
 const route = useRoute(),
   router = useRouter(),

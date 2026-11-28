@@ -5,10 +5,10 @@ import InputText from 'primevue/inputtext'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
-import { useLocale } from '../i18n.js'
-import { useWorkspaceStore } from '../stores/workspace.js'
-import { workspaceService } from '../services/workspace.js'
-import { guestService } from '../services/guest.js'
+import { useLocale } from '@/core/i18n.js'
+import { useWorkspaceStore } from '@/shared/stores/workspace.js'
+import { workspaceService } from '@/shared/services/workspace.js'
+import { guestService } from '@/shared/services/guest.js'
 const props = defineProps({ modelValue: Boolean, project: Object, guest: Boolean })
 const emit = defineEmits(['update:modelValue', 'published'])
 const { t } = useLocale(),
