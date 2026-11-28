@@ -38,7 +38,7 @@ export const router = createRouter({
       children: [
         {
           path: 'payment-return',
-          component: () => import('./components/HostedPaymentReturn.vue'),
+          component: () => import('@/features/checkout/views/HostedPaymentReturn.vue'),
           meta: { title: 'Check payment status' },
         },
         {
