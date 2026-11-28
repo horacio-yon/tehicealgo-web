@@ -77,12 +77,12 @@ image values are applied.
 
 ## Code map
 
-- `src/stores/workspace.js`: account overview, refresh and logout-safe state.
-- `src/services/workspaceService.js`: workspace, project, preview, publication, upload and download integration.
-- `src/services/api.js`: shared cookie/CSRF requests, multipart uploads and authenticated downloads.
-- Workspace views and components: customer navigation, template actions, thumbnails, publication dialog, editor properties and activity history.
-- Translation dictionaries: all new workspace and editor labels, feedback, statuses and validation messages in ES/EN.
-- `src/assets/workspace.css`: workspace and editor styles using the existing administration design tokens.
+- `src/shared/stores/workspace.js`: account overview, refresh and logout-safe state.
+- `src/shared/services/workspace.js`: workspace, project, preview, publication, upload and download integration.
+- `src/core/api.js`: shared cookie/CSRF requests, multipart uploads and authenticated downloads.
+- `src/features/editor/`: customer navigation, template actions, thumbnails, publication dialog, editor properties and activity history.
+- `src/core/locales/`: English and Spanish workspace and editor labels, feedback, statuses and validation messages.
+- `src/shared/styles/workspace.css`: workspace and editor styles using the existing administration design tokens.
 
 Keep API calls in the service layer and access decisions in Laravel. Reuse the current layouts, services and translations rather than creating another application.
 

@@ -5,7 +5,7 @@ import Card from 'primevue/card'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
-import HostedCheckout from '@/shared/components/HostedCheckout.vue'
+import HostedCheckout from './HostedCheckout.vue'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import { hostedOption } from '@/shared/services/hostedCheckout.js'
 import { useRouter } from 'vue-router'
@@ -23,7 +23,7 @@ import {
   templateCheckoutMethodAvailable,
   templateCheckoutPayload,
 } from '@/shared/services/checkout.js'
-import { openCulqiCardCheckout, openCulqiOrderCheckout } from '@/shared/services/culqiCheckout.js'
+import { openCulqiCardCheckout, openCulqiOrderCheckout } from '../services/culqiCheckout.js'
 import { guestService } from '@/shared/services/guest.js'
 import {
   templateExperienceRuleState,

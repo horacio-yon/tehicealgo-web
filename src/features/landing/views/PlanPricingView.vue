@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
-import HostedCheckout from '@/shared/components/HostedCheckout.vue'
+import HostedCheckout from '../components/HostedCheckout.vue'
 import { hostedOption } from '@/shared/services/hostedCheckout.js'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
@@ -34,7 +34,7 @@ import {
   terminalCheckoutAttempt,
   consumeCheckoutConfirmation,
 } from '@/shared/services/checkout.js'
-import { openCulqiCardCheckout } from '@/shared/services/culqiCheckout.js'
+import { openCulqiCardCheckout } from '../services/culqiCheckout.js'
 import {
   planBenefitValue,
   planBillingModeLabel,

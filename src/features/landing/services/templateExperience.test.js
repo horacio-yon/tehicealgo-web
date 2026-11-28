@@ -210,7 +210,7 @@ test('a valid QR order opens exactly once from the first checkout click', async 
     }
     const componentSource = (await readFile(componentUrl, 'utf8'))
       .replace(
-        "import HostedCheckout from '@/shared/components/HostedCheckout.vue'",
+        "import HostedCheckout from './HostedCheckout.vue'",
         'const HostedCheckout = { render: () => null }',
       )
       .replace(

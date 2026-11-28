@@ -36,7 +36,7 @@ import {
   isCulqiTestPublicKey,
   openCulqiCardCheckout,
   openCulqiOrderCheckout,
-} from './culqiCheckout.js'
+} from '../../features/landing/services/culqiCheckout.js'
 
 test('template offers expose only backend-enabled methods and send no client price or QR token', () => {
   const offer = {
@@ -605,7 +605,7 @@ test('Culqi QR checkout reuses the backend order and enables only the billetera 
 
 test('card checkout stays closed when the signed-in user changes while the SDK loads', async () => {
   const { openCulqiCardCheckout: openDelayedCardCheckout } = await import(
-    new URL('./culqiCheckout.js?card-context-change', import.meta.url)
+    new URL('../../features/landing/services/culqiCheckout.js?card-context-change', import.meta.url)
   )
   const previousWindow = globalThis.window
   const previousDocument = globalThis.document
@@ -647,7 +647,7 @@ test('card checkout stays closed when the signed-in user changes while the SDK l
 
 test('QR checkout stays closed when the selected template changes while the SDK loads', async () => {
   const { openCulqiOrderCheckout: openDelayedOrderCheckout } = await import(
-    new URL('./culqiCheckout.js?qr-template-change', import.meta.url)
+    new URL('../../features/landing/services/culqiCheckout.js?qr-template-change', import.meta.url)
   )
   const previousWindow = globalThis.window
   const previousDocument = globalThis.document

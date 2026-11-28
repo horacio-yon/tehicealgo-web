@@ -3,10 +3,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
-import { createCheckoutIdempotencyKey } from '../services/checkout.js'
-import { formatPrice } from '../services/catalog.js'
+import { createCheckoutIdempotencyKey } from '@/shared/services/checkout.js'
+import { formatPrice } from '@/shared/services/catalog.js'
 import {
   hostedAttempt,
   hostedAttemptByIdempotencyKey,
@@ -14,7 +14,7 @@ import {
   safeHostedUrl,
   startHostedAttempt,
   clearConfirmedHostedAttempt,
-} from '../services/hostedCheckout.js'
+} from '@/shared/services/hostedCheckout.js'
 
 const props = defineProps({
   price: { type: Object, required: true },

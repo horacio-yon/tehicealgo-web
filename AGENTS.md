@@ -24,8 +24,9 @@ Read and follow the relevant repository skills according to the task:
 ## Stack and organization
 
 - The frontend uses Vue 3.5, Vite 8, Vue Router 5, Pinia 4, PrimeVue 4, and Vue I18n 11.
-- `src/components/` contains views and reusable UI, `src/layouts/` contains application shells, `src/services/` contains API and domain operations, `src/stores/` contains Pinia state, and `src/locales/` contains the English and Spanish dictionaries.
-- Put reusable Vue logic that owns reactive state or lifecycle work in `src/composables/`. Keep HTTP calls in services and presentation in components.
+- `src/core/` contains application infrastructure such as API, routing, theme, and i18n; translations live in `src/core/locales/`.
+- `src/features/<feature>/` owns feature-specific views, components, services, styles, and tests. `src/shared/` is for modules intentionally reused across features, and `src/layouts/` contains application shells.
+- Keep stateful Vue logic with its owning feature, using a feature-local `composables/` folder when it is shared within that feature. Keep HTTP calls in services and presentation in components.
 
 ## UI/UX and design system
 
@@ -43,7 +44,7 @@ Read and follow the relevant repository skills according to the task:
 ## State, language, and lifecycle
 
 - Use Pinia for state shared across views. Use composables for reusable logic with Vue state or lifecycle needs; keep view-only state local.
-- Keep visible text in both `src/locales/en.json` and `src/locales/es.json`, and access it through the existing translation helpers.
+- Keep visible text in both `src/core/locales/en.json` and `src/core/locales/es.json`, and access it through the existing translation helpers.
 - Clear timers and event listeners when their owner is disposed. Ignore asynchronous results after a component unmounts or the authenticated user changes.
 
 ## Payments

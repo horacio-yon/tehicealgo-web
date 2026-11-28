@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { nextTick } from 'vue'
-import { mountCheckout } from '../../../tests/componentHarness.js'
+import { mountCheckout } from '../../../../tests/componentHarness.js'
 
 for (const change of ['user', 'template']) {
   test(`a delayed hosted checkout response cannot populate a different ${change} context`, async () => {
