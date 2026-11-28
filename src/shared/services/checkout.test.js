@@ -802,11 +802,11 @@ test('template and editor entry points return to their original internal screens
     'utf8',
   )
   const editor = await readFile(
-    new URL('../../components/ProjectEditor.vue', import.meta.url),
+    new URL('../../features/editor/views/ProjectEditor.vue', import.meta.url),
     'utf8',
   )
   const guestEditor = await readFile(
-    new URL('../../components/GuestProjectEditor.vue', import.meta.url),
+    new URL('../../features/editor/views/GuestProjectEditor.vue', import.meta.url),
     'utf8',
   )
   const catalog = await readFile(

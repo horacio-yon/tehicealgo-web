@@ -2,8 +2,8 @@
 import Tag from 'primevue/tag'
 import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
-import PageContainer from './PageContainer.vue'
-import SettingsRow from './SettingsRow.vue'
+import PageContainer from '@/features/editor/components/PageContainer.vue'
+import SettingsRow from '@/features/editor/components/SettingsRow.vue'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useLocale } from '@/core/i18n.js'
 

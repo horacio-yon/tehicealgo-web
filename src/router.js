@@ -7,12 +7,12 @@ const AdminTemplatesView = () => import('@/features/admin/views/AdminTemplatesVi
 const AdminUsersView = () => import('@/features/admin/views/AdminUsersView.vue')
 const AdminModuleView = () => import('@/features/admin/views/AdminModuleView.vue')
 const UserDashboardLayout = () => import('./layouts/UserDashboardLayout.vue')
-const UserWorkspaceView = () => import('./components/UserWorkspaceView.vue')
-const UserActivityView = () => import('./components/UserActivityView.vue')
-const UserSubscriptionView = () => import('./components/UserSubscriptionView.vue')
-const UserSettingsView = () => import('./components/UserSettingsView.vue')
-const ProjectEditor = () => import('./components/ProjectEditor.vue')
-const GuestProjectEditor = () => import('./components/GuestProjectEditor.vue')
+const UserWorkspaceView = () => import('@/features/editor/views/UserWorkspaceView.vue')
+const UserActivityView = () => import('@/features/editor/views/UserActivityView.vue')
+const UserSubscriptionView = () => import('@/features/editor/views/UserSubscriptionView.vue')
+const UserSettingsView = () => import('@/features/editor/views/UserSettingsView.vue')
+const ProjectEditor = () => import('@/features/editor/views/ProjectEditor.vue')
+const GuestProjectEditor = () => import('@/features/editor/views/GuestProjectEditor.vue')
 const PlanPricingView = () => import('@/features/landing/views/PlanPricingView.vue')
 
 const empty = { render: () => null }

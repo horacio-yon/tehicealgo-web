@@ -19,10 +19,10 @@ import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { workspaceService, isolatedPreviewUrl } from '@/shared/services/workspace.js'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
-import TemplateThumbnail from './TemplateThumbnail.vue'
-import WorkspaceTemplateActions from './WorkspaceTemplateActions.vue'
-import PublicationDialog from './PublicationDialog.vue'
-import PageContainer from './PageContainer.vue'
+import TemplateThumbnail from '@/features/editor/components/TemplateThumbnail.vue'
+import WorkspaceTemplateActions from '@/features/editor/components/WorkspaceTemplateActions.vue'
+import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
+import PageContainer from '@/features/editor/components/PageContainer.vue'
 const props = defineProps({ mode: { type: String, default: 'home' } })
 const { t, locale } = useLocale(),
   workspace = useWorkspaceStore(),
