@@ -10,7 +10,7 @@ import LandingView from '@/features/landing/views/LandingView.vue'
 import TermsView from '@/features/landing/views/TermsView.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from '@/core/theme.js'
-import AuthScene from './components/AuthScene.vue'
+import AuthScene from '@/features/auth/components/AuthScene.vue'
 const { t, locale, setLocale } = useLocale()
 const { theme, toggleTheme } = useTheme()
 const router = useRouter(),

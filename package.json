@@ -8,7 +8,7 @@
     "format": "prettier --write \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"jsconfig.json\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "format:check": "prettier --check \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"jsconfig.json\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "test": "node --import ./tests/node-alias.js --test",
-    "test:browser": "node --import ./tests/node-alias.js --test src/features/landing/components/PublicFooter.browser.test.js",
+    "test:browser": "node --import ./tests/node-alias.js --test src/features/landing/components/public-footer.browser.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

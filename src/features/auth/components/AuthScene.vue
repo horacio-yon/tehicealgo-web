@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
-import { chapterDuration, useAuthScene } from '../composables/useAuthScene.js'
+import { chapterDuration, useAuthScene } from '@/features/auth/components/useAuthScene.js'
 import AuthGiftArtwork from './AuthGiftArtwork.vue'
 
 const { t } = useLocale()
@@ -159,4 +159,4 @@ const { current, playing, finished, motionAvailable, next, togglePlayback } = us
   </div>
 </template>
 
-<style src="../auth-artwork.css"></style>
+<style src="@/features/auth/components/auth-artwork.css"></style>
