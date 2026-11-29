@@ -8,7 +8,8 @@ The latest work adds an authenticated customer workspace, standalone visual edit
 with editable JSON configuration. The existing public site and PrimeVue administration remain.
 
 The frontend tests and production build have been run after the template upload/editor changes. The backend suite also
-passes. No browser-based responsive or end-to-end verification is claimed.
+passes. Browser checks cover selected interactions and viewports; they do not provide full cross-browser end-to-end
+coverage.
 
 ## Stack
 
@@ -16,6 +17,18 @@ passes. No browser-based responsive or end-to-end verification is claimed.
 - PrimeVue 4.5.5, Aura through `@primeuix/themes` 1.2.5, and PrimeIcons 7.0.0.
 - Vue I18n 11.4, with persisted language and light/dark preferences.
 - Laravel Sanctum SPA authentication through sessions, HttpOnly cookies and CSRF protection. The frontend does not use Bearer authentication tokens.
+
+## Seasonal public theme
+
+`VITE_APP_SEASON` selects the public landing season without changing the original design or business logic:
+
+| Value | Public experience |
+| --- | --- |
+| `default` | Original Te hice algo hero and shared header. This is the fallback. |
+| `christmas` | Christmas hero and seasonal details on the shared public header. |
+| `auto` | Christmas from December 1 through December 31, using `America/Lima`; original design the rest of the year. |
+
+Set the value in the frontend environment (`.env.local` for local work or the deployment build environment). Restart Vite after changing a local environment file. Production deployments must set the value before running the frontend build and redeploy the resulting assets; Vite embeds `VITE_*` values into the bundle. Unknown values resolve to `default`. Seasonal translations live in `src/core/locales/`, and Christmas-only artwork and motion are loaded only while that variant is active. The light/dark preference remains an independent setting.
 
 PrimeVue dependencies use the pinned MIT versions already selected for this project. Do not replace them with a different major version to resolve a license warning.
 

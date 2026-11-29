@@ -160,9 +160,13 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 <template>
   <PublicLayout
     v-if="['home', 'catalog', 'pricing', 'terms'].includes(screen)"
-    v-slot="{ plansAvailable, loadPlanAvailability }"
+    v-slot="{ plansAvailable, loadPlanAvailability, christmasActive }"
   >
-    <LandingView v-if="screen === 'home'" :plans-available="plansAvailable" />
+    <LandingView
+      v-if="screen === 'home'"
+      :plans-available="plansAvailable"
+      :christmas-active="christmasActive"
+    />
     <CatalogView v-else-if="screen === 'catalog'" />
     <TermsView v-else-if="screen === 'terms'" />
     <RouterView v-else v-slot="{ Component }">

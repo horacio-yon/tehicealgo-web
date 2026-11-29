@@ -1,14 +1,18 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import PublicPreferences from './PublicPreferences.vue'
 
-defineProps({ plansAvailable: { type: Boolean, required: true } })
+defineProps({
+  plansAvailable: { type: Boolean, required: true },
+  christmasActive: { type: Boolean, default: false },
+})
 const { t } = useLocale()
 const route = useRoute()
 const auth = useAuthStore()
+const ChristmasHat = defineAsyncComponent(() => import('./seasonal/christmas/ChristmasHat.vue'))
 const accountPath = computed(() => (auth.user ? '/dashboard' : '/login'))
 const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
 </script>
@@ -31,6 +35,13 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
     <div class="public-controls">
       <PublicPreferences />
       <RouterLink class="public-login" :to="accountPath">
+        <span v-if="christmasActive" class="public-login-icon" aria-hidden="true">
+          <svg viewBox="0 0 28 28" focusable="false">
+            <circle cx="14" cy="10" r="4.1" />
+            <path d="M5.5 24c.8-5 3.7-7.5 8.5-7.5s7.7 2.5 8.5 7.5" />
+          </svg>
+          <ChristmasHat />
+        </span>
         {{ accountLabel }} <span aria-hidden="true">↗</span>
       </RouterLink>
     </div>

@@ -1,10 +1,16 @@
 ﻿<script setup>
-import { onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateArtwork.vue'
-defineProps({ plansAvailable: { type: Boolean, required: true } })
+const ChristmasHero = defineAsyncComponent(
+  () => import('@/features/landing/components/seasonal/christmas/ChristmasHero.vue'),
+)
+defineProps({
+  plansAvailable: { type: Boolean, required: true },
+  christmasActive: { type: Boolean, default: false },
+})
 const { t, locale } = useLocale()
 const route = useRoute()
 const templates = ref([])
@@ -57,7 +63,7 @@ watch(
 
 <template>
   <div class="gift-store">
-    <header class="gift-hero public-container">
+    <header v-if="!christmasActive" class="gift-hero public-container">
       <div class="gift-hero-copy">
         <span class="gift-kicker"><i></i>{{ g('eyebrow') }}</span>
         <h1 class="public-title">
@@ -85,6 +91,7 @@ watch(
         <span class="scene-caption">{{ g('illustration') }} ↗</span>
       </div>
     </header>
+    <ChristmasHero v-else />
     <div class="gift-ribbon">
       <span aria-hidden="true">✳</span>{{ g('ribbon') }}<span aria-hidden="true">✳</span>
     </div>

@@ -2,12 +2,14 @@
 import { onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
+import { useSeason } from '@/core/season.js'
 import { catalogService } from '@/shared/services/catalog.js'
 import PublicHeader from '@/features/landing/components/PublicHeader.vue'
 import PublicFooter from '@/features/landing/components/PublicFooter.vue'
 import '@/layouts/public.css'
 
 const { t } = useLocale()
+const { activeSeason, isChristmas } = useSeason()
 const route = useRoute()
 const plansAvailable = ref(false)
 let pendingAvailability
@@ -45,13 +47,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="public-layout">
+  <div class="public-layout" :data-season="activeSeason">
     <a class="public-skip" href="#public-content">{{ t('Skip to main content') }}</a>
     <div class="public-header-shell">
-      <PublicHeader :plans-available="plansAvailable" />
+      <PublicHeader :plans-available="plansAvailable" :christmas-active="isChristmas" />
     </div>
     <main id="public-content" class="public-main" tabindex="-1">
-      <slot :plans-available="plansAvailable" :load-plan-availability="loadPlanAvailability" />
+      <slot
+        :plans-available="plansAvailable"
+        :load-plan-availability="loadPlanAvailability"
+        :christmas-active="isChristmas"
+      />
     </main>
     <PublicFooter :plans-available="plansAvailable" />
   </div>
