@@ -64,7 +64,7 @@ test('technical limits and lifetime modes use customer-readable values', () => {
       translate,
     )
 
-  assert.equal(value('max_image_upload_kilobytes', 3072), '3 MiB per uploaded image')
+  assert.equal(value('max_image_upload_kilobytes', 5120), '5 MiB per uploaded image')
   assert.equal(value('max_processed_image_bytes', 5 * 1024 * 1024), '5 MiB after processing')
   assert.equal(value('max_project_bytes', 50 * 1024 * 1024), '50 MiB per project')
   assert.equal(value('max_images', 20), '20 images')

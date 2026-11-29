@@ -322,42 +322,8 @@
   border: 1px dashed var(--public-border);
   border-radius: 12px;
 }
-.gift-process {
-  display: grid;
-  grid-template-columns: 1fr 1.1fr;
-  gap: 90px;
-  background: var(--public-soft);
-  border-radius: 18px;
-}
-.gift-process-intro h2 {
-  max-width: 340px;
-}
-.process-doodle {
-  display: block;
-  font: 90px var(--public-display-font);
-  color: var(--public-accent);
-  transform: rotate(-12deg);
-  margin-top: 35px;
-}
-.gift-step {
-  display: flex;
-  gap: 24px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--public-border);
-}
-.gift-step:first-child {
-  padding-top: 0;
-}
-.gift-step > span {
-  font: italic 23px var(--public-display-font);
-  color: var(--public-accent);
-}
-.gift-step h3 {
-  font-size: 16px;
-  margin: 2px 0 8px;
-}
-.gift-step p {
-  margin: 0;
+.how-anchor {
+  scroll-margin-top: var(--public-anchor-offset);
 }
 .gift-availability {
   display: flex;
@@ -435,23 +401,9 @@
   background: var(--public-callout-accent) !important;
   color: var(--public-on-callout-accent) !important;
 }
-.gift-store--christmas :is(#collection, .gift-final, .gift-process) {
+.gift-store--christmas :is(#collection, .gift-final) {
   position: relative;
   isolation: isolate;
-}
-.gift-process-ornaments {
-  position: relative;
-  height: 102px;
-  margin-top: 35px;
-}
-@media (max-width: 720px) {
-  .gift-process-ornaments {
-    position: absolute;
-    inset: 0;
-    height: auto;
-    margin: 0;
-    pointer-events: none;
-  }
 }
 [data-theme='dark'] .scene-orbit {
   opacity: 0.25;
@@ -460,7 +412,6 @@
   .gift-hero {
     gap: 10px;
   }
-  .gift-process,
   .gift-faq,
   .gift-plans {
     gap: 35px;
@@ -512,19 +463,11 @@
     align-items: flex-start;
     flex-direction: column;
   }
-  .gift-process,
   .gift-plans,
   .gift-faq {
     grid-template-columns: 1fr;
     gap: 25px;
   }
-  .process-doodle {
-    display: none;
-  }
-  .gift-process {
-    border-radius: 0;
-  }
-  .gift-process-intro h2,
   .gift-faq h2 {
     max-width: none;
   }

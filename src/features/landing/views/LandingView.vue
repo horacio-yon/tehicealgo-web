@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateArtwork.vue'
+import HowItWorksSection from '@/features/landing/components/HowItWorksSection.vue'
 const ChristmasHero = defineAsyncComponent(
   () => import('@/features/landing/components/seasonal/christmas/ChristmasHero.vue'),
 )
@@ -144,32 +145,8 @@ watch(
       </div>
       <p v-else class="gift-state">{{ t('No templates found.') }}</p>
     </section>
-    <section
-      id="how"
-      ref="howSection"
-      class="gift-process gift-section public-container"
-      tabindex="-1"
-    >
-      <div class="gift-process-intro">
-        <span class="gift-kicker">{{ g('processLabel') }}</span>
-        <h2>{{ g('processTitle') }}</h2>
-        <div v-if="christmasActive" class="gift-process-ornaments">
-          <ChristmasOrnaments placement="process" />
-        </div>
-        <span v-else class="process-doodle" aria-hidden="true">♡ ↗</span>
-      </div>
-      <div>
-        <article v-for="step in [1, 2, 3]" :key="step" class="gift-step">
-          <span>0{{ step }}</span>
-          <div>
-            <h3>{{ g('step' + step) }}</h3>
-            <p>{{ g('body' + step) }}</p>
-          </div>
-        </article>
-        <p class="gift-availability">
-          <i class="pi pi-info-circle" aria-hidden="true"></i>{{ g('availability') }}
-        </p>
-      </div>
+    <section id="how" ref="howSection" class="how-anchor" tabindex="-1">
+      <HowItWorksSection :christmas-active="christmasActive" />
     </section>
     <section v-if="plansAvailable" id="plans" class="gift-section gift-plans public-container">
       <div>

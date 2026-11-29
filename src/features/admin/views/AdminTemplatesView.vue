@@ -331,8 +331,8 @@ function selectCover(event) {
     coverError.value = t('Choose a JPEG, PNG, or WebP image.')
     return
   }
-  if (selected.size > 3 * 1024 * 1024) {
-    coverError.value = t('Cover images must be 3 MiB or smaller.')
+  if (selected.size > 5 * 1024 * 1024) {
+    coverError.value = t('Cover images must be 5 MiB or smaller.')
     return
   }
 
@@ -1199,7 +1199,7 @@ onUnmounted(() => {
             <p id="template-cover-help" class="field-help">
               {{
                 t(
-                  'JPEG, PNG, or WebP. Maximum 3 MiB, 3000 px per side, and 8 megapixels. A 4:3 image is recommended.',
+                  'JPEG, PNG, or WebP. Maximum 5 MiB, 3000 px per side, and 8 megapixels. A 4:3 image is recommended.',
                 )
               }}
             </p>

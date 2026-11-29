@@ -305,13 +305,13 @@ function updatePickerColor(field, value) {
           custom-upload
           auto
           accept="image/png,image/jpeg,image/webp"
-          :max-file-size="3072000"
+          :max-file-size="5242880"
           :choose-label="t('Upload image')"
           :disabled="disabled"
           @uploader="$emit('upload', field.key, $event.files[0])"
         />
         <small class="field-help">{{
-          t('Use a template image or upload PNG, JPEG or WebP up to 3 MB.')
+          t('Use a template image or upload PNG, JPEG or WebP up to 5 MiB.')
         }}</small>
       </template>
     </div>
