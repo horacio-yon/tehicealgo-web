@@ -247,6 +247,14 @@ async function load(pageToLoad = 1) {
 }
 
 async function openTemplate(template, event) {
+  if (
+    event &&
+    (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+  ) {
+    saveCollectionState(template.slug)
+    return
+  }
+  event?.preventDefault()
   const requested = templateForCheckoutReturn([], template?.slug)
   if (!requested) return
   detailTrigger.value = event?.currentTarget || null
@@ -532,27 +540,40 @@ onUnmounted(() => {
           <article v-for="template in templates" :key="template.id" class="template-card">
             <PublicTemplateArtwork :template="template" />
             <div class="template-card-body">
-              <span v-if="commercialCategoryLabel(template)" class="template-category-label">{{
-                commercialCategoryLabel(template)
-              }}</span>
-              <div class="template-title">
-                <h2>{{ template.name }}</h2>
+              <div class="template-card-meta">
+                <span class="template-category-label">{{ commercialCategoryLabel(template) }}</span>
+                <span
+                  v-if="typeof template.is_premium === 'boolean'"
+                  class="template-classification"
+                  >{{ template.is_premium ? t('Premium') : t('Free') }}</span
+                >
               </div>
+              <div class="template-title">
+                <h2>
+                  <a
+                    :href="
+                      router.resolve({ path: '/catalog', query: { template: template.slug } }).href
+                    "
+                    :data-template-detail-trigger="template.slug"
+                    @click="openTemplate(template, $event)"
+                    @auxclick="saveCollectionState(template.slug)"
+                    @contextmenu="saveCollectionState(template.slug)"
+                    >{{ template.name }}</a
+                  >
+                </h2>
+              </div>
+              <strong class="template-card-price">{{
+                template.is_premium === false
+                  ? t('Free')
+                  : template.prices.length
+                    ? displayPrice(template.prices[0])
+                    : t('Pricing unavailable')
+              }}</strong>
               <p>{{ giftCardDescription(template) }}</p>
               <div class="template-card-bottom">
-                <span>{{
-                  template.is_premium
-                    ? template.prices.length
-                      ? displayPrice(template.prices[0])
-                      : t('Pricing unavailable')
-                    : t('Free')
-                }}</span><button
-                  class="text-button"
-                  :data-template-detail-trigger="template.slug"
-                  @click="openTemplate(template, $event)"
-                >
+                <span class="template-card-detail" aria-hidden="true">
                   {{ t('catalog.viewDetail') }} <span aria-hidden="true">→</span>
-                </button>
+                </span>
               </div>
             </div>
           </article>

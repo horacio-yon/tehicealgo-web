@@ -302,7 +302,10 @@ test(
       'home detail back to collection',
     )
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.template-card [data-template-detail-trigger]'))",
+        ),
       'collection after returning from home detail',
     )
     await send('Emulation.setDeviceMetricsOverride', {
@@ -337,7 +340,7 @@ test(
       categoryLabels: [...document.querySelectorAll('.catalog-category-chip')]
         .map((chip) => chip.textContent.trim()),
       cardCategory: document.querySelector('.template-category-label')?.textContent.trim() || null,
-      detailAction: [...document.querySelectorAll('.template-card button')]
+      detailAction: [...document.querySelectorAll('.template-card-detail')]
         .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'))?.textContent.trim(),
       firstCardTop: document.querySelector('.template-card')?.getBoundingClientRect().top,
       viewport: innerHeight,
@@ -380,7 +383,7 @@ test(
       description: document.querySelector('.catalog-heading p')?.textContent.trim(),
       placeholder: document.querySelector('.catalog-search input')?.placeholder,
       count: document.querySelector('.catalog-resultbar span')?.textContent.trim(),
-      detailAction: [...document.querySelectorAll('.template-card button')]
+      detailAction: [...document.querySelectorAll('.template-card-detail')]
         .find((item) => item.textContent.includes('View detail'))?.textContent.trim(),
     })`)
     assert.equal(
@@ -498,7 +501,7 @@ test(
       fallback: Boolean(document.querySelector('.template-card .public-template-artwork-fallback')),
     }))()`)
     assert.match(collectionCard.count, /1 detalle disponible/)
-    if (template.thumbnail?.status === 'ready' && template.thumbnail.url) {
+    if (template.cover?.url || (template.thumbnail?.status === 'ready' && template.thumbnail.url)) {
       assert.equal(collectionCard.image, true)
     } else {
       assert.equal(collectionCard.fallback, true)
@@ -533,7 +536,10 @@ test(
     })
 
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.template-card [data-template-detail-trigger]'))",
+        ),
       'catalog result',
     )
     await evaluate(`(() => {
@@ -560,11 +566,10 @@ test(
       'filtered catalog results',
     )
     await evaluate(`(() => {
-      const button = [...document.querySelectorAll('.template-card button')]
-        .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'));
+      const button = document.querySelector('.template-card [data-template-detail-trigger]');
       button.scrollIntoView({ block: 'center', behavior: 'instant' });
     })()`)
-    const savedPosition = await tabAndEnter('.template-card .text-button')
+    const savedPosition = await tabAndEnter('.template-card [data-template-detail-trigger]')
     await waitFor(
       () => evaluate("new URL(location.href).searchParams.get('template')"),
       'template query navigation',
@@ -742,7 +747,10 @@ test(
       url: 'http://127.0.0.1:' + vite.httpServer.address().port + '/catalog',
     })
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.template-card [data-template-detail-trigger]'))",
+        ),
       'catalog after route reset',
     )
     const lateRequestCount = await evaluate('window.catalogSearchRequests.length')
@@ -760,12 +768,14 @@ test(
       'late-response search results',
     )
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.template-card .text-button'))"),
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.template-card [data-template-detail-trigger]')) && document.querySelector('.catalog-results')?.getAttribute('aria-busy') === 'false'",
+        ),
       'matching result before opening the delayed detail',
     )
     const latePosition = await evaluate(`(() => {
-      const button = [...document.querySelectorAll('.template-card button')]
-        .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'));
+      const button = document.querySelector('.template-card [data-template-detail-trigger]');
       button.scrollIntoView({ block: 'center', behavior: 'instant' });
       button.focus();
       button.click();
@@ -781,6 +791,13 @@ test(
       'browser back to collection',
     )
     await delay(1200)
+    await waitFor(
+      () =>
+        evaluate(
+          `document.activeElement?.dataset?.templateDetailTrigger === ${JSON.stringify(latePosition.focusSlug)}`,
+        ),
+      'collection focus restored after pending results settle',
+    )
     const restored = await evaluate(`({
       search: document.querySelector('.catalog-search input')?.value,
       tier: document.querySelector('.catalog-filters select')?.value,
@@ -802,7 +819,7 @@ test(
     )
     assert.ok(restored.width <= restored.viewport)
 
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 375, 390, 768, 1024, 1440]) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
         height: 900,

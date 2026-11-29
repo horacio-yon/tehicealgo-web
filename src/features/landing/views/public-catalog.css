@@ -191,7 +191,8 @@
 .template-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 8px 26px;
+  row-gap: 8px;
 }
 
 .template-card:hover {
@@ -859,5 +860,117 @@
 
   .template-card:hover {
     transform: none;
+  }
+}
+
+/* Editorial product rows share their natural height without clipping copy. */
+.template-grid {
+  gap: 8px 26px;
+}
+.template-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 6;
+  min-width: 0;
+  margin-bottom: 26px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+.template-card:hover,
+.template-card:focus-within {
+  transform: none;
+  box-shadow: none;
+}
+.template-card-body {
+  display: contents;
+}
+.template-card-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 7px;
+}
+.template-card .template-category-label {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.template-classification {
+  color: var(--public-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.template-card .template-title h2 {
+  font: 500 clamp(23px, 2.2vw, 28px) / 1.15 var(--public-display-font);
+  letter-spacing: -0.025em;
+}
+.template-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.template-title a::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 12px;
+  content: '';
+}
+.template-title a:focus-visible {
+  outline: none;
+}
+.template-title a:focus-visible::after {
+  outline: 3px solid var(--public-accent);
+  outline-offset: 5px;
+}
+.template-card-price {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.template-card-body > p {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  overflow: visible;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-line-clamp: unset;
+}
+.template-card-bottom {
+  min-height: 0;
+  padding: 3px 0 0;
+  border: 0;
+  align-items: flex-start;
+}
+.template-card-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--public-accent);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.template-card-detail > span {
+  transition: transform 220ms ease;
+}
+.template-card:hover .template-card-detail > span,
+.template-card:focus-within .template-card-detail > span {
+  transform: translateX(3px);
+}
+@media (max-width: 650px) {
+  .template-grid {
+    column-gap: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .template-card-detail > span {
+    transition: none;
+    transform: none !important;
   }
 }
