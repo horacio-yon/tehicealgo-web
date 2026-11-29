@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
 import ChristmasHeroArtwork from './ChristmasHeroArtwork.vue'
+import ChristmasOrnaments from './ChristmasOrnaments.vue'
 
 const { t } = useLocale()
 const hero = ref(null)
@@ -170,6 +171,7 @@ onUnmounted(() => {
 
 <template>
   <section ref="hero" class="christmas-hero" aria-labelledby="christmas-hero-title">
+    <ChristmasOrnaments />
     <div class="christmas-hero__inner public-container">
       <div class="christmas-hero__copy">
         <span class="gift-kicker christmas-hero__kicker">
