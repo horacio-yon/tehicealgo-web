@@ -12,6 +12,8 @@ const { t } = useLocale()
 const sourceIndex = ref(0)
 const viewerVisible = ref(false)
 const openButton = ref(null)
+const artworkRoot = ref(null)
+const viewerImage = ref(null)
 const imageSources = computed(() => {
   const sources = []
   if (typeof props.template.cover?.url === 'string' && props.template.cover.url) {
@@ -34,9 +36,37 @@ watch(imageSources, () => {
   viewerVisible.value = false
 })
 
+watch(
+  viewerImage,
+  async (element, _, onCleanup) => {
+    if (!element || !globalThis.matchMedia?.('(prefers-reduced-motion: no-preference)').matches)
+      return
+    let disposed = false
+    let motion
+    onCleanup(() => {
+      disposed = true
+      motion?.revert()
+    })
+    const { gsap } = await import('gsap').catch(() => ({}))
+    if (disposed || !gsap || !element.isConnected) return
+    motion = gsap.matchMedia()
+    motion.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.from(element, {
+        scale: 0.98,
+        opacity: 0.8,
+        duration: 0.32,
+        ease: 'power2.out',
+        clearProps: 'opacity,transform',
+      })
+    })
+  },
+  { flush: 'post' },
+)
+
 function handleImageError(event) {
   if (event.target.getAttribute('src') !== activeSource.value?.url) return
   sourceIndex.value += 1
+  if (!activeSource.value) viewerVisible.value = false
 }
 
 function openViewer() {
@@ -46,13 +76,15 @@ function openViewer() {
 
 async function restoreFocus() {
   await nextTick()
-  openButton.value?.focus?.()
+  ;(openButton.value || artworkRoot.value)?.focus?.({ preventScroll: true })
 }
 </script>
 
 <template>
   <div
+    ref="artworkRoot"
     :class="['public-template-artwork', `public-template-artwork--${variant}`]"
+    :tabindex="variant === 'detail' ? -1 : undefined"
     :aria-busy="busy"
   >
     <button
@@ -61,6 +93,7 @@ async function restoreFocus() {
       class="public-template-artwork-trigger"
       type="button"
       :aria-label="t('Enlarge template image')"
+      aria-haspopup="dialog"
       @click="openViewer"
     >
       <img
@@ -70,6 +103,10 @@ async function restoreFocus() {
         decoding="async"
         @error="handleImageError"
       />
+      <span v-if="variant === 'detail'" class="public-template-artwork-zoom" aria-hidden="true">
+        <i class="pi pi-search-plus"></i>
+        {{ t('gift.detail.enlarge') }}
+      </span>
     </button>
     <img
       v-else-if="activeSource"
@@ -99,15 +136,16 @@ async function restoreFocus() {
   <Dialog
     v-model:visible="viewerVisible"
     modal
+    block-scroll
     :close-on-escape="true"
+    :close-button-props="{ 'aria-label': t('Close') }"
     :header="t('Template image')"
     class="public-template-artwork-viewer"
-    :style="{ width: 'min(760px, 94vw)' }"
-    :breakpoints="{ '600px': '94vw' }"
     @after-hide="restoreFocus"
   >
     <img
       v-if="activeSource"
+      ref="viewerImage"
       class="public-template-artwork-viewer-image"
       :src="activeSource.url"
       :alt="template.name"

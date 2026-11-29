@@ -432,9 +432,10 @@ test('a valid QR order opens exactly once from the first checkout click', async 
         (node) =>
           node.type === 'button' &&
           node.props['data-icon'] === 'pi pi-arrow-down' &&
-          String(node.props['data-label']).includes(i18n.global.t('template.purchaseFor')),
+          node.props['data-label'] === i18n.global.t('gift.detail.buy') &&
+          typeof node.props.onClick === 'function',
       ),
-      'the top action remains a purchase action until Laravel confirms access',
+      'the hero purchase action remains available to scroll to checkout until Laravel confirms access',
     )
     const orderExpiryLabel = i18n.global.t('Order expires')
     for (let turn = 0; turn < 30; turn++) {

@@ -134,3 +134,29 @@ test('detail image opens a modal viewer and returns focus to its opener after cl
   await dialog.props.onAfterHide()
   assert.equal(trigger.focused, true)
 })
+
+test('a failed last image closes the viewer and exposes the artwork fallback', async (context) => {
+  const view = await mountArtwork(
+    { name: 'Studio', cover: { url: '/missing-cover.png' } },
+    'detail',
+  )
+  context.after(() => view.close())
+  view
+    .nodes()
+    .find((node) => node.type === 'button')
+    .props.onClick()
+  await nextTick()
+  assert.ok(view.nodes().some((node) => node.props?.role === 'dialog'))
+
+  const image = view
+    .nodes()
+    .find((node) => node.props?.class === 'public-template-artwork-viewer-image')
+  image.props.onError({ target: { getAttribute: () => image.props.src } })
+  await nextTick()
+
+  assert.equal(
+    view.nodes().some((node) => node.props?.role === 'dialog'),
+    false,
+  )
+  assert.ok(view.nodes().some((node) => node.props?.class === 'public-template-artwork-fallback'))
+})

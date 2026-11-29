@@ -39,6 +39,11 @@ const router = useRouter()
 const auth = useAuthStore()
 const experience = ref(null)
 const experienceTitle = ref(null)
+const hero = ref(null)
+const benefits = ref(null)
+let animatePaymentScroll
+let paymentScrollEndHandler
+let paymentFocusTimeout
 const selectedPlanKey = ref('')
 const paymentSection = ref(null)
 const loading = ref(false)
@@ -61,20 +66,17 @@ const confirmedPurchase = computed(
 const hasTemplateAccess = computed(
   () => confirmedPurchase.value || purchaseState.value === 'already_access',
 )
-const headlineOffer = computed(() => {
-  if (confirmedPurchase.value) {
-    const purchasedPriceId = Number(purchaseAttempt.value?.template_price_id)
-    const purchasedOffer = offers.value.find(
-      (offer) => Number(offer.template_price_id) === purchasedPriceId,
-    )
-    if (purchasedOffer) return purchasedOffer
-  }
-  return offers.value.find((offer) => offerMethods(offer).length) || offers.value[0] || null
-})
-const headlinePurchaseAvailable = computed(() =>
-  Boolean(
-    !hasTemplateAccess.value && headlineOffer.value && offerMethods(headlineOffer.value).length,
-  ),
+const singleOffer = computed(() => (offers.value.length === 1 ? offers.value[0] : null))
+const purchaseLabel = computed(() => t('gift.detail.continuePurchase'))
+function usePurchaseLabel(offer) {
+  return Boolean(singleOffer.value && !hostedOption(offer) && offerMethods(offer).length === 1)
+}
+
+const purchaseAvailable = computed(
+  () => !hasTemplateAccess.value && offers.value.some(offerHasCheckout),
+)
+const canCreateGift = computed(
+  () => !props.template.is_premium && props.template.capabilities?.anonymous_guest_create,
 )
 const detailValue = computed(() => {
   const template = experience.value?.template
@@ -134,6 +136,7 @@ function isCurrentContext(context) {
 }
 
 function invalidateContext() {
+  clearPaymentScrollCompletion()
   contextGeneration += 1
   loadSequence += 1
   clearPoll()
@@ -170,6 +173,13 @@ async function focusExperienceTitle() {
   experienceTitle.value?.focus?.({ preventScroll: true })
 }
 
+function clearPaymentScrollCompletion() {
+  if (paymentFocusTimeout) window.clearTimeout(paymentFocusTimeout)
+  paymentFocusTimeout = undefined
+  if (paymentScrollEndHandler) window.removeEventListener('scrollend', paymentScrollEndHandler)
+  paymentScrollEndHandler = undefined
+}
+
 function comparePlans() {
   router.push(pricingPath(`/catalog?template=${encodeURIComponent(props.template.slug)}`))
 }
@@ -177,16 +187,56 @@ function comparePlans() {
 async function scrollToPayment() {
   await nextTick()
   if (!paymentSection.value) return
+  clearPaymentScrollCompletion()
+  const destination = paymentSection.value
+  const headerHeight =
+    document.querySelector('.public-header-shell')?.getBoundingClientRect().height || 0
+  const offset = Math.ceil(headerHeight + 16)
+  destination.style.setProperty('--template-payment-offset', `${offset}px`)
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  paymentSection.value.scrollIntoView({
-    behavior: reducedMotion ? 'instant' : 'smooth',
-    block: 'start',
-  })
-  paymentSection.value.focus({ preventScroll: true })
+  const focusDestination = () => {
+    clearPaymentScrollCompletion()
+    const targetTop = destination.getBoundingClientRect().top
+    const stickyHeaderBottom =
+      document.querySelector('.public-header-shell')?.getBoundingClientRect().bottom || 0
+    if (
+      paymentSection.value === destination &&
+      targetTop >= stickyHeaderBottom - 1 &&
+      targetTop < window.innerHeight
+    ) {
+      destination.focus({ preventScroll: true })
+    }
+  }
+
+  if (reducedMotion) {
+    destination.scrollIntoView({ behavior: 'instant', block: 'start' })
+    focusDestination()
+    return
+  }
+
+  if (Math.abs(destination.getBoundingClientRect().top - offset) < 2) {
+    focusDestination()
+    return
+  }
+
+  if (animatePaymentScroll) {
+    animatePaymentScroll(destination, offset, focusDestination)
+    paymentFocusTimeout = window.setTimeout(focusDestination, 1600)
+    return
+  }
+
+  paymentScrollEndHandler = focusDestination
+  window.addEventListener('scrollend', paymentScrollEndHandler, { once: true })
+  paymentFocusTimeout = window.setTimeout(focusDestination, 1600)
+  destination.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function offerMethods(offer) {
   return ['card', 'qr'].filter((method) => templateCheckoutMethodAvailable(offer, method))
+}
+
+function offerHasCheckout(offer) {
+  return offerMethods(offer).length > 0 || Boolean(hostedOption(offer))
 }
 
 function statusBelongsTo(offer) {
@@ -220,13 +270,128 @@ function orderExpirationLabel(value) {
 
 function rightsFor(offer) {
   return [
-    offer.rights?.customize && t('Customize'),
-    offer.rights?.publish && t('Publish'),
-    offer.rights?.download && t('Download'),
+    offer.rights?.customize && { key: 'customize', label: t('Customize'), icon: 'pi pi-pencil' },
+    offer.rights?.publish && { key: 'publish', label: t('Publish'), icon: 'pi pi-globe' },
+    offer.rights?.download && { key: 'download', label: t('Download'), icon: 'pi pi-download' },
   ].filter(Boolean)
 }
 
-const headlineRights = computed(() => (headlineOffer.value ? rightsFor(headlineOffer.value) : []))
+const includedRights = computed(() => (singleOffer.value ? rightsFor(singleOffer.value) : []))
+
+watch(
+  hero,
+  async (element, _, onCleanup) => {
+    if (!element || !globalThis.matchMedia?.('(prefers-reduced-motion: no-preference)').matches)
+      return
+    let disposed = false
+    let motion
+    onCleanup(() => {
+      disposed = true
+      motion?.revert()
+    })
+
+    const [{ gsap }, { ScrollToPlugin }] = await Promise.all([
+      import('gsap').catch(() => ({})),
+      import('gsap/ScrollToPlugin').catch(() => ({})),
+    ])
+    if (disposed || !gsap) return
+    if (ScrollToPlugin) gsap.registerPlugin(ScrollToPlugin)
+    motion = gsap.matchMedia()
+    motion.add(
+      '(prefers-reduced-motion: no-preference)',
+      (context) => {
+        if (ScrollToPlugin) {
+          animatePaymentScroll = context.add(null, (target, offset, onComplete) => {
+            gsap.to(window, {
+              scrollTo: { y: target, offsetY: offset, autoKill: true },
+              duration: 0.48,
+              ease: 'power2.out',
+              overwrite: 'auto',
+              onComplete,
+              onInterrupt: clearPaymentScrollCompletion,
+            })
+          })
+        }
+        const stagger = {
+          y: 8,
+          opacity: 0.7,
+          duration: 0.35,
+          stagger: 0.055,
+          clearProps: 'opacity,transform',
+        }
+        gsap
+          .timeline({ defaults: { ease: 'power2.out' } })
+          .from('.experience-art', {
+            opacity: 0.64,
+            y: 12,
+            scale: 0.989,
+            duration: 0.52,
+            clearProps: 'opacity,transform',
+          })
+          .from('.experience-copy > *', stagger, 0.08)
+          .from('.experience-commerce > *', { ...stagger, opacity: 0.88 }, 0.24)
+
+        const section = benefits.value
+        let observer
+        if (section && typeof IntersectionObserver === 'function') {
+          const reveal = context.add(null, () => {
+            gsap.from(section.querySelectorAll('li'), {
+              ...stagger,
+              stagger: 0.075,
+              ease: 'power2.out',
+            })
+          })
+          observer = new IntersectionObserver(
+            ([entry]) => {
+              if (!entry.isIntersecting || !section.isConnected) return
+              observer.disconnect()
+              reveal()
+            },
+            { threshold: 0.18 },
+          )
+          observer.observe(section)
+        }
+
+        const nudge = context.add(null, (event) => {
+          const button = event.target.closest(
+            '.experience-purchase-callout .p-button:not(:disabled)',
+          )
+          if (event.type === 'pointerover' && !globalThis.matchMedia('(hover: hover)').matches)
+            return
+          if (!button || (event.type === 'pointerover' && button.contains(event.relatedTarget)))
+            return
+          const icon = button.querySelector('.p-button-icon')
+          if (!icon) return
+          const down = icon.classList.contains('pi-arrow-down')
+          gsap.fromTo(
+            icon,
+            { x: 0, y: 0 },
+            {
+              x: down ? 0 : 3,
+              y: down ? 3 : 0,
+              repeat: 1,
+              yoyo: true,
+              duration: 0.16,
+              ease: 'power2.out',
+              overwrite: 'auto',
+              clearProps: 'transform',
+            },
+          )
+        })
+        element.addEventListener('pointerover', nudge)
+        element.addEventListener('focusin', nudge)
+        return () => {
+          animatePaymentScroll = undefined
+          observer?.disconnect()
+          element.removeEventListener('pointerover', nudge)
+          element.removeEventListener('focusin', nudge)
+        }
+      },
+      element,
+    )
+  },
+  { flush: 'post' },
+)
 
 function clearPoll() {
   if (pollTimer) clearTimeout(pollTimer)
@@ -645,85 +810,94 @@ watch(
     </Message>
 
     <template v-else-if="experience">
-      <header class="experience-hero">
-        <div class="experience-copy">
-          <Tag :value="t('gifts.gift')" icon="pi pi-gift" severity="info" />
-          <h1 id="experience-title" ref="experienceTitle" tabindex="-1">
-            {{ experience.template.name }}
-          </h1>
-          <p class="experience-lede">{{ detailValue }}</p>
-          <div v-if="headlineOffer || hasTemplateAccess" class="experience-purchase-callout">
-            <div v-if="!hasTemplateAccess" class="experience-purchase-price">
-              <span>{{ t('gift.detail.priceLabel') }}</span>
-              <strong>{{ displayPrice(headlineOffer) }}</strong>
+      <header ref="hero" class="experience-hero">
+        <div class="experience-panel">
+          <div class="experience-copy">
+            <span class="experience-eyebrow experience-gift-badge">
+              <i class="pi pi-gift" aria-hidden="true"></i>{{ t('gifts.gift') }}
+            </span>
+            <h1 id="experience-title" ref="experienceTitle" tabindex="-1">
+              {{ experience.template.name }}
+            </h1>
+            <p class="experience-lede">{{ detailValue }}</p>
+          </div>
+
+          <div class="experience-commerce">
+            <div class="experience-purchase-callout">
+              <div v-if="singleOffer && !hasTemplateAccess" class="experience-purchase-price">
+                <span>{{ t('gift.detail.priceLabel') }}</span>
+                <strong>{{ displayPrice(singleOffer) }}</strong>
+              </div>
+              <Button
+                v-if="hasTemplateAccess"
+                :label="t('Go to My purchases')"
+                icon="pi pi-arrow-right"
+                icon-pos="right"
+                @click="router.push('/dashboard/purchases')"
+              />
+              <Button
+                v-else-if="purchaseAvailable"
+                :label="t('gift.detail.buy')"
+                icon="pi pi-arrow-down"
+                icon-pos="right"
+                @click="scrollToPayment"
+              />
+              <Button
+                v-else-if="canCreateGift"
+                :label="t('Create this gift')"
+                icon="pi pi-arrow-up-right"
+                icon-pos="right"
+                :loading="creating"
+                @click="createGift"
+              />
+              <p v-else class="experience-offer-note">{{ t('gift.detail.offerUnavailable') }}</p>
             </div>
-            <Button
-              v-if="hasTemplateAccess"
-              :label="t('Go to My purchases')"
-              icon="pi pi-arrow-right"
-              icon-pos="right"
-              @click="router.push('/dashboard/purchases')"
-            />
-            <Button
-              v-else-if="headlinePurchaseAvailable"
-              :label="`${t('template.purchaseFor')} ${displayPrice(headlineOffer)}`"
-              icon="pi pi-arrow-down"
-              icon-pos="right"
-              @click="scrollToPayment"
-            />
-            <Tag v-else :value="t('gift.detail.offerUnavailable')" severity="secondary" />
+            <div class="experience-actions">
+              <Button
+                v-if="canCreateGift && (purchaseAvailable || hasTemplateAccess)"
+                :label="t('Create this gift')"
+                icon="pi pi-arrow-up-right"
+                icon-pos="right"
+                text
+                :loading="creating"
+                @click="createGift"
+              />
+              <Button
+                :label="t('Compare plans')"
+                icon="pi pi-arrow-up-right"
+                icon-pos="right"
+                severity="secondary"
+                text
+                @click="comparePlans"
+              />
+            </div>
+            <Message v-if="createError" severity="error" :closable="false" role="alert">{{
+              t(createError)
+            }}</Message>
           </div>
-          <section
-            v-if="headlineOffer"
-            class="experience-gift-includes"
-            aria-labelledby="gift-includes-title"
-          >
-            <h2 id="gift-includes-title">{{ t('gift.detail.offerTitle') }}</h2>
-            <p>{{ t('gift.detail.offerDescription') }}</p>
-            <ul v-if="headlineRights.length">
-              <li v-for="right in headlineRights" :key="right">
-                <i class="pi pi-check" aria-hidden="true"></i><span>{{ right }}</span>
-              </li>
-            </ul>
-            <p v-else>{{ t('No additional permissions') }}</p>
-          </section>
-          <Message v-else severity="secondary" :closable="false" class="experience-offer-note">
-            {{ t('gift.detail.offerUnavailable') }}
-          </Message>
-          <ul
-            v-if="sections.templateFeatures.length"
-            class="experience-highlights"
-            :aria-label="t('What this template supports')"
-          >
-            <li v-for="feature in sections.templateFeatures" :key="feature.key">
-              <i :class="iconFor(feature)" aria-hidden="true"></i><span>{{ feature.label }}</span>
-            </li>
-          </ul>
-          <div class="experience-actions">
-            <Button
-              v-if="!template.is_premium && template.capabilities?.anonymous_guest_create"
-              :label="t('Create this gift')"
-              icon="pi pi-arrow-up-right"
-              icon-pos="right"
-              :loading="creating"
-              @click="createGift"
-            />
-            <Button
-              :label="t('Compare plans')"
-              icon="pi pi-sparkles"
-              severity="secondary"
-              outlined
-              @click="comparePlans"
-            />
-          </div>
-          <Message v-if="createError" severity="error" :closable="false" role="alert">{{
-            t(createError)
-          }}</Message>
         </div>
         <figure class="experience-art">
           <PublicTemplateArtwork :template="template" variant="detail" />
         </figure>
       </header>
+
+      <section
+        v-if="includedRights.length"
+        ref="benefits"
+        class="experience-gift-includes"
+        aria-labelledby="gift-includes-title"
+      >
+        <h2 id="gift-includes-title">{{ t('gift.detail.offerTitle') }}</h2>
+        <ul>
+          <li v-for="right in includedRights" :key="right.key">
+            <i :class="right.icon" aria-hidden="true"></i>
+            <div>
+              <strong>{{ t('gift.detail.rightTitle.' + right.key) }}</strong>
+              <p>{{ t('gift.detail.rights.' + right.key) }}</p>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <section
         v-if="template.is_premium || offers.length || hasTemplateAccess"
@@ -733,10 +907,21 @@ watch(
         tabindex="-1"
         aria-labelledby="individual-license-title"
       >
-        <div>
-          <span class="experience-eyebrow">{{ t('gift.detail.purchaseLabel') }}</span>
-          <h2 id="individual-license-title">{{ t('gift.detail.purchaseTitle') }}</h2>
-          <p>{{ t('gift.detail.purchaseDescription') }}</p>
+        <div class="individual-license-heading">
+          <h2 id="individual-license-title">
+            {{ t(hasTemplateAccess ? 'gift.detail.accessTitle' : 'gift.detail.purchaseTitle') }}
+          </h2>
+          <div
+            v-if="singleOffer && purchaseAvailable && auth.user"
+            class="individual-license-price"
+          >
+            <span class="individual-license-price-label">{{ t('gift.detail.priceLabel') }}</span>
+            <strong>{{ displayPrice(singleOffer) }}</strong>
+          </div>
+          <p v-if="!auth.user && purchaseAvailable" class="template-purchase-signin">
+            {{ t('gift.detail.signInReturn') }}
+          </p>
+          <p v-else-if="auth.user && purchaseAvailable">{{ t('gift.detail.choosePayment') }}</p>
         </div>
         <Message
           v-if="hasTemplateAccess"
@@ -744,80 +929,90 @@ watch(
           :closable="false"
           role="status"
           class="template-purchase-status"
-        >
-          <span>{{
+          >{{
             t(confirmedPurchase ? 'gift.detail.accessConfirmed' : 'gift.detail.alreadyAccess')
-          }}</span>
+          }}</Message
+        >
+        <div
+          v-else-if="!auth.user && purchaseAvailable"
+          class="individual-license-action template-purchase-methods"
+        >
+          <div v-if="singleOffer" class="individual-license-price">
+            <span class="individual-license-price-label">{{ t('gift.detail.priceLabel') }}</span>
+            <strong>{{ displayPrice(singleOffer) }}</strong>
+          </div>
           <Button
-            :label="t('Go to My purchases')"
+            :label="t('Sign in to buy')"
             icon="pi pi-arrow-right"
             icon-pos="right"
-            text
-            @click="router.push('/dashboard/purchases')"
+            @click="signInForPurchase"
           />
-        </Message>
+        </div>
         <HostedCheckout
-          v-if="!offers.length && !hasTemplateAccess"
+          v-if="auth.user && !offers.length && !hasTemplateAccess"
           :price="{ template_price_id: 0 }"
           product="template"
           :template-id="Number(template.id)"
         />
-        <div v-if="offers.length" class="individual-license-list">
+        <div
+          v-if="
+            offers.length > 1 ||
+            (offers.length === 1 && !hasTemplateAccess && (auth.user || !purchaseAvailable))
+          "
+          class="individual-license-list"
+        >
           <Card
             v-for="offer in offers"
             :key="offer.template_price_id"
             class="individual-license-card"
           >
             <template #content>
-              <strong>{{ displayPrice(offer) }}</strong>
-              <ul v-if="rightsFor(offer).length" class="individual-license-rights">
-                <li v-for="right in rightsFor(offer)" :key="right">
-                  <i class="pi pi-check" aria-hidden="true"></i><span>{{ right }}</span>
+              <strong v-if="offers.length > 1">{{ displayPrice(offer) }}</strong>
+              <ul
+                v-if="offers.length > 1 && rightsFor(offer).length"
+                class="individual-license-rights"
+              >
+                <li v-for="right in rightsFor(offer)" :key="right.key">
+                  <i :class="right.icon" aria-hidden="true"></i><span>{{ right.label }}</span>
                 </li>
               </ul>
-              <p v-else class="individual-license-empty-rights">
+              <p v-else-if="offers.length > 1" class="individual-license-empty-rights">
                 {{ t('No additional permissions') }}
               </p>
               <HostedCheckout
-                v-if="!hasTemplateAccess"
+                v-if="auth.user && !hasTemplateAccess"
                 :price="offer"
                 product="template"
                 :template-id="Number(template.id)"
               />
               <div
-                v-if="offerMethods(offer).length && !hasTemplateAccess"
+                v-if="auth.user && offerMethods(offer).length && !hasTemplateAccess"
                 class="template-purchase-methods"
               >
                 <Button
-                  v-if="offerMethods(offer).includes('card') && !hasTemplateAccess"
-                  :label="auth.user ? t('Buy with card') : t('Sign in to buy')"
-                  icon="pi pi-credit-card"
+                  v-if="offerMethods(offer).includes('card')"
+                  :label="usePurchaseLabel(offer) ? purchaseLabel : t('Buy with card')"
+                  :icon="usePurchaseLabel(offer) ? 'pi pi-arrow-right' : 'pi pi-credit-card'"
+                  :icon-pos="usePurchaseLabel(offer) ? 'right' : 'left'"
                   :disabled="!canStartMethod(offer, 'card')"
-                  @click="auth.user ? openCard(offer) : signInForPurchase()"
+                  @click="openCard(offer)"
                 />
                 <Button
-                  v-if="offerMethods(offer).includes('qr') && !hasTemplateAccess"
-                  :label="auth.user ? t('Pay by QR') : t('Sign in to buy')"
-                  icon="pi pi-qrcode"
+                  v-if="offerMethods(offer).includes('qr')"
+                  :label="usePurchaseLabel(offer) ? purchaseLabel : t('Pay by QR')"
+                  :icon="usePurchaseLabel(offer) ? 'pi pi-arrow-right' : 'pi pi-qrcode'"
+                  :icon-pos="usePurchaseLabel(offer) ? 'right' : 'left'"
                   severity="secondary"
                   outlined
                   :disabled="!canStartMethod(offer, 'qr')"
-                  @click="auth.user ? startQr(offer) : signInForPurchase()"
+                  @click="startQr(offer)"
                 />
               </div>
               <Tag
-                v-else-if="!hasTemplateAccess && !hostedOption(offer)"
+                v-else-if="!hasTemplateAccess && !offerHasCheckout(offer)"
                 :value="t('Checkout unavailable')"
                 severity="secondary"
               />
-              <Message
-                v-if="!auth.user && offerMethods(offer).length && !hasTemplateAccess"
-                severity="info"
-                :closable="false"
-                class="template-purchase-signin"
-              >
-                {{ t('gift.detail.signInRequired') }}
-              </Message>
               <div
                 v-if="
                   statusBelongsTo(offer) &&
@@ -926,9 +1121,12 @@ watch(
             </template>
           </Card>
         </div>
-        <Message v-else severity="secondary" :closable="false">{{
-          t('Pricing unavailable')
-        }}</Message>
+        <Message
+          v-else-if="!offers.length && !hasTemplateAccess"
+          severity="secondary"
+          :closable="false"
+          >{{ t('Pricing unavailable') }}</Message
+        >
       </section>
 
       <section class="experience-includes" aria-labelledby="experience-includes-title">

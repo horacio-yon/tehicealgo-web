@@ -280,19 +280,18 @@ test(
       () => evaluate("document.activeElement?.id === 'experience-title'"),
       'home keyboard navigation focuses the detail title',
     )
-    await evaluate("document.querySelector('.experience-purchase-callout .p-button')?.click()")
+    await tabAndEnter('.individual-license-action .p-button')
     await waitFor(
-      () => evaluate("document.activeElement?.id === 'individual-license'"),
-      'home detail primary action to payment options',
+      () =>
+        evaluate(
+          `location.pathname === '/login' && new URLSearchParams(location.search).get('redirect') === '/catalog?template=' + ${JSON.stringify(template.slug)}`,
+        ),
+      'visitor login preserves the product return path',
     )
-    await new Promise((resolve) => setTimeout(resolve, 450))
-    const paymentAnchorPosition = await evaluate(`(() => ({
-      top: document.querySelector('#individual-license').getBoundingClientRect().top,
-      headerBottom: document.querySelector('.public-header-shell').getBoundingClientRect().bottom,
-    }))()`)
-    assert.ok(
-      paymentAnchorPosition.top >= paymentAnchorPosition.headerBottom - 1,
-      `sticky header should not cover payment options: ${JSON.stringify(paymentAnchorPosition)}`,
+    await evaluate('history.back()')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#experience-title'))"),
+      'return to the same product page',
     )
     await evaluate("document.querySelector('.experience-back-button')?.click()")
     await waitFor(
@@ -595,9 +594,11 @@ test(
       return {
         price: document.querySelector('.experience-purchase-price strong')?.textContent.trim() || '',
         button: button?.textContent.trim() || '',
+        paymentButton: document.querySelector('.individual-license-action .p-button')?.textContent.trim() || '',
+        priceLabel: document.querySelector('.individual-license-action .individual-license-price-label')?.textContent.trim() || '',
         methods: [...document.querySelectorAll('.template-purchase-methods .p-button')]
           .map((item) => item.textContent.trim()),
-        heroRights: [...document.querySelectorAll('.experience-gift-includes li span')]
+        heroRights: [...document.querySelectorAll('.experience-gift-includes li strong')]
           .map((item) => item.textContent.trim()),
         includesTitle: document.querySelector('#gift-includes-title')?.textContent.trim(),
         signInNote: document.querySelector('.template-purchase-signin')?.textContent.trim() || '',
@@ -609,38 +610,63 @@ test(
     })()`)
     const normalizedPrice = (value) => value.replace(/[\s\u00a0]/g, '')
     assert.equal(normalizedPrice(purchaseSummary.price), normalizedPrice(expectedOfferPrice))
-    assert.ok(
-      purchaseSummary.button.includes(purchaseSummary.price),
-      JSON.stringify({ button: purchaseSummary.button, price: purchaseSummary.price }),
-    )
-    assert.equal(purchaseSummary.methods.length, offer.payment_methods.length)
+    assert.equal(purchaseSummary.button, 'Comprar este detalle')
+    assert.equal(purchaseSummary.paymentButton, 'Inicia sesión para comprar')
+    assert.equal(purchaseSummary.priceLabel, 'Precio')
+    assert.deepEqual(purchaseSummary.methods, [purchaseSummary.paymentButton])
     assert.equal(purchaseSummary.includesTitle, 'Qué incluye este detalle')
-    assert.ok(purchaseSummary.signInNote.includes('Inicia sesión'))
+    assert.ok(purchaseSummary.signInNote.includes('volverás a este detalle'))
     assert.deepEqual(
       purchaseSummary.heroRights.sort(),
       Object.entries(offer.rights)
         .filter(([, included]) => included)
         .map(
           ([right]) =>
-            ({ customize: 'Personalizar', publish: 'Publicar', download: 'Descargar' })[right],
+            ({
+              customize: 'Personalízalo',
+              publish: 'Comparte la emoción',
+              download: 'Conserva el recuerdo',
+            })[right],
         )
         .sort(),
     )
     assert.deepEqual(
       purchaseSummary.rights.sort(),
-      Object.entries(offer.rights)
-        .filter(([, included]) => included)
-        .map(
-          ([right]) =>
-            ({ customize: 'Personalizar', publish: 'Publicar', download: 'Descargar' })[right],
-        )
-        .sort(),
+      experience.purchase_offers.length > 1
+        ? Object.entries(offer.rights)
+            .filter(([, included]) => included)
+            .map(
+              ([right]) =>
+                ({ customize: 'Personalizar', publish: 'Publicar', download: 'Descargar' })[right],
+            )
+            .sort()
+        : [],
+      'single-offer permissions appear once in the hero; distinct offers retain their permissions',
     )
     assert.equal(purchaseSummary.paymentBeforeComparison, true)
     await evaluate("document.querySelector('.experience-purchase-callout .p-button').click()")
     await waitFor(
-      () => evaluate("document.activeElement?.id === 'individual-license'"),
-      'focus to move to payment actions',
+      () =>
+        evaluate(`(() => {
+        const section = document.querySelector('#individual-license');
+        const header = document.querySelector('.public-header-shell');
+        return section && document.activeElement === section &&
+          section.getBoundingClientRect().top >= (header?.getBoundingClientRect().height || 0) - 1;
+      })()`),
+      'the hero CTA scrolls to checkout and moves focus below the sticky header',
+    )
+    await evaluate("document.querySelector('.individual-license-action .p-button').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          `location.pathname === '/login' && new URLSearchParams(location.search).get('redirect') === '/catalog?template=' + ${JSON.stringify(template.slug)}`,
+        ),
+      'checkout login preserves the product return path',
+    )
+    await evaluate('history.back()')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#experience-title'))"),
+      'return to the same product page',
     )
 
     await evaluate("document.querySelector('.experience-topbar .p-button').click()")
