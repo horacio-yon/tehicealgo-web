@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 
 const props = defineProps({
   placement: { type: String, default: 'hero' },
+  animated: { type: Boolean, default: true },
 })
 
 const id = useId()
@@ -36,6 +37,9 @@ const placements = {
     { side: 'left', details: ['lattice', 'spark'] },
     { side: 'right', details: ['star', 'satin'] },
   ],
+  catalog: [{ side: 'right', details: ['frost', 'star'] }],
+  pricing: [{ side: 'right', details: ['star'] }],
+  login: [{ side: 'right', details: ['lattice', 'star'] }],
 }
 const groups = computed(() =>
   placements[props.placement].map((group) => ({
@@ -54,6 +58,8 @@ const frostMarks = [
 const paint = (name) => `url(#${id}-${name})`
 
 onMounted(async () => {
+  if (!props.animated) return
+
   const root = ornaments.value
   const module = await import('gsap').catch(() => null)
   if (!root?.isConnected || root !== ornaments.value || !module?.gsap) return
@@ -436,6 +442,77 @@ onUnmounted(() => media?.revert())
   --size: 38px;
   --thread: 61px;
   right: max(68px, calc(50% - 482px));
+}
+
+.christmas-ornaments:is(
+    .christmas-ornaments--catalog,
+    .christmas-ornaments--pricing,
+    .christmas-ornaments--login
+  )
+  .christmas-ornaments__group {
+  top: 0;
+}
+
+.christmas-ornaments--catalog .christmas-ornaments__piece--frost {
+  --size: 52px;
+  --thread: 13px;
+  left: auto;
+  right: 62px;
+}
+
+.christmas-ornaments--catalog .christmas-ornaments__piece--star {
+  --size: 30px;
+  --thread: 5px;
+  right: 20px;
+}
+
+.christmas-ornaments--pricing .christmas-ornaments__piece--star {
+  --size: 32px;
+  --thread: 14px;
+  right: 12px;
+}
+
+.christmas-ornaments--login .christmas-ornaments__piece--lattice {
+  --size: 54px;
+  --thread: 24px;
+  left: auto;
+  right: 28px;
+}
+
+.christmas-ornaments--login .christmas-ornaments__piece--star {
+  --size: 28px;
+  --thread: 11px;
+  right: 98px;
+}
+
+@media (max-width: 1199px) {
+  .christmas-ornaments--catalog .christmas-ornaments__piece--frost,
+  .christmas-ornaments--login {
+    display: none;
+  }
+
+  .christmas-ornaments--catalog .christmas-ornaments__piece--star {
+    --size: 25px;
+    right: 3px;
+  }
+}
+
+@media (max-width: 599px) {
+  .christmas-ornaments--catalog {
+    display: none;
+  }
+
+  .christmas-ornaments--pricing .christmas-ornaments__piece--star {
+    --size: 21px;
+    --thread: 2px;
+    right: 2px;
+  }
+}
+
+@media (max-width: 359px) {
+  .christmas-ornaments--pricing {
+    display: none;
+  }
 }
 
 @media (max-width: 950px) {

@@ -1,5 +1,14 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/shared/stores/auth.js'
@@ -10,9 +19,14 @@ import LandingView from '@/features/landing/views/LandingView.vue'
 import TermsView from '@/features/landing/views/TermsView.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from '@/core/theme.js'
+import { useSeason } from '@/core/season.js'
 import AuthScene from '@/features/auth/components/AuthScene.vue'
+const ChristmasOrnaments = defineAsyncComponent(
+  () => import('@/features/landing/components/seasonal/christmas/ChristmasOrnaments.vue'),
+)
 const { t, locale, setLocale } = useLocale()
 const { theme, toggleTheme } = useTheme()
+const { isChristmas } = useSeason()
 const router = useRouter(),
   route = useRoute(),
   auth = useAuthStore()
@@ -167,10 +181,14 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       :plans-available="plansAvailable"
       :christmas-active="christmasActive"
     />
-    <CatalogView v-else-if="screen === 'catalog'" />
+    <CatalogView v-else-if="screen === 'catalog'" :christmas-active="christmasActive" />
     <TermsView v-else-if="screen === 'terms'" />
     <RouterView v-else v-slot="{ Component }">
-      <component :is="Component" :load-plan-availability="loadPlanAvailability" />
+      <component
+        :is="Component"
+        :load-plan-availability="loadPlanAvailability"
+        :christmas-active="christmasActive"
+      />
     </RouterView>
   </PublicLayout>
   <RouterView v-else-if="['admin', 'workspace'].includes(screen)" v-slot="{ Component }">
@@ -207,6 +225,11 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       </div>
     </header>
     <section class="auth-story" aria-labelledby="auth-story-title">
+      <ChristmasOrnaments
+        v-if="screen === 'login' && isChristmas"
+        placement="login"
+        :animated="false"
+      />
       <div class="auth-story-content">
         <p class="auth-story-eyebrow">{{ t('auth.story.eyebrow') }}</p>
         <h1 id="auth-story-title">

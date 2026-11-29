@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import HostedCheckout from '../components/HostedCheckout.vue'
@@ -44,7 +44,13 @@ import {
   planPricingState,
 } from '../services/planPricing.js'
 
-const props = defineProps({ loadPlanAvailability: { type: Function, required: true } })
+const ChristmasOrnaments = defineAsyncComponent(
+  () => import('../components/seasonal/christmas/ChristmasOrnaments.vue'),
+)
+const props = defineProps({
+  loadPlanAvailability: { type: Function, required: true },
+  christmasActive: Boolean,
+})
 const { t, locale } = useLocale()
 const route = useRoute()
 const router = useRouter()
@@ -697,7 +703,8 @@ onUnmounted(() => {
   <div class="plan-pricing-page">
     <div class="public-container public-section pricing-main">
       <section class="pricing-section" aria-labelledby="pricing-title">
-        <header class="pricing-heading">
+        <header class="pricing-heading" :class="{ 'pricing-heading--christmas': christmasActive }">
+          <ChristmasOrnaments v-if="christmasActive" placement="pricing" :animated="false" />
           <span class="public-eyebrow">{{ t('pricing.eyebrow') }}</span>
           <h1 id="pricing-title" class="public-title">
             {{ t('pricing.headline') }} <em>{{ t('pricing.headlineAccent') }}</em>
@@ -1050,6 +1057,10 @@ onUnmounted(() => {
   max-width: 780px;
   margin: 0 auto 20px;
   text-align: center;
+}
+.pricing-heading--christmas {
+  position: relative;
+  isolation: isolate;
 }
 .pricing-heading .public-title {
   margin: 3px 0 5px;

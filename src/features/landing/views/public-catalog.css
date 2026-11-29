@@ -34,6 +34,20 @@
   margin-block: 0 18px;
 }
 
+@media (min-width: 600px) {
+  .catalog-heading--christmas {
+    position: relative;
+    isolation: isolate;
+    padding-inline-end: 48px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .catalog-heading--christmas {
+    padding-inline-end: 138px;
+  }
+}
+
 .catalog-heading .public-title {
   text-wrap: initial;
   margin: 8px 0 6px;

@@ -1,5 +1,14 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Message from 'primevue/message'
 import { useLocale } from '@/core/i18n.js'
@@ -15,6 +24,11 @@ import {
 import { guestService } from '@/shared/services/guest.js'
 import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateArtwork.vue'
 import TemplateExperienceDetail from '@/features/landing/components/TemplateExperienceDetail.vue'
+
+const ChristmasOrnaments = defineAsyncComponent(
+  () => import('../components/seasonal/christmas/ChristmasOrnaments.vue'),
+)
+defineProps({ christmasActive: Boolean })
 
 const { t, locale } = useLocale()
 const router = useRouter()
@@ -416,7 +430,12 @@ onUnmounted(() => {
           {{ t('Your gifts') }} <span aria-hidden="true">→</span>
         </RouterLink>
       </div>
-      <header class="catalog-heading">
+      <header class="catalog-heading" :class="{ 'catalog-heading--christmas': christmasActive }">
+        <ChristmasOrnaments
+          v-if="christmasActive && !detailSlug"
+          placement="catalog"
+          :animated="false"
+        />
         <h1 id="catalog-title" class="public-title">
           {{ t('catalog.headline') }} <em>{{ t('catalog.headlineAccent') }}</em>
         </h1>
