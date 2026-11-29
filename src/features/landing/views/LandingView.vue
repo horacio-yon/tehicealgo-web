@@ -7,6 +7,9 @@ import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateA
 const ChristmasHero = defineAsyncComponent(
   () => import('@/features/landing/components/seasonal/christmas/ChristmasHero.vue'),
 )
+const ChristmasOrnaments = defineAsyncComponent(
+  () => import('@/features/landing/components/seasonal/christmas/ChristmasOrnaments.vue'),
+)
 defineProps({
   plansAvailable: { type: Boolean, required: true },
   christmasActive: { type: Boolean, default: false },
@@ -62,7 +65,7 @@ watch(
 </script>
 
 <template>
-  <div class="gift-store">
+  <div class="gift-store" :class="{ 'gift-store--christmas': christmasActive }">
     <header v-if="!christmasActive" class="gift-hero public-container">
       <div class="gift-hero-copy">
         <span class="gift-kicker"><i></i>{{ g('eyebrow') }}</span>
@@ -96,6 +99,7 @@ watch(
       <span aria-hidden="true">✳</span>{{ g('ribbon') }}<span aria-hidden="true">✳</span>
     </div>
     <section id="collection" class="gift-section public-container">
+      <ChristmasOrnaments v-if="christmasActive" placement="collection" />
       <div class="gift-section-heading">
         <div>
           <span class="gift-kicker">{{ g('collectionLabel') }}</span>
@@ -149,7 +153,10 @@ watch(
       <div class="gift-process-intro">
         <span class="gift-kicker">{{ g('processLabel') }}</span>
         <h2>{{ g('processTitle') }}</h2>
-        <span class="process-doodle" aria-hidden="true">♡ ↗</span>
+        <div v-if="christmasActive" class="gift-process-ornaments">
+          <ChristmasOrnaments placement="process" />
+        </div>
+        <span v-else class="process-doodle" aria-hidden="true">♡ ↗</span>
       </div>
       <div>
         <article v-for="step in [1, 2, 3]" :key="step" class="gift-step">
@@ -189,6 +196,7 @@ watch(
       </div>
     </section>
     <section class="gift-final">
+      <ChristmasOrnaments v-if="christmasActive" placement="final" />
       <span aria-hidden="true">✳</span>
       <h2>{{ g('final') }}</h2>
       <a class="gift-button" href="/catalog">{{ g('explore') }} ↗</a>

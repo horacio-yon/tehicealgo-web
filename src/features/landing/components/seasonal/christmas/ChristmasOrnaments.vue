@@ -1,28 +1,48 @@
 <script setup>
-import { onMounted, onUnmounted, ref, useId } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
+
+const props = defineProps({
+  placement: { type: String, default: 'hero' },
+})
 
 const id = useId()
 const ornaments = ref(null)
 let media
 
-const groups = [
+const materials = {
+  lattice: { colors: ['#ba94b9', '#674669', '#2b1a35'], swing: -4, duration: 4.8 },
+  frost: { colors: ['#d5c4e8', '#85729e', '#342a48'], swing: 3, duration: 5.7 },
+  star: { swing: -5, duration: 4.1 },
+  satin: { colors: ['#ca8fa4', '#86415e', '#3d1d35'], swing: 3, duration: 6.3 },
+  spark: { lift: -3, duration: 3.8 },
+}
+const heroGroups = [
   {
     side: 'left',
     depth: 'far',
-    details: [
-      { name: 'lattice', colors: ['#ba94b9', '#674669', '#2b1a35'], swing: -4, duration: 4.8 },
-      { name: 'frost', colors: ['#d5c4e8', '#85729e', '#342a48'], swing: 3, duration: 5.7 },
-    ],
+    details: ['lattice', 'frost'],
   },
   {
     side: 'right',
     depth: 'mid',
-    details: [
-      { name: 'star', swing: -5, duration: 4.1 },
-      { name: 'satin', colors: ['#ca8fa4', '#86415e', '#3d1d35'], swing: 3, duration: 6.3 },
-    ],
+    details: ['star', 'satin'],
   },
 ]
+const placements = {
+  hero: heroGroups,
+  collection: [{ side: 'right', details: ['frost', 'spark'] }],
+  process: [{ side: 'left', details: ['star', 'spark'] }],
+  final: [
+    { side: 'left', details: ['lattice', 'spark'] },
+    { side: 'right', details: ['star', 'satin'] },
+  ],
+}
+const groups = computed(() =>
+  placements[props.placement].map((group) => ({
+    ...group,
+    details: group.details.map((name) => ({ name, ...materials[name] })),
+  })),
+)
 const snowCrystal = 'M0-9V9M-7.8-4.5 7.8 4.5M-7.8 4.5 7.8-4.5M-2.4-6 0-3.5 2.4-6M-2.4 6 0 3.5 2.4 6'
 const frostMarks = [
   'translate(34 49) rotate(14) scale(.85)',
@@ -41,43 +61,47 @@ onMounted(async () => {
   const { gsap } = module
   media = gsap.matchMedia()
   media.add(
-    {
-      motion: '(prefers-reduced-motion: no-preference)',
-      tablet: '(min-width: 601px)',
-      desktop: '(min-width: 951px)',
-      wide: '(min-width: 1280px)',
-    },
-    ({ conditions }) => {
-      if (!conditions.motion) return
-
-      const pieces = [...root.querySelectorAll('.christmas-ornaments__piece')].filter(
-        (piece) => piece.getClientRects().length,
-      )
-      gsap.from(pieces, { opacity: 0, duration: 1.2, ease: 'power2.out', stagger: 0.16 })
-
-      pieces.forEach((piece, index) => {
-        const swing = Number(piece.dataset.swing)
-        gsap.fromTo(
-          piece,
-          { rotation: -swing },
-          {
-            rotation: swing,
-            duration: Number(piece.dataset.duration),
-            delay: index * 0.42,
-            repeat: -1,
-            yoyo: true,
-            ease: 'sine.inOut',
-          },
-        )
-        gsap.to(piece.querySelector('.christmas-ornaments__glint'), {
-          opacity: 0.12,
-          duration: 2.8 + index * 0.55,
-          delay: 0.8 + index * 0.65,
-          repeat: -1,
-          yoyo: true,
-          ease: 'sine.inOut',
-        })
+    '(prefers-reduced-motion: no-preference)',
+    () => {
+      const animations = new Map()
+      const observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          animations.get(target).paused(!isIntersecting)
+        }
       })
+      root.querySelectorAll('.christmas-ornaments__piece').forEach((piece, index) => {
+        const swing = Number(piece.dataset.swing)
+        const lift = Number(piece.dataset.lift)
+        const animation = gsap.timeline({ paused: true })
+        animation
+          .from(piece, { opacity: 0, duration: 1.2, ease: 'power2.out' }, index * 0.16)
+          .fromTo(
+            piece,
+            swing ? { rotation: -swing } : { y: 0 },
+            {
+              ...(swing ? { rotation: swing } : { y: lift }),
+              duration: Number(piece.dataset.duration),
+              repeat: -1,
+              yoyo: true,
+              ease: 'sine.inOut',
+            },
+            index * 0.42,
+          )
+          .to(
+            piece.querySelector('.christmas-ornaments__glint'),
+            {
+              opacity: 0.12,
+              duration: 2.8 + index * 0.55,
+              repeat: -1,
+              yoyo: true,
+              ease: 'sine.inOut',
+            },
+            0.8 + index * 0.65,
+          )
+        animations.set(piece, animation)
+        observer.observe(piece)
+      })
+      return () => observer.disconnect()
     },
     root,
   )
@@ -87,7 +111,13 @@ onUnmounted(() => media?.revert())
 </script>
 
 <template>
-  <div ref="ornaments" class="christmas-ornaments" aria-hidden="true">
+  <div
+    ref="ornaments"
+    class="christmas-ornaments"
+    :class="'christmas-ornaments--' + placement"
+    :data-ornament-placement="placement"
+    aria-hidden="true"
+  >
     <div
       v-for="group in groups"
       :key="group.side"
@@ -99,6 +129,7 @@ onUnmounted(() => media?.revert())
         :key="piece.name"
         :class="['christmas-ornaments__piece', 'christmas-ornaments__piece--' + piece.name]"
         :data-swing="piece.swing"
+        :data-lift="piece.lift"
         :data-duration="piece.duration"
       >
         <svg viewBox="0 0 100 106" focusable="false">
@@ -201,7 +232,7 @@ onUnmounted(() => media?.revert())
               stroke-linecap="round"
             />
           </g>
-          <g v-else>
+          <g v-else-if="piece.name === 'star'">
             <path d="M46 22V10a4 4 0 0 1 8 0v12" fill="none" stroke="#c7a56e" stroke-width="2.4" />
             <path
               d="M50 15 62 41 92 45 70 65 76 95 50 80 24 95 30 65 8 45 38 41Z M50 35 43 50 26 53 39 64 36 81 50 72 64 81 61 64 74 53 57 50Z"
@@ -218,11 +249,20 @@ onUnmounted(() => media?.revert())
             />
           </g>
           <path
+            v-else
+            d="M50 10C53 39 61 47 90 50 61 53 53 61 50 90 47 61 39 53 10 50 39 47 47 39 50 10Z"
+            :fill="paint('metal-' + piece.name)"
+            stroke="#c6a265"
+            stroke-width="2"
+          />
+          <path
             class="christmas-ornaments__glint"
             :d="
               piece.name === 'star'
                 ? 'M63 40q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8Z'
-                : 'M26 31q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7Z'
+                : piece.name === 'spark'
+                  ? 'M50 34 55 45 66 50 55 55 50 66 45 55 34 50 45 45Z'
+                  : 'M26 31q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7Z'
             "
             fill="#fff0cb"
           />
@@ -304,17 +344,17 @@ onUnmounted(() => media?.revert())
 }
 
 @media (max-width: 1279px) {
-  .christmas-ornaments__piece--satin {
+  .christmas-ornaments--hero .christmas-ornaments__piece--satin {
     display: none;
   }
 }
 
 @media (max-width: 950px) {
-  .christmas-ornaments__group--left {
+  .christmas-ornaments--hero .christmas-ornaments__group--left {
     display: none;
   }
 
-  .christmas-ornaments__piece--star {
+  .christmas-ornaments--hero .christmas-ornaments__piece--star {
     --size: 31px;
     --thread: 22px;
     right: 23px;
@@ -322,11 +362,119 @@ onUnmounted(() => media?.revert())
 }
 
 @media (max-width: 600px) {
-  .christmas-ornaments__piece--star {
+  .christmas-ornaments--hero .christmas-ornaments__piece--star {
     --size: 22px;
     --thread: 11px;
     right: 13px;
     opacity: 0.83;
+  }
+}
+
+.christmas-ornaments__piece--spark::before,
+.christmas-ornaments--process .christmas-ornaments__piece--star::before {
+  content: none;
+}
+
+.christmas-ornaments--collection .christmas-ornaments__group {
+  top: 0;
+}
+
+.christmas-ornaments--collection .christmas-ornaments__piece--frost {
+  --size: 34px;
+  --thread: 14px;
+  inset-inline: auto var(--public-gutter);
+  opacity: 0.8;
+}
+
+.christmas-ornaments--collection .christmas-ornaments__piece--spark {
+  --size: 16px;
+  --thread: 0px;
+  top: 33px;
+  right: calc(var(--public-gutter) + 37px);
+}
+
+.christmas-ornaments--process .christmas-ornaments__piece--star {
+  --size: 43px;
+  --thread: 0px;
+  top: 27px;
+  inset-inline: 3px auto;
+}
+
+.christmas-ornaments--process .christmas-ornaments__piece--spark {
+  --size: 19px;
+  --thread: 0px;
+  top: 19px;
+  left: 53px;
+}
+
+.christmas-ornaments--final {
+  overflow: hidden;
+}
+
+.christmas-ornaments--final .christmas-ornaments__piece--lattice {
+  --size: clamp(48px, 5.3vw, 82px);
+  --thread: 27px;
+  left: max(15px, calc(50% - 570px));
+}
+
+.christmas-ornaments--final .christmas-ornaments__piece--spark {
+  --size: 19px;
+  --thread: 0px;
+  top: 85px;
+  left: max(82px, calc(50% - 472px));
+  opacity: 0.8;
+}
+
+.christmas-ornaments--final .christmas-ornaments__piece--satin {
+  --size: clamp(46px, 5vw, 76px);
+  --thread: 17px;
+  right: max(18px, calc(50% - 570px));
+  opacity: 0.95;
+}
+
+.christmas-ornaments--final .christmas-ornaments__piece--star {
+  --size: 38px;
+  --thread: 61px;
+  right: max(68px, calc(50% - 482px));
+}
+
+@media (max-width: 950px) {
+  .christmas-ornaments--final .christmas-ornaments__piece--lattice {
+    --size: 38px;
+    --thread: 11px;
+    left: var(--public-gutter);
+  }
+
+  .christmas-ornaments--final .christmas-ornaments__piece--star {
+    --size: 29px;
+    --thread: 21px;
+    right: var(--public-gutter);
+  }
+
+  .christmas-ornaments--final
+    :is(.christmas-ornaments__piece--satin, .christmas-ornaments__piece--spark) {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .christmas-ornaments--collection .christmas-ornaments__piece--frost {
+    display: none;
+  }
+
+  .christmas-ornaments--collection .christmas-ornaments__piece--spark {
+    top: 21px;
+    right: var(--public-gutter);
+  }
+
+  .christmas-ornaments--process .christmas-ornaments__piece--star {
+    display: none;
+  }
+
+  .christmas-ornaments--process .christmas-ornaments__piece--spark {
+    --size: 16px;
+    top: 21px;
+    inset-inline: auto var(--public-gutter);
   }
 }
 </style>

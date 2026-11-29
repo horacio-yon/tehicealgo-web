@@ -435,6 +435,24 @@
   background: var(--public-callout-accent) !important;
   color: var(--public-on-callout-accent) !important;
 }
+.gift-store--christmas :is(#collection, .gift-final, .gift-process) {
+  position: relative;
+  isolation: isolate;
+}
+.gift-process-ornaments {
+  position: relative;
+  height: 102px;
+  margin-top: 35px;
+}
+@media (max-width: 720px) {
+  .gift-process-ornaments {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    margin: 0;
+    pointer-events: none;
+  }
+}
 [data-theme='dark'] .scene-orbit {
   opacity: 0.25;
 }
