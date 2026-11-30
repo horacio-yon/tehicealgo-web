@@ -10,6 +10,7 @@ import {
   watch,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import Message from 'primevue/message'
 import { useLocale } from '@/core/i18n.js'
 import {
@@ -31,9 +32,17 @@ const ChristmasOrnaments = defineAsyncComponent(
 defineProps({ christmasActive: Boolean })
 
 const { t, locale } = useLocale()
+const { t: translateNamed } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const route = useRoute()
 const collectionStatePrefix = 'te-hice.catalog-collection.'
+const pageSizes = [6, 12, 24]
+
+function pageSize(value) {
+  return Array.isArray(value)
+    ? pageSizes[0]
+    : (pageSizes.find((size) => String(size) === String(value)) ?? pageSizes[0])
+}
 
 function routeString(value) {
   return typeof value === 'string' ? value : ''
@@ -68,6 +77,7 @@ function readCollectionState(slug) {
     return {
       filters: normalizedFilters(state.filters),
       page: pageNumber(state.page),
+      perPage: pageSize(state.perPage),
       scrollY: Number.isFinite(state.scrollY) && state.scrollY >= 0 ? state.scrollY : 0,
       focusSlug: typeof state.focusSlug === 'string' ? state.focusSlug : slug,
     }
@@ -81,18 +91,13 @@ function currentTemplateSlug() {
 }
 
 const initialState = readCollectionState(currentTemplateSlug())
-const routeTags = route.query['tags[]'] ?? route.query.tags
-const filters = reactive({
-  ...normalizedFilters({
-    q: routeString(route.query.q),
-    category: routeString(route.query.category),
-    tier: routeString(route.query.tier),
-    sort: routeString(route.query.sort),
-    tags: routeTags,
-  }),
-  ...(initialState?.filters || {}),
-})
+function filtersFromQuery(query) {
+  return normalizedFilters({ ...query, tags: query['tags[]'] ?? query.tags })
+}
+
+const filters = reactive(initialState?.filters ?? filtersFromQuery(route.query))
 const page = ref(initialState?.page || pageNumber(route.query.page))
+const perPage = ref(initialState?.perPage ?? pageSize(route.query.per_page))
 const categories = ref([])
 const tags = ref([])
 const templates = ref([])
@@ -105,15 +110,28 @@ const error = ref('')
 const detailError = ref('')
 const fieldErrors = ref({})
 const resultsContainer = ref(null)
-const resultsMinHeight = ref(480)
+const pageItems = computed(() => {
+  const last = meta.value?.last_page ?? 1
+  const current = meta.value?.current_page ?? 1
+  if (last <= 5) return Array.from({ length: last }, (_, index) => index + 1)
+  const start = Math.min(Math.max(current - 1, 2), last - 3)
+  const end = start + 2
+  return [
+    1,
+    ...(start > 2 ? ['start-gap'] : []),
+    start,
+    start + 1,
+    end,
+    ...(end < last - 1 ? ['end-gap'] : []),
+    last,
+  ]
+})
 const publicCategories = computed(() =>
   categories.value
     .map((category) => ({ ...category, publicLabel: publicCategoryLabel(category) }))
     .filter((category) => category.publicLabel),
 )
-const advancedFilterCount = computed(
-  () => Number(Boolean(filters.tier)) + Number(filters.sort !== 'latest') + filters.tags.length,
-)
+const advancedFilterCount = computed(() => Number(Boolean(filters.tier)) + filters.tags.length)
 const creatingGuestGift = ref(false)
 const createGuestError = ref('')
 const checkoutConfirmation = ref(null)
@@ -126,6 +144,48 @@ let detailRequest = 0
 let searchTimer = null
 let lastLoadedFiltersKey = ''
 let lastLoadedPage = 0
+let syncingFilters = false
+
+function syncFiltersFromRoute() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = null
+  syncingFilters = true
+  Object.assign(filters, filtersFromQuery(route.query))
+  syncingFilters = false
+  perPage.value = pageSize(route.query.per_page)
+}
+
+function collectionQuery(values, currentPage, size) {
+  const { q, category, tier, sort, tags: selectedTags } = normalizedFilters(values)
+  return {
+    q: q.trim() || undefined,
+    category: category || undefined,
+    tier: tier || undefined,
+    sort: sort === 'latest' ? undefined : sort,
+    'tags[]': selectedTags.length ? selectedTags : undefined,
+    page: currentPage === 1 ? undefined : String(currentPage),
+    per_page: size === pageSizes[0] ? undefined : String(size),
+  }
+}
+
+async function navigateCollection(currentPage, size = perPage.value, replace = false) {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = null
+  const to = { path: '/catalog', query: collectionQuery(filters, currentPage, size) }
+  if (router.resolve(to).fullPath === route.fullPath) {
+    syncFiltersFromRoute()
+    await load(currentPage)
+    return
+  }
+  await router[replace ? 'replace' : 'push'](to)
+}
+
+async function selectPage(currentPage) {
+  if (currentPage === page.value || loading.value) return
+  await navigateCollection(currentPage)
+  resultsContainer.value?.focus({ preventScroll: true })
+  resultsContainer.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
 
 function publicCategoryLabel(category) {
   if (typeof category?.public_name === 'string' && category.public_name.trim()) {
@@ -162,8 +222,9 @@ function displayPrice(price) {
 
 function saveCollectionState(slug) {
   const snapshot = {
-    filters: normalizedFilters(filters),
+    filters: filtersFromQuery(route.query),
     page: pageNumber(meta.value?.current_page, page.value),
+    perPage: pageSize(route.query.per_page),
     scrollY: window.scrollY,
     focusSlug: slug,
   }
@@ -200,14 +261,11 @@ async function restoreCollection(slug) {
   detailLoading.value = false
   detailOpenedFromCollection = false
 
-  if (snapshot) {
-    Object.assign(filters, snapshot.filters)
-    page.value = snapshot.page
-  }
+  syncFiltersFromRoute()
 
   pendingCollectionRestore = { snapshot, request }
-  const filtersKey = JSON.stringify(normalizedFilters(filters))
-  const restoredPage = pageNumber(page.value)
+  const filtersKey = JSON.stringify([normalizedFilters(filters), perPage.value])
+  const restoredPage = pageNumber(route.query.page)
   if (!hasLoadedList || filtersKey !== lastLoadedFiltersKey || restoredPage !== lastLoadedPage) {
     await load(restoredPage)
   }
@@ -218,11 +276,8 @@ async function restoreCollection(slug) {
 }
 
 async function load(pageToLoad = 1) {
-  resultsMinHeight.value = Math.max(
-    resultsMinHeight.value,
-    resultsContainer.value?.offsetHeight || 0,
-  )
   const requestedFilters = normalizedFilters(filters)
+  const requestedSize = perPage.value
   const requestedPage = pageNumber(pageToLoad)
   page.value = requestedPage
   const request = ++listRequest
@@ -233,13 +288,17 @@ async function load(pageToLoad = 1) {
     const result = await catalogService.list({
       ...requestedFilters,
       page: requestedPage,
-      per_page: 12,
+      per_page: requestedSize,
     })
     if (request !== listRequest) return
+    if (!detailSlug.value && result.meta?.last_page && requestedPage > result.meta.last_page) {
+      void navigateCollection(result.meta.last_page, requestedSize, true)
+      return
+    }
     templates.value = result.data
     meta.value = result.meta
     page.value = pageNumber(result.meta?.current_page, page.value)
-    lastLoadedFiltersKey = JSON.stringify(requestedFilters)
+    lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize])
     lastLoadedPage = page.value
   } catch (failure) {
     if (request !== listRequest) return
@@ -311,7 +370,10 @@ function closeDetail() {
     router.back()
     return
   }
-  const query = { ...route.query }
+  const snapshot = readCollectionState(detailSlug.value)
+  const query = snapshot
+    ? collectionQuery(snapshot.filters, snapshot.page, snapshot.perPage)
+    : { ...route.query }
   delete query.template
   router.replace({ path: '/catalog', query })
 }
@@ -322,30 +384,36 @@ function clearFilters() {
 }
 
 function applyFilters() {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = null
-  page.value = 1
-  void load(1)
+  void navigateCollection(1)
 }
 
 function selectCategory(slug) {
   filters.category = filters.category === slug ? '' : slug
-  page.value = 1
-  void load(1)
+  applyFilters()
 }
 
 function scheduleSearch() {
+  if (syncingFilters) return
   listRequest++
   loading.value = false
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     searchTimer = null
-    page.value = 1
-    void load(1)
+    void navigateCollection(1, perPage.value, true)
   }, 280)
 }
 
 watch(() => filters.q, scheduleSearch, { flush: 'sync' })
+
+watch(
+  () => route.fullPath,
+  (_, previous) => {
+    if (route.path !== '/catalog' || detailSlug.value || router.resolve(previous).query.template)
+      return
+    syncFiltersFromRoute()
+    void load(pageNumber(route.query.page))
+  },
+)
 
 watch(
   () => route.query.template,
@@ -356,6 +424,8 @@ watch(
       return
     }
 
+    if (searchTimer) clearTimeout(searchTimer)
+    searchTimer = null
     const requested = templateForCheckoutReturn([], slug)
     const request = ++detailRequest
     pendingCollectionRestore = null
@@ -410,7 +480,7 @@ onUnmounted(() => {
 <template>
   <section
     class="catalog public-container public-section"
-    :class="{ 'catalog--detail': detailSlug }"
+    :class="{ 'catalog--detail': detailSlug, 'catalog--christmas': christmasActive }"
     :aria-labelledby="detailSlug ? undefined : 'catalog-title'"
     :aria-label="detailSlug ? t('catalog.detailAria') : undefined"
   >
@@ -504,13 +574,6 @@ onUnmounted(() => {
                   <option value="premium">{{ t('For sale') }}</option>
                 </select></label
               >
-              <label class="catalog-sort"
-                >{{ t('Sort by')
-                }}<select v-model="filters.sort" name="sort">
-                  <option value="latest">{{ t('catalog.sortLatest') }}</option>
-                  <option value="name">{{ t('Name') }}</option>
-                </select></label
-              >
               <fieldset v-if="tags.length" class="catalog-tags">
                 <legend>{{ t('catalog.tagFilters') }}</legend>
                 <label v-for="tag in tags" :key="tag.id"
@@ -525,6 +588,9 @@ onUnmounted(() => {
               <button type="submit" class="catalog-apply-filters">
                 {{ t('catalog.applyFilters') }}
               </button>
+              <button type="button" class="text-button" @click="clearFilters">
+                {{ t('Clear filters') }}
+              </button>
             </form>
           </details>
         </div>
@@ -534,70 +600,89 @@ onUnmounted(() => {
         <p v-for="(messages, field) in fieldErrors" :key="field">
           {{ messages.map((message) => t(message)).join(' ') }}
         </p>
-        <button @click="load()">{{ t('Try again') }}</button>
+        <button @click="load(page)">{{ t('Try again') }}</button>
       </div>
       <p v-if="loading" class="catalog-status" role="status">{{ t('catalog.loading') }}</p>
-      <div
-        ref="resultsContainer"
-        class="catalog-results"
-        :style="{ minHeight: resultsMinHeight + 'px' }"
-        :aria-busy="loading"
-      >
+      <div ref="resultsContainer" class="catalog-results" tabindex="-1" :aria-busy="loading">
         <div class="catalog-resultbar">
           <span role="status" aria-live="polite">{{
             t('catalog.availableCount', Number(meta?.total || 0))
-          }}</span><button
-            type="button"
-            :disabled="loading"
-            class="text-button"
-            @click="clearFilters"
-          >
-            {{ t('Clear filters') }}
-          </button>
+          }}</span>
+          <div class="catalog-result-controls">
+            <label>
+              {{ t('Sort by') }}
+              <select v-model="filters.sort" name="sort" @change="applyFilters">
+                <option value="latest">{{ t('catalog.sortLatest') }}</option>
+                <option value="name">{{ t('Name') }}</option>
+              </select>
+            </label>
+            <label>
+              {{ t('catalog.pageSize') }}
+              <select
+                :value="perPage"
+                name="per_page"
+                @change="navigateCollection(1, Number($event.target.value))"
+              >
+                <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
+              </select>
+            </label>
+          </div>
         </div>
-        <div v-if="templates.length" class="template-grid">
-          <article v-for="template in templates" :key="template.id" class="template-card">
-            <PublicTemplateArtwork :template="template" />
-            <div class="template-card-body">
-              <div class="template-card-meta">
-                <span class="template-category-label">{{ commercialCategoryLabel(template) }}</span>
-                <span
-                  v-if="typeof template.is_premium === 'boolean'"
-                  class="template-classification"
-                  >{{ template.is_premium ? t('Premium') : t('Free') }}</span
-                >
-              </div>
-              <div class="template-title">
-                <h2>
-                  <a
-                    :href="
-                      router.resolve({ path: '/catalog', query: { template: template.slug } }).href
-                    "
-                    :data-template-detail-trigger="template.slug"
-                    @click="openTemplate(template, $event)"
-                    @auxclick="saveCollectionState(template.slug)"
-                    @contextmenu="saveCollectionState(template.slug)"
-                    >{{ template.name }}</a
+        <div v-if="loading" class="template-grid" aria-hidden="true">
+          <div v-for="item in perPage" :key="item" class="catalog-skeleton">
+            <div></div>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+        <Transition name="catalog-results">
+          <div v-if="templates.length && !error" v-show="!loading" class="template-grid">
+            <article v-for="template in templates" :key="template.id" class="template-card">
+              <PublicTemplateArtwork :template="template" />
+              <div class="template-card-body">
+                <div class="template-card-meta">
+                  <span class="template-category-label">{{
+                    commercialCategoryLabel(template)
+                  }}</span>
+                  <span
+                    v-if="typeof template.is_premium === 'boolean'"
+                    class="template-classification"
+                    >{{ template.is_premium ? t('Premium') : t('Free') }}</span
                   >
-                </h2>
+                </div>
+                <div class="template-title">
+                  <h2>
+                    <a
+                      :href="
+                        router.resolve({ path: '/catalog', query: { template: template.slug } })
+                          .href
+                      "
+                      :data-template-detail-trigger="template.slug"
+                      @click="openTemplate(template, $event)"
+                      @auxclick="saveCollectionState(template.slug)"
+                      @contextmenu="saveCollectionState(template.slug)"
+                      >{{ template.name }}</a
+                    >
+                  </h2>
+                </div>
+                <p>{{ giftCardDescription(template) }}</p>
+                <div class="template-card-bottom">
+                  <strong class="template-card-price">{{
+                    template.is_premium === false
+                      ? t('Free')
+                      : template.prices.length
+                        ? displayPrice(template.prices[0])
+                        : t('Pricing unavailable')
+                  }}</strong>
+                  <span class="template-card-detail" aria-hidden="true">
+                    {{ t('catalog.viewDetail') }} <span aria-hidden="true">→</span>
+                  </span>
+                </div>
               </div>
-              <strong class="template-card-price">{{
-                template.is_premium === false
-                  ? t('Free')
-                  : template.prices.length
-                    ? displayPrice(template.prices[0])
-                    : t('Pricing unavailable')
-              }}</strong>
-              <p>{{ giftCardDescription(template) }}</p>
-              <div class="template-card-bottom">
-                <span class="template-card-detail" aria-hidden="true">
-                  {{ t('catalog.viewDetail') }} <span aria-hidden="true">→</span>
-                </span>
-              </div>
-            </div>
-          </article>
-        </div>
-        <div v-else-if="!loading && !error" class="catalog-empty">
+            </article>
+          </div>
+        </Transition>
+        <div v-if="!templates.length && !loading && !error" class="catalog-empty">
           <h2>{{ t('No templates found.') }}</h2>
           <p>
             {{
@@ -613,16 +698,45 @@ onUnmounted(() => {
           class="catalog-pagination"
           :aria-label="t('Catalog pages')"
         >
-          <button :disabled="meta.current_page <= 1" @click="load(meta.current_page - 1)">
-            <span aria-hidden="true">←</span> {{ t('catalog.previous') }}</button
-          ><span>{{ t('Page') }} {{ meta.current_page }} {{ t('of') }} {{ meta.last_page }}</span
-          ><button
-            :disabled="meta.current_page >= meta.last_page"
-            @click="load(meta.current_page + 1)"
+          <button
+            type="button"
+            :disabled="loading || meta.current_page <= 1"
+            :aria-label="t('catalog.previous')"
+            @click="selectPage(meta.current_page - 1)"
           >
-            {{ t('catalog.next') }} <span aria-hidden="true">→</span>
+            <i class="pi pi-angle-left" aria-hidden="true"></i>
+          </button>
+          <template v-for="item in pageItems" :key="item">
+            <button
+              v-if="typeof item === 'number'"
+              type="button"
+              :disabled="loading"
+              :aria-label="translateNamed('catalog.pageNumber', { page: item })"
+              :aria-current="item === meta.current_page ? 'page' : undefined"
+              @click="selectPage(item)"
+            >
+              {{ item }}
+            </button>
+            <span v-else class="catalog-page-gap" aria-hidden="true">&hellip;</span>
+          </template>
+          <button
+            type="button"
+            :disabled="loading || meta.current_page >= meta.last_page"
+            :aria-label="t('catalog.next')"
+            @click="selectPage(meta.current_page + 1)"
+          >
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
           </button>
         </nav>
+        <p v-if="!loading && meta?.total && templates.length" class="catalog-range" role="status">
+          {{
+            translateNamed('catalog.resultRange', {
+              from: meta.from ?? (meta.current_page - 1) * perPage + 1,
+              to: meta.to ?? (meta.current_page - 1) * perPage + templates.length,
+              total: meta.total,
+            })
+          }}
+        </p>
       </div>
     </div>
     <TemplateExperienceDetail
