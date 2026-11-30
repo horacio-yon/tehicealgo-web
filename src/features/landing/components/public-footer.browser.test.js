@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createBrowserViteServer } from '../../../../tests/vite.js'
 import test from 'node:test'
 
 const projectRoot = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -192,7 +192,7 @@ test(
       return
     }
 
-    const vite = await createServer({
+    const vite = await createBrowserViteServer(context, {
       configFile: join(projectRoot, 'vite.config.js'),
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },
@@ -316,7 +316,6 @@ test(
         browser.kill()
         await Promise.race([once(browser, 'exit'), delay(3_000)])
       }
-      await vite.close()
       await rm(profilePath, { recursive: true, force: true })
     }
   },

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
-import { createServer } from 'vite'
+import { createBrowserViteServer } from '../../../../tests/vite.js'
 
 async function waitFor(check, description) {
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -122,7 +122,7 @@ test(
     if (!chromium)
       return context.skip('Set CHROMIUM_PATH or install Chromium for this browser check.')
 
-    const vite = await createServer({
+    const vite = await createBrowserViteServer(context, {
       logLevel: 'error',
       server: {
         host: '127.0.0.1',
@@ -133,7 +133,6 @@ test(
         },
       },
     })
-    context.after(() => vite.close())
     await vite.listen()
 
     const profile = await mkdtemp(join(tmpdir(), 'te-hice-catalog-chromium-'))

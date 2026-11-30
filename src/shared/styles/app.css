@@ -2,6 +2,11 @@
 @import './style.css' layer(legacy);
 @import './platform.css' layer(legacy);
 
+.p-paginator button {
+  width: auto;
+  flex: 0 0 auto;
+}
+
 :root {
   --app-page-background: var(--p-surface-100);
   --app-surface-card: var(--p-surface-0);

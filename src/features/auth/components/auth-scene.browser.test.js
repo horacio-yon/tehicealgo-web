@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
-import { createServer } from 'vite'
+import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
 test(
@@ -12,11 +12,10 @@ test(
     if (!page) return
     const { send, evaluate } = page
 
-    const vite = await createServer({
+    const vite = await createBrowserViteServer(context, {
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0 },
     })
-    context.after(() => vite.close())
     await vite.listen()
 
     await send('Page.enable')

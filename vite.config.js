@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 // https://vite.dev/config/
 export default defineConfig({
+  cacheDir: 'node_modules/.vite-dev',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

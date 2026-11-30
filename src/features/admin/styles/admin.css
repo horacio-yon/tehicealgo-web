@@ -255,6 +255,7 @@ body:has(.admin-shell) {
   line-height: 1.7;
 }
 .admin-shell .p-button {
+  width: auto;
   text-decoration: none;
 }
 .admin-shell .p-button-label {
@@ -307,6 +308,7 @@ body:has(.admin-shell) {
 }
 .admin-shell .p-datatable-thead > tr > th {
   background: var(--p-surface-50);
+  border-color: color-mix(in srgb, var(--p-content-border-color) 45%, transparent);
   font-size: 10px;
   color: var(--p-text-muted-color);
   font-weight: 650;
@@ -314,6 +316,7 @@ body:has(.admin-shell) {
   padding: 13px 20px;
 }
 .admin-shell .p-datatable-tbody > tr > td {
+  border-color: color-mix(in srgb, var(--p-content-border-color) 45%, transparent);
   padding: 15px 20px;
 }
 .admin-shell .p-paginator {
@@ -322,6 +325,10 @@ body:has(.admin-shell) {
   justify-content: flex-end;
   min-height: 68px;
   font-size: 12px;
+}
+.admin-shell .p-datatable-paginator-bottom,
+.admin-shell .p-datatable-paginator-bottom > .p-paginator {
+  border: 0;
 }
 .admin-shell .p-paginator button {
   min-width: 32px;
@@ -433,6 +440,10 @@ body:has(.admin-shell) {
   font-size: 13px;
   line-height: 1.5;
 }
+form.admin-editor-form {
+  display: block;
+  margin: 0;
+}
 .editor-section-heading {
   display: flex;
   gap: 12px;
@@ -475,6 +486,11 @@ body:has(.admin-shell) {
 .form-field > label {
   font-size: 12px;
   font-weight: 550;
+}
+.admin-editor-form label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
 }
 .form-field > label > span {
   color: var(--p-red-500);
