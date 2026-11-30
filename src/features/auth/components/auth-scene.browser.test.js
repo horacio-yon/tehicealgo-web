@@ -1,93 +1,16 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { createServer } from 'vite'
-
-async function waitFor(check, description) {
-  for (let attempt = 0; attempt < 150; attempt++) {
-    const result = await check()
-    if (result) return result
-    await delay(40)
-  }
-  throw new Error('Timed out waiting for ' + description)
-}
-
-async function findChromium() {
-  if (process.env.CHROMIUM_PATH) {
-    await access(process.env.CHROMIUM_PATH)
-    return process.env.CHROMIUM_PATH
-  }
-  const paths = [
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    join(process.env.ProgramFiles || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'),
-  ]
-  for (const path of paths) {
-    if (
-      await access(path).then(
-        () => true,
-        () => false,
-      )
-    )
-      return path
-  }
-  return undefined
-}
-
-async function connect(port) {
-  const page = await waitFor(async () => {
-    const response = await fetch('http://127.0.0.1:' + port + '/json/list').catch(() => null)
-    return response?.ok && (await response.json()).find(({ type }) => type === 'page')
-  }, 'Chromium page')
-  const socket = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true })
-    socket.addEventListener('error', reject, { once: true })
-  })
-  let id = 0
-  const pending = new Map()
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data)
-    const request = pending.get(message.id)
-    if (!request) return
-    pending.delete(message.id)
-    if (message.error) request.reject(new Error(message.error.message))
-    else request.resolve(message.result)
-  })
-  socket.addEventListener('close', () => {
-    for (const request of pending.values()) request.reject(new Error('Chromium closed'))
-    pending.clear()
-  })
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      pending.set(++id, { resolve, reject })
-      socket.send(JSON.stringify({ id, method, params }))
-    })
-  const evaluate = async (expression) => {
-    const result = await send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description)
-    return result.result.value
-  }
-  return { send, evaluate, close: () => socket.close() }
-}
+import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
 test(
   'auth scene conceals the note until the gift opens and respects playback preferences',
   { timeout: 45_000 },
   async (context) => {
-    const chromium = await findChromium()
-    if (!chromium)
-      return context.skip('Set CHROMIUM_PATH or install Chromium to run the auth scene test.')
+    const page = await openChromiumPage(context)
+    if (!page) return
+    const { send, evaluate } = page
 
     const vite = await createServer({
       logLevel: 'error',
@@ -96,37 +19,6 @@ test(
     context.after(() => vite.close())
     await vite.listen()
 
-    const profile = await mkdtemp(join(tmpdir(), 'te-hice-auth-chromium-'))
-    const browser = spawn(
-      chromium,
-      [
-        '--headless=new',
-        '--no-sandbox',
-        '--disable-gpu',
-        '--remote-debugging-port=0',
-        '--user-data-dir=' + profile,
-        'about:blank',
-      ],
-      { stdio: 'ignore', windowsHide: true },
-    )
-    const stopped = new Promise((resolve) => {
-      browser.once('exit', resolve)
-      browser.once('error', resolve)
-    })
-    context.after(async () => {
-      browser.kill()
-      await stopped
-      await rm(profile, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 })
-    })
-    const port = await waitFor(
-      async () =>
-        (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split(
-          '\n',
-        )[0],
-      'Chromium remote debugging port',
-    )
-    const { send, evaluate, close } = await connect(port)
-    context.after(close)
     await send('Page.enable')
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `

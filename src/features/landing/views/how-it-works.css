@@ -8,7 +8,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding-block: clamp(64px, 8vw, 108px) clamp(70px, 8vw, 104px);
+  padding-block: clamp(48px, 5vw, 72px) clamp(40px, 4.5vw, 64px);
   color: var(--how-ink);
   background:
     radial-gradient(ellipse at 9% 42%, rgb(205 181 222 / 20%), transparent 33%),
@@ -215,7 +215,7 @@
 
 @media (max-width: 560px) {
   .how-it-works {
-    padding-block: 58px 68px;
+    padding-block: 42px 34px;
   }
 
   .how-it-works__heading {

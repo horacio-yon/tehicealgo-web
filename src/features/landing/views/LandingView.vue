@@ -5,6 +5,8 @@ import { useLocale } from '@/core/i18n.js'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateArtwork.vue'
 import HowItWorksSection from '@/features/landing/components/HowItWorksSection.vue'
+import HomePlansPromo from '@/features/landing/components/HomePlansPromo.vue'
+import HomeFaq from '@/features/landing/components/HomeFaq.vue'
 const ChristmasHero = defineAsyncComponent(
   () => import('@/features/landing/components/seasonal/christmas/ChristmasHero.vue'),
 )
@@ -19,6 +21,7 @@ const { t, locale } = useLocale()
 const route = useRoute()
 const templates = ref([])
 const howSection = ref(null)
+const collectionGrid = ref(null)
 const loading = ref(true)
 const error = ref('')
 const g = (key) => t('gifts.' + key)
@@ -44,6 +47,54 @@ async function load() {
   }
 }
 onMounted(load)
+watch(
+  collectionGrid,
+  async (grid, _, onCleanup) => {
+    if (!grid || !globalThis.IntersectionObserver) return
+    let disposed = false
+    let motion
+    onCleanup(() => {
+      disposed = true
+      motion?.revert()
+    })
+
+    const { gsap } = await import('gsap').catch(() => ({}))
+    if (disposed || !gsap || !grid.isConnected) return
+
+    motion = gsap.matchMedia()
+    motion.add('(prefers-reduced-motion: no-preference)', (context) => {
+      let observing = true
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (!observing) return
+          const visible = entries
+            .filter((entry) => entry.isIntersecting)
+            .map(({ target }) => target)
+          visible.forEach((card) => observer.unobserve(card))
+          const cards = visible.filter((card) => !card.contains(document.activeElement))
+          if (!cards.length) return
+          context.add(() => {
+            gsap.from(cards, {
+              opacity: 0.35,
+              y: 16,
+              duration: 0.52,
+              stagger: 0.085,
+              ease: 'power2.out',
+              clearProps: 'opacity,transform',
+            })
+          })
+        },
+        { threshold: 0.12 },
+      )
+      for (const card of grid.children) observer.observe(card)
+      return () => {
+        observing = false
+        observer.disconnect()
+      }
+    })
+  },
+  { flush: 'post' },
+)
 watch(
   [howSection, () => route.hash, loading],
   ([section, hash, collectionLoading], _, onCleanup) => {
@@ -99,79 +150,75 @@ watch(
     <div class="gift-ribbon">
       <span aria-hidden="true">✳</span>{{ g('ribbon') }}<span aria-hidden="true">✳</span>
     </div>
-    <section id="collection" class="gift-section public-container">
+    <section
+      id="collection"
+      class="gift-section gift-collection public-container"
+      aria-labelledby="collection-title"
+    >
       <ChristmasOrnaments v-if="christmasActive" placement="collection" />
       <div class="gift-section-heading">
         <div>
           <span class="gift-kicker">{{ g('collectionLabel') }}</span>
-          <h2>{{ g('collectionTitle') }}</h2>
+          <h2 id="collection-title">{{ g('collectionTitle') }}</h2>
           <p>{{ g('collectionIntro') }}</p>
         </div>
-        <a class="gift-text-link" href="/catalog">{{ g('all') }} ↗</a>
+        <a class="gift-collection-all" href="/catalog">
+          {{ g('all') }} <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+        </a>
       </div>
       <p v-if="loading" class="gift-state" role="status">{{ g('loading') }}</p>
       <div v-else-if="error" class="gift-state" role="alert">
         <p>{{ t(error) }}</p>
         <button class="gift-button" @click="load">{{ t('Try again') }} ↻</button>
       </div>
-      <div v-else-if="templates.length" class="gift-products">
-        <RouterLink
-          v-for="item in templates"
-          :key="item.id"
-          class="gift-product"
-          :to="{ path: '/catalog', query: { template: item.slug } }"
-          :aria-label="`${g('details')}: ${item.name}`"
-          ><PublicTemplateArtwork :template="item" variant="home" />
-          <div class="gift-product-info">
-            <div>
-              <span v-if="item.category?.public_name" class="gift-product-category">{{
-                item.category.public_name
-              }}</span>
-              <h3>{{ item.name }}</h3>
+      <ul v-else-if="templates.length" ref="collectionGrid" class="gift-products" role="list">
+        <li v-for="item in templates" :key="item.id">
+          <RouterLink
+            class="gift-product"
+            :to="{ path: '/catalog', query: { template: item.slug } }"
+            :aria-labelledby="`collection-detail-${item.id} collection-name-${item.id}`"
+            :aria-describedby="`collection-description-${item.id} collection-price-${item.id}`"
+          >
+            <PublicTemplateArtwork :template="item" variant="home" />
+            <div class="gift-product-info">
+              <span v-if="item.category?.public_name" class="gift-product-category">
+                {{ item.category.public_name }}
+              </span>
+              <h3 :id="`collection-name-${item.id}`">{{ item.name }}</h3>
+              <p :id="`collection-description-${item.id}`" class="gift-description">
+                {{ giftCardDescription(item) }}
+              </p>
+              <div class="gift-product-footer">
+                <span :id="`collection-price-${item.id}`" class="gift-product-price">{{
+                  item.is_premium
+                    ? item.prices?.[0]
+                      ? t(formatPrice(item.prices[0], locale === 'es' ? 'es-PE' : 'en-US'))
+                      : t('Pricing unavailable')
+                    : t('Free')
+                }}</span>
+                <span :id="`collection-detail-${item.id}`" class="gift-discover">
+                  {{ g('details') }}
+                  <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+                </span>
+              </div>
             </div>
-            <span>{{
-              item.is_premium
-                ? item.prices?.[0]
-                  ? t(formatPrice(item.prices[0], locale === 'es' ? 'es-PE' : 'en-US'))
-                  : t('Pricing unavailable')
-                : t('Free')
-            }}</span>
-          </div>
-          <p class="gift-description">{{ giftCardDescription(item) }}</p>
-          <span class="gift-discover"
-            >{{ g('details') }} <span aria-hidden="true">↗</span></span
-          ></RouterLink
-        >
-      </div>
+          </RouterLink>
+        </li>
+      </ul>
       <p v-else class="gift-state">{{ t('No templates found.') }}</p>
     </section>
     <section id="how" ref="howSection" class="how-anchor" tabindex="-1">
       <HowItWorksSection :christmas-active="christmasActive" />
     </section>
-    <section v-if="plansAvailable" id="plans" class="gift-section gift-plans public-container">
-      <div>
-        <span class="gift-kicker">{{ g('plansLabel') }}</span>
-        <h2>{{ g('plansTitle') }}</h2>
-        <p>{{ g('plansBody') }}</p>
-      </div>
-      <div class="gift-plan-list">
-        <a class="gift-pricing-card" href="/pricing"
-          ><span>{{ g('plansLabel') }}</span
-          ><strong>{{ g('viewPlans') }}</strong
-          ><small>{{ g('pricingNote') }}</small
-          ><i aria-hidden="true">↗</i></a
-        >
-      </div>
+    <section
+      v-if="plansAvailable"
+      id="plans"
+      class="home-plans-anchor public-container"
+      aria-labelledby="home-plans-title"
+    >
+      <HomePlansPromo :christmas-active="christmasActive" />
     </section>
-    <section class="gift-section gift-faq public-container">
-      <h2>{{ g('faqTitle') }}</h2>
-      <div>
-        <details v-for="n in [1, 2, 3]" :key="n">
-          <summary>{{ g('q' + n) }}<span aria-hidden="true">+</span></summary>
-          <p>{{ g('a' + n) }}</p>
-        </details>
-      </div>
-    </section>
+    <HomeFaq :christmas-active="christmasActive" />
     <section class="gift-final">
       <ChristmasOrnaments v-if="christmasActive" placement="final" />
       <span aria-hidden="true">✳</span>
@@ -182,46 +229,4 @@ watch(
 </template>
 
 <style src="./gift-landing.css"></style>
-<style scoped>
-.gift-pricing-card {
-  position: relative;
-  display: grid;
-  gap: 14px;
-  min-height: 150px;
-  align-content: center;
-  padding: 28px 60px 28px 25px;
-  border: 1px solid var(--public-border);
-  border-radius: 12px;
-  color: var(--public-text);
-  background: var(--public-soft);
-}
-.gift-pricing-card:hover {
-  transform: translateY(-3px);
-}
-.gift-pricing-card:focus-visible {
-  outline: 3px solid var(--public-accent);
-  outline-offset: 5px;
-}
-.gift-pricing-card > span {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: var(--public-muted);
-}
-.gift-pricing-card > strong {
-  font: 26px var(--public-display-font);
-}
-.gift-pricing-card > small {
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--public-muted);
-}
-.gift-pricing-card > i {
-  position: absolute;
-  right: 24px;
-  top: calc(50% - 10px);
-  font-style: normal;
-  font-size: 24px;
-  color: var(--public-accent);
-}
-</style>
+<style src="./gift-collection.css"></style>

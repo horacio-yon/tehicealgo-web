@@ -1,0 +1,257 @@
+.home-plans-anchor {
+  margin-block-start: clamp(22px, 2.8vw, 40px);
+  margin-block-end: clamp(42px, 5vw, 76px);
+  scroll-margin-top: var(--public-anchor-offset);
+}
+
+.home-plans {
+  --plans-accent: var(--public-accent);
+  --plans-spark: var(--public-accent);
+  --plans-border: var(--public-border);
+  --plans-cta-bg: var(--public-accent);
+  --plans-cta-text: var(--public-on-accent);
+  --plans-cta-hover: var(--public-accent-hover);
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 48px);
+  padding: clamp(24px, 4vw, 64px);
+  border: 1px solid var(--plans-border);
+  border-radius: clamp(18px, 2.5vw, 32px);
+  background:
+    radial-gradient(
+      ellipse at 79% 46%,
+      color-mix(in srgb, var(--public-accent) 13%, transparent),
+      transparent 56%
+    ),
+    linear-gradient(
+      140deg,
+      var(--public-surface),
+      color-mix(in srgb, var(--public-soft) 74%, var(--public-surface))
+    );
+  box-shadow: 0 18px 42px -38px color-mix(in srgb, var(--public-text) 50%, transparent);
+}
+
+.home-plans--christmas {
+  --plans-border: color-mix(in srgb, var(--public-gold) 30%, var(--public-border));
+  --plans-spark: var(--public-gold);
+  --plans-cta-bg: var(--public-christmas-champagne);
+  --plans-cta-text: var(--public-on-christmas-champagne);
+  --plans-cta-hover: #f6e7c6;
+}
+
+.home-plans__copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.home-plans .home-plans__label {
+  color: var(--plans-spark);
+}
+
+.home-plans h2 {
+  max-width: 22ch;
+  margin: 12px 0 15px;
+  color: var(--public-text);
+  font: 400 clamp(32px, 3.35vw, 53px) / 1.06 var(--public-display-font);
+  letter-spacing: -0.047em;
+  text-wrap: balance;
+}
+
+.home-plans h2 > span {
+  display: block;
+  text-wrap: balance;
+}
+
+.home-plans h2 em {
+  display: block;
+  margin-top: 0.1em;
+  color: var(--plans-accent);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.home-plans__intro,
+.home-plans__options p {
+  margin: 0;
+  color: var(--public-muted);
+}
+
+.home-plans__intro {
+  max-width: 47ch;
+  font-size: clamp(14px, 1.2vw, 16px);
+  line-height: 1.65;
+}
+
+.home-plans__options {
+  display: grid;
+  gap: 14px;
+  max-width: 440px;
+  margin: 21px 0 25px;
+  padding: 17px 0 0;
+  border-top: 1px solid var(--plans-border);
+  list-style: none;
+}
+
+.home-plans__options li {
+  display: grid;
+  grid-template-columns: 23px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.home-plans__options i {
+  padding-top: 3px;
+  color: var(--plans-spark);
+  font-size: 17px;
+}
+
+.home-plans__options strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--public-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.home-plans__options p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.home-plans__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 47px;
+  padding: 11px 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--plans-cta-bg);
+  color: var(--plans-cta-text);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 220ms ease;
+}
+
+.home-plans__cta:hover {
+  background: var(--plans-cta-hover);
+}
+
+.home-plans__cta:focus-visible {
+  outline: 2px solid var(--plans-accent);
+  outline-offset: 4px;
+}
+
+.home-plans__cta i {
+  font-size: 12px;
+}
+
+.home-plans__artwork {
+  min-width: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 53% 49%,
+    color-mix(in srgb, var(--plans-spark) 13%, transparent),
+    transparent 66%
+  );
+}
+
+.home-plans-art {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.home-plans-art__orbit {
+  stroke: var(--plans-accent);
+  stroke-opacity: 0.31;
+}
+
+.home-plans-art__orbit circle {
+  fill: var(--plans-accent);
+  stroke: none;
+  opacity: 0.34;
+}
+
+.home-plans-art__spark {
+  fill: var(--plans-spark);
+  opacity: 0.77;
+}
+
+.home-plans-art__snow {
+  stroke: var(--plans-spark);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.58;
+}
+
+.home-plans-art__imprint {
+  font: 700 10px var(--public-body-font);
+  letter-spacing: 2.5px;
+  opacity: 0.82;
+  text-transform: uppercase;
+}
+
+.home-plans-art__inscription {
+  font: italic 400 31px var(--public-display-font);
+  letter-spacing: -0.55px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-plans__cta i {
+    transition: transform 220ms ease;
+  }
+
+  .home-plans__cta:hover i {
+    transform: translate(2px, -2px);
+  }
+}
+
+@media (max-width: 740px) {
+  .home-plans {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    background:
+      radial-gradient(
+        ellipse at 60% 83%,
+        color-mix(in srgb, var(--plans-accent) 14%, transparent),
+        transparent 52%
+      ),
+      linear-gradient(140deg, var(--public-surface), var(--public-soft));
+  }
+
+  .home-plans h2 {
+    max-width: 18ch;
+  }
+
+  .home-plans__artwork {
+    width: min(100%, 410px);
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 440px) {
+  .home-plans-anchor {
+    margin-block-start: 18px;
+  }
+
+  .home-plans h2 {
+    font-size: clamp(28px, 9.4vw, 40px);
+  }
+
+  .home-plans__cta {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-plans__cta {
+    transition: none;
+  }
+}

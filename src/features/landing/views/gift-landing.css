@@ -213,115 +213,6 @@
   font-size: 14px;
   line-height: 1.8;
 }
-.gift-section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 25px;
-  margin-bottom: 35px;
-}
-.gift-products {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 38px 24px;
-}
-.gift-product {
-  min-width: 0;
-}
-.gift-product:hover {
-  transform: translateY(-5px);
-}
-.gift-product-art {
-  position: relative;
-  min-height: 290px;
-  padding: 23px;
-  background: var(--public-art-lilac);
-  color: var(--public-art-lilac-ink);
-  border-radius: 9px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.gift-palette-1 {
-  background: var(--public-art-rose);
-  color: var(--public-art-rose-ink);
-}
-.gift-palette-2 {
-  background: var(--public-art-olive);
-  color: var(--public-art-olive-ink);
-}
-.gift-category {
-  align-self: flex-start;
-  font-size: 10px;
-  padding: 7px 10px;
-  border: 1px solid #ffffff80;
-  border-radius: 20px;
-  background: #ffffff40;
-}
-.product-flower {
-  position: absolute;
-  right: 20px;
-  top: 60px;
-  font-size: 130px;
-  opacity: 0.19;
-  line-height: 1;
-}
-.gift-product-art > strong {
-  font: 32px/1.15 var(--public-display-font);
-  margin: auto 0 28px;
-  position: relative;
-  max-width: 85%;
-  overflow-wrap: anywhere;
-  padding-top: 35px;
-}
-.gift-product-art > small {
-  font-size: 8px;
-  letter-spacing: 0.3px;
-}
-.product-arrow {
-  position: absolute;
-  right: 18px;
-  bottom: 18px;
-  width: 30px;
-  height: 30px;
-  background: #ffffff70;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-}
-.gift-product-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  padding-top: 17px;
-}
-.gift-product-info h3 {
-  font-size: 15px;
-  margin: 0;
-}
-.gift-product-info > span {
-  font-size: 12px;
-  white-space: nowrap;
-}
-.gift-description {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin: 9px 0;
-}
-.gift-discover {
-  font-size: 11px;
-  font-weight: 600;
-  display: block;
-  margin-top: 12px;
-}
-.gift-state {
-  padding: 40px;
-  border: 1px dashed var(--public-border);
-  border-radius: 12px;
-}
 .how-anchor {
   scroll-margin-top: var(--public-anchor-offset);
 }
@@ -333,54 +224,6 @@
 }
 .gift-availability i {
   margin-top: 5px;
-}
-.gift-plans {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 100px;
-  border-bottom: 1px solid var(--public-border);
-}
-.gift-plan-list article {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--public-border);
-}
-.gift-plan-list h3 {
-  font: 24px var(--public-display-font);
-  margin: 0;
-}
-.gift-plan-list span {
-  font-size: 11px;
-  color: var(--public-muted);
-}
-.gift-faq {
-  display: grid;
-  grid-template-columns: 1fr 1.1fr;
-  gap: 90px;
-}
-.gift-faq h2 {
-  max-width: 300px;
-}
-.gift-faq details {
-  border-bottom: 1px solid var(--public-border);
-  padding: 22px 0;
-}
-.gift-faq summary {
-  cursor: pointer;
-  font-size: 14px;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-}
-.gift-faq summary::-webkit-details-marker {
-  display: none;
-}
-.gift-faq details[open] summary span {
-  transform: rotate(45deg);
 }
 .gift-final {
   text-align: center;
@@ -401,7 +244,7 @@
   background: var(--public-callout-accent) !important;
   color: var(--public-on-callout-accent) !important;
 }
-.gift-store--christmas :is(#collection, .gift-final) {
+.gift-store--christmas .gift-final {
   position: relative;
   isolation: isolate;
 }
@@ -411,10 +254,6 @@
 @media (max-width: 1000px) {
   .gift-hero {
     gap: 10px;
-  }
-  .gift-faq,
-  .gift-plans {
-    gap: 35px;
   }
   .gift-scene {
     min-height: 440px;
@@ -427,9 +266,6 @@
   }
   .gift-scene .scene-sticker {
     right: -10px;
-  }
-  .gift-products {
-    gap: 24px 16px;
   }
 }
 @media (max-width: 720px) {
@@ -452,43 +288,12 @@
     text-align: center;
     font-size: 11px;
   }
-  .gift-products {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .gift-section {
     padding-top: 55px;
     padding-bottom: 55px;
   }
-  .gift-section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .gift-plans,
-  .gift-faq {
-    grid-template-columns: 1fr;
-    gap: 25px;
-  }
-  .gift-faq h2 {
-    max-width: none;
-  }
-  .gift-plans .gift-text-link {
-    margin-top: 15px;
-  }
-  .gift-product-art {
-    min-height: 260px;
-  }
-  .gift-product-info {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .gift-product-art > strong {
-    font-size: 27px;
-  }
 }
 @media (max-width: 420px) {
-  .gift-products {
-    grid-template-columns: 1fr;
-  }
   .gift-scene {
     min-height: 420px;
   }
@@ -539,74 +344,6 @@
 .gift-section {
   padding-block: 62px;
 }
-.gift-product:focus-visible {
-  border-radius: 10px;
-  outline: 3px solid var(--public-accent);
-  outline-offset: 5px;
-}
-.gift-discover {
-  color: var(--public-accent);
-  text-decoration: none;
-}
-.gift-product:hover .gift-discover {
-  color: var(--public-accent-hover);
-}
-
-.gift-product {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--public-text);
-}
-
-.gift-product:focus-visible {
-  outline-color: color-mix(in srgb, var(--public-accent) 65%, transparent);
-}
-
-.gift-product-info > div {
-  min-width: 0;
-}
-
-.gift-product-category {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--public-accent);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.gift-product-info > span {
-  color: var(--public-text);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.gift-description {
-  min-height: 42px;
-  margin: 9px 0 2px;
-  line-height: 1.55 !important;
-}
-
-.gift-discover {
-  min-height: 42px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 7px;
-}
-
-.gift-product:hover .gift-discover,
-.gift-product:focus-visible .gift-discover {
-  color: var(--public-accent-hover);
-}
-
-[data-theme='dark'] .gift-product-category {
-  color: var(--public-accent);
-}
-
 @media (max-width: 720px) {
   .gift-hero {
     padding-top: 22px;
@@ -623,9 +360,7 @@
     transition: none;
   }
 
-  .gift-product:hover,
-  .gift-button:hover,
-  .gift-pricing-card:hover {
+  .gift-button:hover {
     transform: none;
   }
 }
