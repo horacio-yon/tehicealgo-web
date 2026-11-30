@@ -24,7 +24,7 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 20px 32px;
-  margin-bottom: clamp(24px, 3.5vw, 42px);
+  margin-bottom: clamp(15px, 2vw, 27px);
   padding-bottom: clamp(17px, 2vw, 25px);
   border-bottom: 1px solid var(--collection-border);
 }
@@ -68,42 +68,181 @@
   font-size: 12px;
 }
 
-.gift-products {
+.gift-coverflow {
+  position: relative;
+  isolation: isolate;
+}
+
+.gift-coverflow::before {
+  position: absolute;
+  z-index: -1;
+  inset: 2% 8% 10%;
+  background:
+    radial-gradient(
+      ellipse at 50% 58%,
+      color-mix(in srgb, var(--collection-accent) 19%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      ellipse at 50% 72%,
+      color-mix(in srgb, var(--public-callout) 15%, transparent),
+      transparent 72%
+    );
+  content: '';
+  pointer-events: none;
+}
+
+.gift-cover-stage {
+  --cover-mode: desktop;
+  --cover-width: clamp(280px, 31%, 350px);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(16px, 2.1vw, 28px);
+  grid-template-columns: minmax(0, var(--cover-width));
+  justify-content: center;
   margin: 0;
-  padding: 0;
+  padding: 16px 0 40px;
+  overflow-x: clip;
+  perspective: 1200px;
+  perspective-origin: 50% 48%;
   list-style: none;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 
-.gift-products > li {
-  min-width: 0;
-}
-
-.gift-products > li:focus-within {
-  opacity: 1 !important;
-  transform: none !important;
-}
-
-.gift-product {
+.gift-cover-card {
+  position: relative;
+  grid-area: 1 / 1;
   display: flex;
-  height: 100%;
+  min-width: 0;
   flex-direction: column;
+  visibility: hidden;
+  overflow: hidden;
   border: 1px solid var(--collection-border);
   border-radius: 18px;
   background: var(--public-surface);
   color: var(--public-text);
-  box-shadow: 0 14px 28px -22px color-mix(in srgb, var(--public-callout) 42%, transparent);
-  transition:
-    transform 260ms ease,
-    border-color 260ms ease,
-    box-shadow 260ms ease;
+  box-shadow: 0 12px 36px -22px color-mix(in srgb, var(--public-callout) 56%, transparent);
+  backface-visibility: hidden;
 }
 
-.gift-product .public-template-artwork--home {
+.gift-cover-card.is-current {
+  visibility: visible;
+  border-color: color-mix(in srgb, var(--collection-accent) 62%, var(--collection-border));
+  box-shadow: 0 23px 36px -23px color-mix(in srgb, var(--public-callout) 70%, transparent);
+}
+
+.gift-cover-card .public-template-artwork--home {
   flex: none;
   border-radius: 17px 17px 0 0;
+}
+
+.gift-cover-card:not(.is-current) {
+  cursor: pointer;
+}
+
+.gift-cover-stage.is-dragging,
+.gift-cover-stage.is-dragging * {
+  cursor: grabbing;
+}
+
+.gift-cover-card .gift-product {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.gift-cover-card .gift-product:focus-visible {
+  outline-offset: -4px;
+}
+
+.gift-cover-controls {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.3vw, 15px);
+  margin: -12px auto 0;
+}
+
+.gift-cover-controls .gift-cover-arrow,
+.gift-cover-controls .gift-cover-dot {
+  display: grid;
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0;
+  place-items: center;
+  color: var(--collection-accent);
+  cursor: pointer;
+}
+
+.gift-cover-controls .gift-cover-arrow {
+  min-width: 44px;
+  border: 1px solid color-mix(in srgb, var(--collection-accent) 45%, var(--collection-border));
+  border-radius: 50%;
+  background: var(--public-surface);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.gift-cover-controls .gift-cover-arrow:hover {
+  border-color: var(--collection-accent);
+  background: var(--public-soft);
+}
+
+.gift-cover-pages {
+  display: flex;
+  justify-content: center;
+}
+
+.gift-cover-controls .gift-cover-dot {
+  min-width: clamp(26px, 5vw, 33px);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.gift-cover-dot > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--public-control-border);
+  transition:
+    width 220ms ease,
+    background-color 220ms ease;
+}
+
+.gift-cover-dot:is(:hover, [aria-current]) > span {
+  background: var(--collection-accent);
+}
+
+.gift-cover-dot[aria-current] > span {
+  width: 21px;
+}
+
+.gift-coverflow:focus-visible,
+.gift-cover-controls button:focus-visible {
+  outline: 2px solid var(--collection-accent);
+  outline-offset: 3px;
+}
+
+.gift-collection .gift-cover-hint {
+  margin: 3px 0 0;
+  color: var(--public-muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+.gift-cover-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .gift-product-info {
@@ -189,11 +328,7 @@
   outline-offset: 4px;
 }
 
-.gift-product:is(:hover, :focus-visible) {
-  border-color: var(--collection-accent);
-}
-
-.gift-product:is(:hover, :focus-visible) .gift-discover i {
+.gift-cover-card.is-current:is(:hover, :focus-within) .gift-discover i {
   background: color-mix(in srgb, var(--collection-accent) 18%, var(--public-surface));
 }
 
@@ -206,19 +341,19 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .gift-product:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 18px 36px -21px color-mix(in srgb, var(--public-callout) 55%, transparent);
+  .gift-cover-card.is-current:hover .public-template-artwork > img {
+    transform: scale(1.035);
   }
 
-  .gift-product:hover .gift-discover i {
+  .gift-cover-card.is-current:hover .gift-discover i {
     transform: translate(2px, -2px);
   }
 }
 
-@media (max-width: 940px) {
-  .gift-products {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1100px) {
+  .gift-cover-stage {
+    --cover-mode: tablet;
+    --cover-width: min(330px, 58%);
   }
 }
 
@@ -232,13 +367,23 @@
     align-items: flex-start;
   }
 
-  .gift-products {
-    grid-template-columns: minmax(0, 1fr);
+  .gift-cover-stage {
+    --cover-mode: mobile;
+    --cover-width: min(315px, 78%);
+    padding-block: 10px 34px;
+  }
+
+  .gift-cover-card .gift-product-info {
+    padding: 13px 14px;
+  }
+
+  .gift-cover-card .gift-description {
+    margin-block: 7px 11px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gift-collection .gift-discover i {
+  .gift-collection :is(.gift-discover i, .gift-cover-arrow, .gift-cover-dot > span) {
     transition: none;
   }
 }
