@@ -28,7 +28,7 @@ export const catalogService = {
     ),
   planAvailability: () => api('/api/v1/plans/availability'),
   plans: (locale = 'es') => api('/api/v1/plans?locale=' + encodeURIComponent(locale)),
-  categories: () => api('/api/v1/categories?per_page=48'),
+  categories: (page = 1) => api('/api/v1/categories?per_page=48&page=' + page),
   tags: () => api('/api/v1/tags?per_page=48'),
 }
 

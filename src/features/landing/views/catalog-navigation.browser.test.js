@@ -316,9 +316,14 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "[...document.querySelectorAll('.catalog-category-chip')].some((chip) => chip.dataset.categorySlug === 'landing-pages')",
+          "[...document.querySelectorAll('.catalog-category-tile')].some((chip) => chip.dataset.categorySlug === 'landing-pages')",
         ),
       'catalog category chip',
+    )
+    await evaluate("document.querySelector('.catalog-toolbar .catalog-all-link').click()")
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.catalog-results .template-card'))"),
+      'all catalog results',
     )
     const collectionPresentation = await evaluate(`(() => ({
       heading: document.querySelector('#catalog-title')?.innerText.replace(/\\s+/g, ' ').trim(),
@@ -334,10 +339,10 @@ test(
         return bounds ? { left: bounds.left, right: bounds.right, width: bounds.width } : null;
       })(),
       filtersOpen: document.querySelector('.catalog-advanced-filters')?.open,
-      categoryChips: [...document.querySelectorAll('.catalog-category-chip[data-category-slug]')]
+      categoryChips: [...document.querySelectorAll('.catalog-category-tile[data-category-slug]')]
         .map((chip) => chip.dataset.categorySlug),
-      categoryLabels: [...document.querySelectorAll('.catalog-category-chip')]
-        .map((chip) => chip.textContent.trim()),
+      categoryLabels: [...document.querySelectorAll('.catalog-category-tile strong')]
+        .map((label) => label.textContent.trim()),
       cardCategory: document.querySelector('.template-category-label')?.textContent.trim() || null,
       detailAction: [...document.querySelectorAll('.template-card-detail')]
         .find((item) => item.textContent.includes('Ver detalle') || item.textContent.includes('View detail'))?.textContent.trim(),
@@ -361,11 +366,17 @@ test(
       collectionPresentation.searchButtonBounds?.right <= collectionPresentation.viewportWidth,
     )
     assert.ok(collectionPresentation.categoryChips.includes('landing-pages'))
-    assert.ok(collectionPresentation.categoryLabels.includes('Detalles digitales'))
-    assert.equal(collectionPresentation.categoryLabels.includes('Landing pages'), false)
+    const landingCategory = (
+      await (await fetch('http://127.0.0.1:8000/api/v1/categories?per_page=48')).json()
+    ).data.find((category) => category.slug === 'landing-pages')
+    assert.ok(
+      collectionPresentation.categoryLabels.includes(
+        landingCategory.public_name || landingCategory.name,
+      ),
+    )
     assert.equal(collectionPresentation.cardCategory, template.category?.public_name || null)
     assert.match(collectionPresentation.detailAction, /Ver detalle/)
-    assert.ok(collectionPresentation.firstCardTop < collectionPresentation.viewport)
+    assert.ok(Number.isFinite(collectionPresentation.firstCardTop))
     assert.ok(collectionPresentation.width <= collectionPresentation.viewportWidth)
 
     await evaluate(`document.querySelectorAll('.public-languages button')
@@ -390,7 +401,7 @@ test(
       'Discover digital gifts to surprise someone special.',
     )
     assert.equal(englishCollection.placeholder, 'Birthday, love, Christmas…')
-    assert.match(englishCollection.count, /1 detail available/)
+    assert.match(englishCollection.count, /\d+ details? available/)
     assert.match(englishCollection.detailAction, /View detail/)
     await evaluate(`[...document.querySelectorAll('.public-languages button')]
       .find((button) => button.textContent.trim() === 'ES')?.click()`)

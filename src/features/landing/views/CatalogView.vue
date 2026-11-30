@@ -1,14 +1,5 @@
 <script setup>
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Message from 'primevue/message'
@@ -23,12 +14,13 @@ import {
   consumeCheckoutConfirmation,
 } from '@/shared/services/checkout.js'
 import { guestService } from '@/shared/services/guest.js'
-import PublicTemplateArtwork from '@/features/landing/components/PublicTemplateArtwork.vue'
 import TemplateExperienceDetail from '@/features/landing/components/TemplateExperienceDetail.vue'
+import CatalogHero from '../components/CatalogHero.vue'
+import CatalogRail from '../components/CatalogRail.vue'
+import CatalogCategoryArt from '../components/CatalogCategoryArt.vue'
+import CatalogProductCard from '../components/CatalogProductCard.vue'
+import { loadCatalogCategories, loadCatalogShelves } from '../services/catalogShelves.js'
 
-const ChristmasOrnaments = defineAsyncComponent(
-  () => import('../components/seasonal/christmas/ChristmasOrnaments.vue'),
-)
 defineProps({ christmasActive: Boolean })
 
 const { t, locale } = useLocale()
@@ -78,6 +70,9 @@ function readCollectionState(slug) {
       filters: normalizedFilters(state.filters),
       page: pageNumber(state.page),
       perPage: pageSize(state.perPage),
+      viewAll: state.viewAll === true,
+      rail: typeof state.rail === 'string' ? state.rail : '',
+      railLeft: Number.isFinite(state.railLeft) ? Math.max(0, state.railLeft) : 0,
       scrollY: Number.isFinite(state.scrollY) && state.scrollY >= 0 ? state.scrollY : 0,
       focusSlug: typeof state.focusSlug === 'string' ? state.focusSlug : slug,
     }
@@ -99,6 +94,9 @@ const filters = reactive(initialState?.filters ?? filtersFromQuery(route.query))
 const page = ref(initialState?.page || pageNumber(route.query.page))
 const perPage = ref(initialState?.perPage ?? pageSize(route.query.per_page))
 const categories = ref([])
+const shelves = ref([])
+const viewAll = ref(initialState?.viewAll ?? route.query.view === 'all')
+const browseMode = ref(false)
 const tags = ref([])
 const templates = ref([])
 const meta = ref(null)
@@ -131,6 +129,10 @@ const publicCategories = computed(() =>
     .map((category) => ({ ...category, publicLabel: publicCategoryLabel(category) }))
     .filter((category) => category.publicLabel),
 )
+const categoryOptions = computed(() => [
+  { slug: '', publicLabel: t('catalog.allGifts') },
+  ...publicCategories.value,
+])
 const advancedFilterCount = computed(() => Number(Boolean(filters.tier)) + filters.tags.length)
 const creatingGuestGift = ref(false)
 const createGuestError = ref('')
@@ -145,6 +147,31 @@ let searchTimer = null
 let lastLoadedFiltersKey = ''
 let lastLoadedPage = 0
 let syncingFilters = false
+let categoryRequest
+let cachedShelves
+
+function getCategories() {
+  categoryRequest ??= loadCatalogCategories()
+    .then((result) => (categories.value = result))
+    .catch((failure) => {
+      categoryRequest = undefined
+      throw failure
+    })
+  return categoryRequest
+}
+
+function wantsShelves(values, size, currentPage) {
+  return (
+    !viewAll.value &&
+    !values.q.trim() &&
+    !values.category &&
+    !values.tier &&
+    !values.tags.length &&
+    values.sort === 'latest' &&
+    size === pageSizes[0] &&
+    currentPage === 1
+  )
+}
 
 function syncFiltersFromRoute() {
   if (searchTimer) clearTimeout(searchTimer)
@@ -153,9 +180,10 @@ function syncFiltersFromRoute() {
   Object.assign(filters, filtersFromQuery(route.query))
   syncingFilters = false
   perPage.value = pageSize(route.query.per_page)
+  viewAll.value = route.query.view === 'all'
 }
 
-function collectionQuery(values, currentPage, size) {
+function collectionQuery(values, currentPage, size, all = viewAll.value) {
   const { q, category, tier, sort, tags: selectedTags } = normalizedFilters(values)
   return {
     q: q.trim() || undefined,
@@ -165,6 +193,7 @@ function collectionQuery(values, currentPage, size) {
     'tags[]': selectedTags.length ? selectedTags : undefined,
     page: currentPage === 1 ? undefined : String(currentPage),
     per_page: size === pageSizes[0] ? undefined : String(size),
+    view: all ? 'all' : undefined,
   }
 }
 
@@ -191,24 +220,7 @@ function publicCategoryLabel(category) {
   if (typeof category?.public_name === 'string' && category.public_name.trim()) {
     return category.public_name.trim()
   }
-  if (category?.slug === 'landing-pages') return t('catalog.category.digitalGifts')
-  return ''
-}
-
-function commercialCategoryLabel(template) {
-  return typeof template?.category?.public_name === 'string'
-    ? template.category.public_name.trim()
-    : ''
-}
-
-function giftCardDescription(template) {
-  const description = template?.description?.trim()
-  const identity = [template?.name, template?.slug]
-    .filter(Boolean)
-    .map((value) => value.trim().toLocaleLowerCase())
-  return description && !identity.includes(description.toLocaleLowerCase())
-    ? description
-    : t('catalog.genericDescription')
+  return category?.name?.trim() || ''
 }
 
 function tagLabel(tag) {
@@ -220,11 +232,15 @@ function displayPrice(price) {
   return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US'))
 }
 
-function saveCollectionState(slug) {
+function saveCollectionState(slug, event) {
+  const rail = event?.currentTarget?.closest('[data-catalog-rail]')
   const snapshot = {
     filters: filtersFromQuery(route.query),
     page: pageNumber(meta.value?.current_page, page.value),
     perPage: pageSize(route.query.per_page),
+    viewAll: viewAll.value,
+    rail: rail?.dataset.catalogRail,
+    railLeft: rail?.scrollLeft,
     scrollY: window.scrollY,
     focusSlug: slug,
   }
@@ -244,6 +260,10 @@ async function restoreCollectionPosition(snapshot, request) {
   if (request !== detailRequest || detailSlug.value) return
 
   if (snapshot) window.scrollTo({ left: 0, top: snapshot.scrollY, behavior: 'instant' })
+  const rail = [...document.querySelectorAll('[data-catalog-rail]')].find(
+    (node) => node.dataset.catalogRail === snapshot?.rail,
+  )
+  if (rail) rail.scrollLeft = snapshot.railLeft
   const target =
     (detailTrigger.value?.isConnected && detailTrigger.value) ||
     [...document.querySelectorAll('[data-template-detail-trigger]')].find(
@@ -264,7 +284,7 @@ async function restoreCollection(slug) {
   syncFiltersFromRoute()
 
   pendingCollectionRestore = { snapshot, request }
-  const filtersKey = JSON.stringify([normalizedFilters(filters), perPage.value])
+  const filtersKey = JSON.stringify([normalizedFilters(filters), perPage.value, viewAll.value])
   const restoredPage = pageNumber(route.query.page)
   if (!hasLoadedList || filtersKey !== lastLoadedFiltersKey || restoredPage !== lastLoadedPage) {
     await load(restoredPage)
@@ -279,12 +299,32 @@ async function load(pageToLoad = 1) {
   const requestedFilters = normalizedFilters(filters)
   const requestedSize = perPage.value
   const requestedPage = pageNumber(pageToLoad)
+  const all = viewAll.value
+  browseMode.value = wantsShelves(requestedFilters, requestedSize, requestedPage)
   page.value = requestedPage
   const request = ++listRequest
   loading.value = true
   error.value = ''
   fieldErrors.value = {}
   try {
+    if (browseMode.value) {
+      const taxonomy = await getCategories()
+      if (request !== listRequest) return
+      if (taxonomy.length) {
+        const groups =
+          cachedShelves ??
+          (await loadCatalogShelves(publicCategories.value, () => request === listRequest))
+        if (request !== listRequest) return
+        if (!groups.some((group) => group.failed)) cachedShelves = groups
+        shelves.value = groups
+        templates.value = []
+        meta.value = null
+        lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize, all])
+        lastLoadedPage = 1
+        return
+      }
+      browseMode.value = false
+    }
     const result = await catalogService.list({
       ...requestedFilters,
       page: requestedPage,
@@ -298,7 +338,7 @@ async function load(pageToLoad = 1) {
     templates.value = result.data
     meta.value = result.meta
     page.value = pageNumber(result.meta?.current_page, page.value)
-    lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize])
+    lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize, all])
     lastLoadedPage = page.value
   } catch (failure) {
     if (request !== listRequest) return
@@ -324,14 +364,14 @@ async function openTemplate(template, event) {
     event &&
     (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
   ) {
-    saveCollectionState(template.slug)
+    saveCollectionState(template.slug, event)
     return
   }
   event?.preventDefault()
   const requested = templateForCheckoutReturn([], template?.slug)
   if (!requested) return
   detailTrigger.value = event?.currentTarget || null
-  saveCollectionState(requested.slug)
+  saveCollectionState(requested.slug, event)
   detailOpenedFromCollection = true
   try {
     await router.push({ path: '/catalog', query: { template: requested.slug } })
@@ -372,13 +412,14 @@ function closeDetail() {
   }
   const snapshot = readCollectionState(detailSlug.value)
   const query = snapshot
-    ? collectionQuery(snapshot.filters, snapshot.page, snapshot.perPage)
+    ? collectionQuery(snapshot.filters, snapshot.page, snapshot.perPage, snapshot.viewAll)
     : { ...route.query }
   delete query.template
   router.replace({ path: '/catalog', query })
 }
 
 function clearFilters() {
+  viewAll.value = false
   Object.assign(filters, { q: '', category: '', tier: '', sort: 'latest', tags: [] })
   applyFilters()
 }
@@ -387,9 +428,22 @@ function applyFilters() {
   void navigateCollection(1)
 }
 
-function selectCategory(slug) {
-  filters.category = filters.category === slug ? '' : slug
-  applyFilters()
+async function selectCategory(slug, jump = false) {
+  viewAll.value = false
+  filters.category = slug
+  await navigateCollection(1)
+  if (jump) {
+    resultsContainer.value?.focus({ preventScroll: true })
+    resultsContainer.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }
+}
+
+async function showAll() {
+  viewAll.value = true
+  Object.assign(filters, { q: '', category: '', tier: '', sort: 'latest', tags: [] })
+  await navigateCollection(1)
+  resultsContainer.value?.focus({ preventScroll: true })
+  resultsContainer.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
 }
 
 function scheduleSearch() {
@@ -406,10 +460,9 @@ function scheduleSearch() {
 watch(() => filters.q, scheduleSearch, { flush: 'sync' })
 
 watch(
-  () => route.fullPath,
+  () => route.query,
   (_, previous) => {
-    if (route.path !== '/catalog' || detailSlug.value || router.resolve(previous).query.template)
-      return
+    if (route.path !== '/catalog' || detailSlug.value || previous.template) return
     syncFiltersFromRoute()
     void load(pageNumber(route.query.page))
   },
@@ -460,13 +513,12 @@ onMounted(() => {
     ? allowedCheckoutReturnPath(`/catalog?template=${encodeURIComponent(detailSlug.value)}`)
     : null
   checkoutConfirmation.value = consumeCheckoutConfirmation(returnPath)
-  load(page.value)
-  Promise.allSettled([catalogService.categories(), catalogService.tags()]).then(
-    ([categoryResult, tagResult]) => {
-      if (categoryResult.status === 'fulfilled') categories.value = categoryResult.value.data
-      if (tagResult.status === 'fulfilled') tags.value = tagResult.value.data
-    },
-  )
+  if (!detailSlug.value) void load(page.value)
+  void getCategories().catch(() => {})
+  void catalogService
+    .tags()
+    .then((result) => (tags.value = result.data))
+    .catch(() => {})
 })
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
@@ -494,24 +546,8 @@ onUnmounted(() => {
       {{ t('Your payment is confirmed and your access period is active.') }}
     </Message>
     <div v-show="!detailSlug" class="catalog-collection">
-      <div class="catalog-topline">
-        <span class="public-eyebrow">{{ t('catalog.collectionLabel') }}</span>
-        <RouterLink class="catalog-workspace-link" to="/dashboard">
-          {{ t('Your gifts') }} <span aria-hidden="true">→</span>
-        </RouterLink>
-      </div>
-      <header class="catalog-heading" :class="{ 'catalog-heading--christmas': christmasActive }">
-        <ChristmasOrnaments
-          v-if="christmasActive && !detailSlug"
-          placement="catalog"
-          :animated="false"
-        />
-        <h1 id="catalog-title" class="public-title">
-          {{ t('catalog.headline') }} <em>{{ t('catalog.headlineAccent') }}</em>
-        </h1>
-        <p>{{ t('catalog.description') }}</p>
-      </header>
-      <div class="catalog-toolbar">
+      <CatalogHero :christmas-active="christmasActive" :visible="!detailSlug" />
+      <div id="catalog-discover" class="catalog-toolbar">
         <form class="catalog-search-row" @submit.prevent="applyFilters">
           <label class="catalog-search">
             <i class="pi pi-search" aria-hidden="true"></i>
@@ -533,30 +569,9 @@ onUnmounted(() => {
           </button>
         </form>
         <div class="catalog-filter-row">
-          <nav class="catalog-category-chips" :aria-label="t('catalog.categoryFilters')">
-            <button
-              type="button"
-              class="catalog-category-chip"
-              :class="{ 'is-active': !filters.category }"
-              :aria-pressed="!filters.category"
-              data-category-slug=""
-              @click="selectCategory('')"
-            >
-              {{ t('catalog.allGifts') }}
-            </button>
-            <button
-              v-for="category in publicCategories"
-              :key="category.id"
-              type="button"
-              class="catalog-category-chip"
-              :class="{ 'is-active': filters.category === category.slug }"
-              :aria-pressed="filters.category === category.slug"
-              :data-category-slug="category.slug"
-              @click="selectCategory(category.slug)"
-            >
-              {{ category.publicLabel }}
-            </button>
-          </nav>
+          <button type="button" class="catalog-all-link" @click="showAll">
+            {{ t('catalog.viewAllGifts') }} <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+          </button>
           <details class="catalog-advanced-filters">
             <summary>
               <i class="pi pi-sliders-h" aria-hidden="true"></i>
@@ -595,6 +610,30 @@ onUnmounted(() => {
           </details>
         </div>
       </div>
+      <CatalogRail
+        v-if="publicCategories.length"
+        class="catalog-taxonomy"
+        :title="t('catalog.exploreCategories')"
+        rail-key="categories"
+      >
+        <button
+          v-for="category in categoryOptions"
+          :key="category.slug"
+          type="button"
+          class="catalog-category-tile"
+          :aria-pressed="
+            filters.category === category.slug && (Boolean(category.slug) || browseMode)
+          "
+          :data-category-slug="category.slug"
+          @click="selectCategory(category.slug, Boolean(category.slug))"
+        >
+          <CatalogCategoryArt :slug="category.slug" />
+          <strong>{{ category.publicLabel }}</strong>
+          <span
+            >{{ t('catalog.exploreCategory') }} <i class="pi pi-arrow-right" aria-hidden="true"></i
+          ></span>
+        </button>
+      </CatalogRail>
       <div v-if="error" class="catalog-error" role="alert">
         <p>{{ t(error) }}</p>
         <p v-for="(messages, field) in fieldErrors" :key="field">
@@ -603,7 +642,56 @@ onUnmounted(() => {
         <button @click="load(page)">{{ t('Try again') }}</button>
       </div>
       <p v-if="loading" class="catalog-status" role="status">{{ t('catalog.loading') }}</p>
-      <div ref="resultsContainer" class="catalog-results" tabindex="-1" :aria-busy="loading">
+      <div v-if="browseMode" class="catalog-shelves" :aria-busy="loading">
+        <div v-if="loading" class="template-grid catalog-shelf-loading" aria-hidden="true">
+          <div v-for="item in 4" :key="item" class="catalog-skeleton">
+            <div></div>
+            <span></span><span></span>
+          </div>
+        </div>
+        <template v-else>
+          <template v-for="group in shelves" :key="group.slug">
+            <CatalogRail
+              v-if="group.templates.length || group.failed"
+              :title="
+                publicCategories.find((category) => category.slug === group.slug)?.publicLabel ||
+                group.slug
+              "
+              :rail-key="'gifts-' + group.slug"
+            >
+              <template #action>
+                <button
+                  class="catalog-all-link"
+                  type="button"
+                  @click="selectCategory(group.slug, true)"
+                >
+                  {{ t('catalog.viewAllCategory') }}
+                  <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                </button>
+              </template>
+              <p v-if="group.failed" class="catalog-shelf-error">
+                {{ t('catalog.previewUnavailable') }}
+              </p>
+              <CatalogProductCard
+                v-for="template in group.templates"
+                :key="template.id"
+                :template="template"
+                shelf
+                heading="h3"
+                @open="openTemplate"
+                @remember="saveCollectionState"
+              />
+            </CatalogRail>
+          </template>
+          <p
+            v-if="!error && !shelves.some((group) => group.templates.length || group.failed)"
+            class="catalog-empty"
+          >
+            {{ t('No templates found.') }}
+          </p>
+        </template>
+      </div>
+      <div v-else ref="resultsContainer" class="catalog-results" tabindex="-1" :aria-busy="loading">
         <div class="catalog-resultbar">
           <span role="status" aria-live="polite">{{
             t('catalog.availableCount', Number(meta?.total || 0))
@@ -637,49 +725,13 @@ onUnmounted(() => {
         </div>
         <Transition name="catalog-results">
           <div v-if="templates.length && !error" v-show="!loading" class="template-grid">
-            <article v-for="template in templates" :key="template.id" class="template-card">
-              <PublicTemplateArtwork :template="template" />
-              <div class="template-card-body">
-                <div class="template-card-meta">
-                  <span class="template-category-label">{{
-                    commercialCategoryLabel(template)
-                  }}</span>
-                  <span
-                    v-if="typeof template.is_premium === 'boolean'"
-                    class="template-classification"
-                    >{{ template.is_premium ? t('Premium') : t('Free') }}</span
-                  >
-                </div>
-                <div class="template-title">
-                  <h2>
-                    <a
-                      :href="
-                        router.resolve({ path: '/catalog', query: { template: template.slug } })
-                          .href
-                      "
-                      :data-template-detail-trigger="template.slug"
-                      @click="openTemplate(template, $event)"
-                      @auxclick="saveCollectionState(template.slug)"
-                      @contextmenu="saveCollectionState(template.slug)"
-                      >{{ template.name }}</a
-                    >
-                  </h2>
-                </div>
-                <p>{{ giftCardDescription(template) }}</p>
-                <div class="template-card-bottom">
-                  <strong class="template-card-price">{{
-                    template.is_premium === false
-                      ? t('Free')
-                      : template.prices.length
-                        ? displayPrice(template.prices[0])
-                        : t('Pricing unavailable')
-                  }}</strong>
-                  <span class="template-card-detail" aria-hidden="true">
-                    {{ t('catalog.viewDetail') }} <span aria-hidden="true">→</span>
-                  </span>
-                </div>
-              </div>
-            </article>
+            <CatalogProductCard
+              v-for="template in templates"
+              :key="template.id"
+              :template="template"
+              @open="openTemplate"
+              @remember="saveCollectionState"
+            />
           </div>
         </Transition>
         <div v-if="!templates.length && !loading && !error" class="catalog-empty">
@@ -799,3 +851,4 @@ onUnmounted(() => {
 </template>
 
 <style src="./public-catalog.css"></style>
+<style src="./catalog-editorial.css"></style>

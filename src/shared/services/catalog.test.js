@@ -52,7 +52,7 @@ test('validates a deep-linked template by slug independently of the current cata
   assert.match(view, /watch\(\s*\(\) => route\.query\.template/)
   assert.match(view, /templateForCheckoutReturn\(\[\], slug\)/)
   assert.match(view, /currentTemplateSlug\(\) === requested\.slug/)
-  assert.match(view, /saveCollectionState\(requested\.slug\)/)
+  assert.match(view, /saveCollectionState\(requested\.slug, event\)/)
   assert.match(view, /restoreCollection\(previous\)/)
   assert.match(view, /consumeCheckoutConfirmation\(returnPath\)/)
   assert.match(view, /checkoutConfirmation/)

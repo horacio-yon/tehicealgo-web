@@ -65,7 +65,7 @@ test(
     })
 
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
-    await send('Page.navigate', { url: origin + '/catalog' })
+    await send('Page.navigate', { url: origin + '/catalog?view=all' })
     await waitFor(
       () => evaluate("document.querySelectorAll('.catalog-skeleton').length === 6"),
       'six skeletons',
