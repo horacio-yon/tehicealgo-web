@@ -4,19 +4,35 @@ import { readFile, stat } from 'node:fs/promises'
 
 const source = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('the public footer keeps its destinations and adds the bilingual Codea credit', async () => {
+test('the footer preserves existing destinations and adds all four requested groups', async () => {
   const footer = await source('./PublicFooter.vue')
+  const logo = await source('../../../shared/components/BrandLogo.vue')
+  const router = await source('../../../router.js')
   const es = JSON.parse(await source('../../../core/locales/es.json'))
   const en = JSON.parse(await source('../../../core/locales/en.json'))
 
   assert.match(footer, /RouterLink to="\/catalog"/)
   assert.match(footer, /href="\/#how"/)
   assert.match(footer, /v-if="plansAvailable" to="\/pricing"/)
-  assert.match(footer, /RouterLink :to="accountPath"/)
-  assert.match(footer, /RouterLink to="\/terms"/)
+  assert.doesNotMatch(footer, /accountPath|public-footer-group--account/)
+  for (const path of ['terms', 'privacy', 'refunds']) {
+    assert.ok(footer.includes(`to="/${path}"`))
+    assert.match(router, new RegExp(`path: '/${path}'.*screen: '${path}'`))
+  }
+  assert.match(footer, /<!-- Temporarily hidden[\s\S]*to="\/complaints"[\s\S]*-->/)
+  assert.match(router, /path: '\/complaints'.*screen: 'complaints'/)
   assert.match(footer, /new Date\(\)\.getFullYear\(\)/)
-  assert.match(footer, /t\('publicFooter\.developedBy'\)/)
-  assert.match(footer, /t\('publicFooter\.codeaName'\)/)
+  assert.match(footer, /CookiePreferencesPanel v-model:visible/)
+  assert.match(footer, /<PublicPreferences \/>/)
+  assert.match(footer, /<BrandLogo id="footer-brand-name" size="large" \/>/)
+  assert.match(logo, /Te hice/)
+  assert.match(logo, /<em>\s*algo\s*<svg/)
+  assert.match(logo, /brand-logo-gift brand-glass" aria-hidden="true">\s*<svg/)
+  assert.doesNotMatch(logo, /pi-star-fill/)
+  assert.equal(es['publicFooter.manifesto'], 'UN DETALLE DIGITAL. UNA EMOCIÓN REAL.')
+  assert.equal(en['publicFooter.manifesto'], 'A DIGITAL DETAIL. A REAL EMOTION.')
+  assert.equal(es['publicFooter.belief'], 'Porque hay emociones que merecen algo diferente.')
+  assert.equal(en['publicFooter.belief'], 'Because some feelings deserve something different.')
   assert.equal(es['publicFooter.developedBy'], 'Desarrollado por')
   assert.equal(en['publicFooter.developedBy'], 'Developed by')
   assert.equal(es['publicFooter.codeaName'], 'Codea con Horacio')
@@ -26,77 +42,65 @@ test('the public footer keeps its destinations and adds the bilingual Codea cred
   )
 })
 
-test('the Codea image is not repeated to assistive technology and social icons are decorative', async () => {
+test('contact destinations are centralized, validated and left pending when not configured', async () => {
   const footer = await source('./PublicFooter.vue')
-  const creditStart = footer.indexOf('<div class="public-footer-credit">')
-  const creditEnd = footer.indexOf('<div class="public-footer-controls">', creditStart)
-  const credit = footer.slice(creditStart, creditEnd)
-  const socials = footer.match(
-    /<div class="public-footer-socials" aria-hidden="true">([\s\S]*?)<\/div>/,
-  )
+  const config = await source('../config/publicFooter.js')
 
-  assert.match(footer, /src="\/codea-con-horacio\.jpg"\s+alt=""/)
-  assert.match(footer, /t\('publicFooter\.codeaName'\)/)
-  assert.ok(credit.includes('public-footer-credit-copy'))
-  assert.ok(socials, 'social icon group should be hidden from assistive technology')
-  assert.match(credit, /public-footer-socials/)
-  assert.match(socials[1], /pi-instagram/)
-  assert.match(socials[1], /pi-tiktok/)
-  assert.match(socials[1], /pi-youtube/)
-  assert.match(socials[1], /pi-facebook/)
-  assert.doesNotMatch(credit, /<a\b|<button\b|href=|tabindex=/i)
-  assert.doesNotMatch(footer, /public-footer-brand-socials/)
-  assert.doesNotMatch(footer, /public-footer-star/)
+  assert.match(config, /VITE_BRAND_CONTACT_EMAIL/)
+  assert.match(config, /VITE_BRAND_CONTACT_PHONE/)
+  assert.match(config, /\|\| '\+51 934 717 356'/)
+  assert.match(config, /VITE_BRAND_INSTAGRAM_URL/)
+  assert.match(config, /VITE_BRAND_TIKTOK_URL/)
+  assert.match(config, /VITE_BRAND_YOUTUBE_URL/)
+  assert.match(config, /VITE_BRAND_FACEBOOK_URL/)
+  assert.match(config, /VITE_DEVELOPER_CHANNEL_URL/)
+  assert.match(config, /url\.protocol === 'https:'/)
+  assert.match(footer, /mailto:\$\{publicFooterConfig\.email\}/)
+  assert.match(footer, /tel:\$\{publicFooterConfig\.phone\.replace/)
+  assert.match(footer, /\.filter\(\(channel\) => channel\.href\)/)
+  assert.match(footer, /:is="channel\.href \? 'a' : 'span'"/)
+  assert.match(footer, /:rel="channel\.href \? 'noopener noreferrer' : undefined"/)
+  assert.doesNotMatch(footer, /public-footer-socials" aria-hidden/)
+  assert.doesNotMatch(footer, /codea-con-horacio.*instagram|public-footer-socials.*pi-instagram/s)
 })
 
-test('footer layout stays compact, token-based, and responsive without shrinking link targets', async () => {
+test('social buttons use the product palette with accessible hover, focus and pressed states', async () => {
+  const footer = await source('./PublicFooter.vue')
   const styles = await source('../../../layouts/public.css')
 
-  assert.match(styles, /\.public-footer-main\s*\{[^}]*grid-template-columns: repeat\(12/s)
-  assert.match(styles, /\.public-footer-main\s*\{[^}]*padding-block: 42px 34px/s)
-  assert.match(styles, /\.public-footer-bottom\s*\{[^}]*padding-block: 12px/s)
-  assert.match(styles, /\.public-footer-links a\s*\{[^}]*min-height: 44px/s)
-  assert.match(styles, /\.public-footer-credit-logo\s*\{[^}]*width: 32px/s)
-  assert.match(styles, /\.public-footer-credit-logo\s*\{[^}]*height: 32px/s)
-  assert.match(styles, /\.public-footer-credit-logo\s*\{[^}]*object-fit: cover/s)
-  assert.match(styles, /\.public-footer-credit-logo\s*\{[^}]*object-position: center/s)
-  assert.match(styles, /\.public-footer-credit-logo\s*\{[^}]*border-radius: 50%/s)
-  assert.match(
-    styles,
-    /\.public-footer-bottom \.public-footer-credit-copy > small\s*\{[^}]*font-size: 11px/s,
-  )
-  assert.match(styles, /\.public-footer-socials\s*\{[^}]*color: var\(--public-muted\)/s)
-  assert.match(styles, /\.public-footer-bottom\s*\{[^}]*min-height: 72px/s)
-  assert.match(
-    styles,
-    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*min-width: 44px/s,
-  )
-  assert.match(
-    styles,
-    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*min-height: 44px/s,
-  )
-  assert.match(
-    styles,
-    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*padding: 0/s,
-  )
-  assert.match(
-    styles,
-    /\.public-footer-controls \.public-languages button,\s*\.public-footer-controls \.public-theme\s*\{[^}]*width: auto/s,
-  )
-  assert.match(
-    styles,
-    /\.public-footer-bottom\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/s,
-  )
-  assert.match(styles, /\.public-footer-controls\s*\{[^}]*justify-self: end/s)
-  assert.match(
-    styles,
-    /@media \(max-width: 600px\)[\s\S]*'copyright'[\s\S]*'credit'[\s\S]*'controls'/,
-  )
-  assert.match(
-    styles,
-    /@media \(max-width: 800px\)[\s\S]*grid-template-areas:\s*'copyright controls'\s*'credit credit'/,
-  )
+  for (const icon of ['pi-instagram', 'pi-tiktok', 'pi-youtube', 'pi-facebook']) {
+    assert.match(footer, new RegExp(icon))
+  }
+  assert.match(footer, /class="public-footer-social brand-glass"/)
+  assert.match(styles, /\.public-footer-social:hover::after\s*\{[^}]*translateX\(475%\)/)
+  assert.match(styles, /\.public-footer-links a > span::after[^}]*scaleX\(0\)/)
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(styles, /@media \(max-width: 1100px\)/)
+  assert.match(styles, /@media \(max-width: 800px\)/)
   assert.match(styles, /@media \(max-width: 600px\)/)
-  assert.doesNotMatch(styles, /^\s*footer\s*\{/m)
+})
+
+test('the bottom bar has cookie settings, developer credit and 44px language/theme controls', async () => {
+  const footer = await source('./PublicFooter.vue')
+  const preferences = await source('./PublicPreferences.vue')
+  const styles = await source('../../../layouts/public.css')
+  const es = JSON.parse(await source('../../../core/locales/es.json'))
+  const en = JSON.parse(await source('../../../core/locales/en.json'))
+
+  assert.match(footer, /publicFooter\.cookiePreferences/)
+  assert.match(footer, /public-footer-credit-logo/)
+  assert.match(footer, /publicFooter\.developedBy/)
+  assert.match(footer, /publicFooter\.codeaName/)
+  assert.match(footer, /pi-external-link/)
+  assert.doesNotMatch(footer, /public-footer-socials[\s\S]{0,200}publicFooter\.codeaName/)
+  assert.match(preferences, /useLocale\(\)/)
+  assert.match(preferences, /useTheme\(\)/)
+  assert.match(styles, /grid-template-areas: 'meta credit controls'/)
+  assert.match(styles, /min-width: 44px/)
+  assert.match(styles, /min-height: 44px/)
+  assert.match(styles, /\.public-footer-bottom \{[^}]*min-height: 74px/s)
+  assert.equal(es['publicFooter.cookiePreferences'], 'Información de cookies')
+  assert.equal(en['publicFooter.cookiePreferences'], 'Cookie information')
+  assert.equal(es['legal.cookies.panelTitle'], 'Cookies y almacenamiento')
+  assert.equal(en['legal.cookies.panelTitle'], 'Cookies and storage')
 })

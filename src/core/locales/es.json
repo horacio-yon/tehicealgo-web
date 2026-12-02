@@ -662,6 +662,7 @@
   "gifts.final": "Un «me acordé de ti» puede ser inolvidable.",
   "gifts.footer": "Detalles digitales para conexiones reales.",
   "gifts.loading": "Buscando tu próximo detalle…",
+  "gifts.loadingLong": "La colección está tardando un poco más de lo esperado…",
   "guest.editorLabel": "Regalo temporal",
   "guest.recoveryEyebrow": "RECUPERA TU REGALO",
   "guest.sessionMissingTitle": "No encontramos esta sesión de invitado.",
@@ -1087,5 +1088,344 @@
   "public.terms": "Términos y condiciones",
   "public.mySpace": "Mi espacio",
   "publicFooter.developedBy": "Desarrollado por",
-  "publicFooter.codeaName": "Codea con Horacio"
+  "publicFooter.codeaName": "Codea con Horacio",
+  "publicFooter.manifesto": "UN DETALLE DIGITAL. UNA EMOCIÓN REAL.",
+  "publicFooter.belief": "Porque hay emociones que merecen algo diferente.",
+  "publicFooter.contact": "Contáctanos",
+  "publicFooter.email": "Correo electrónico",
+  "publicFooter.phone": "Teléfono",
+  "publicFooter.pending": "Dato pendiente de confirmar",
+  "publicFooter.follow": "Síguenos",
+  "publicFooter.opensNewTab": "abre en una nueva pestaña",
+  "publicFooter.linkPending": "enlace pendiente de confirmación",
+  "publicFooter.cookiePreferences": "Información de cookies",
+  "legal.breadcrumb": "Ruta de navegación",
+  "legal.heading.terms.prefix": "Términos y",
+  "legal.heading.terms.emphasis": "condiciones",
+  "legal.heading.privacy.prefix": "Política de",
+  "legal.heading.privacy.emphasis": "privacidad",
+  "legal.heading.refunds.prefix": "Política de",
+  "legal.heading.refunds.emphasis": "reembolsos",
+  "legal.lastUpdated": "Última actualización:",
+  "legal.draftLabel": "Borrador pendiente de confirmación y revisión legal",
+  "legal.draftNotice": "Este contenido es un borrador y no constituye asesoría legal ni acredita cumplimiento normativo. Antes de publicarlo, confirma la identidad y los canales del proveedor, los datos efectivos de cada servicio y las condiciones comerciales; luego revísalo con asesoría legal peruana.",
+  "legal.contents": "En esta página",
+  "legal.related.title": "También puedes consultar",
+  "legal.related.privacy": "Política de privacidad",
+  "legal.related.refunds": "Política de reembolsos",
+  "legal.related.terms": "Términos y condiciones",
+  "legal.terms.title": "Términos y condiciones",
+  "legal.terms.documentTitle": "Términos y condiciones · Te hice algo",
+  "legal.terms.intro": "Estas condiciones describen el acceso a Te hice algo, sus productos digitales y las reglas de uso personal aplicables a las plantillas.",
+  "legal.terms.pendingTitle": "Antes de publicar, falta completar:",
+  "legal.terms.pendingItems": [
+    "Nombre o razón social, RUC, domicilio y contacto del proveedor.",
+    "Precio total, moneda, impuestos, cargos y derechos incluidos en cada oferta.",
+    "Reglas reales de creación, seguridad, suspensión y cierre de cuentas.",
+    "Disponibilidad, conservación de proyectos y vigencia de enlaces y accesos.",
+    "Flujo de compra, pago, confirmación y atención antes de habilitar compras.",
+    "Política aplicable de cambios, cancelaciones y devoluciones.",
+    "Permisos de uso y reglas de propiedad intelectual del contenido y las plantillas.",
+    "Canal y procedimiento operativo de atención de consultas y reclamos.",
+    "Política de privacidad separada, conforme a la normativa de datos personales.",
+    "Fecha de vigencia y número de versión contractual.",
+    "Revisión del borrador con asesoría legal peruana."
+  ],
+  "legal.terms.provider.title": "Identificación del proveedor",
+  "legal.terms.provider.paragraphs": [
+    "Te hice algo es operado por la persona natural o jurídica indicada en los datos siguientes. Esta identificación debe completarse y verificarse antes de publicar una versión definitiva.",
+    "El canal para consultas, solicitudes de privacidad y reclamos también está pendiente de confirmación."
+  ],
+  "legal.terms.provider.fields": [
+    "Nombre o razón social: [[PENDIENTE DE CONFIRMACIÓN]].",
+    "RUC: [[PENDIENTE DE CONFIRMACIÓN]].",
+    "Domicilio del proveedor: [[PENDIENTE DE CONFIRMACIÓN]].",
+    "Correo y demás canales de atención: [[PENDIENTE DE CONFIRMACIÓN]]."
+  ],
+  "legal.terms.platform.title": "La plataforma",
+  "legal.terms.platform.paragraphs": [
+    "Te hice algo ofrece una colección de plantillas digitales para crear regalos y dedicatorias personalizadas. Las opciones de edición, publicación, acceso y descarga dependen de cada plantilla y de la oferta que se muestre antes de la compra.",
+    "La plataforma entrega contenido y funciones digitales; no se envían productos físicos. Las características disponibles, limitaciones y requisitos técnicos deben revisarse en la ficha de cada producto."
+  ],
+  "legal.terms.account.title": "Registro y cuentas de usuario",
+  "legal.terms.account.paragraphs": [
+    "El registro solicita nombre, correo electrónico y contraseña. La persona usuaria debe mantener sus credenciales bajo su control, proporcionar datos correctos y avisar oportunamente si detecta un uso no autorizado.",
+    "Las funciones de invitado y de cuenta registrada pueden tener permisos y mecanismos de recuperación distintos. La disponibilidad que indique la interfaz y la información de cada oferta determinan qué funciones puede usar cada cuenta.",
+    "Las reglas de cierre de cuenta y eliminación de datos requieren un canal operativo que todavía debe confirmarse."
+  ],
+  "legal.terms.purchases.title": "Productos digitales, precios y pagos",
+  "legal.terms.purchases.paragraphs": [
+    "La compra individual corresponde a la plantilla y a los permisos que se describan en su ficha. Antes de confirmar un pedido deben mostrarse el producto, el precio total, la moneda, los impuestos o cargos aplicables, los medios de pago disponibles y las condiciones de acceso.",
+    "La confirmación del proveedor de pago no sustituye la verificación de la transacción que realiza la plataforma. El acceso se concede cuando la plataforma confirma el pago y los derechos correspondientes.",
+    "Los proveedores de pago pueden variar según el medio y la oferta. Los cargos reales están desactivados en la configuración auditada de este entorno; confirma la configuración de producción antes de ofrecer compras."
+  ],
+  "legal.terms.plans.title": "Planes, vigencia y renovación",
+  "legal.terms.plans.paragraphs": [
+    "Todos los planes vigentes están orientados al uso personal. Cada oferta debe indicar su precio, beneficios, fecha o periodo de inicio, duración, fecha de término y cualquier límite aplicable.",
+    "El código revisado contempla periodos de acceso prepagados y no muestra una renovación automática activa para la cuenta de usuario. La compra de un periodo nuevo no devuelve el importe de uno ya adquirido. La disponibilidad de checkout y renovación debe confirmarse para el entorno de producción antes de publicar estas condiciones.",
+    "Cuando la oferta no establece renovaciones automáticas, no hay una renovación futura que cancelar. Si una modalidad futura incluyera renovación, su precio, periodicidad, forma de cancelación y fecha efectiva tendrían que informarse y mostrarse antes de contratarla."
+  ],
+  "legal.terms.delivery.title": "Entrega, acceso y disponibilidad",
+  "legal.terms.delivery.paragraphs": [
+    "La entrega consiste en habilitar el acceso digital incluido en la oferta después de confirmar la operación. No se promete una entrega física ni un plazo de envío.",
+    "Las publicaciones o enlaces compartidos pueden depender de las funciones y del periodo de vigencia asociados al producto o plan. La ficha de compra debe indicar cualquier fecha de expiración, límite o condición que afecte el acceso.",
+    "Puede haber interrupciones por mantenimiento, fallas de red o servicios de terceros. Esto no elimina los derechos que correspondan si la plataforma no entrega o no presta el servicio conforme a lo ofrecido."
+  ],
+  "legal.terms.personalization.title": "Personalización de plantillas",
+  "legal.terms.personalization.paragraphs": [
+    "La persona usuaria puede personalizar las plantillas mediante las funciones incluidas en el producto adquirido, como escribir textos, añadir dedicatorias o incorporar imágenes cuando la interfaz lo permita.",
+    "La persona usuaria es responsable de comprobar que el material que incorpora puede utilizarse y compartirse legalmente, y de conservar una copia de los contenidos que quiera guardar."
+  ],
+  "legal.terms.userContent.title": "Contenido aportado por las personas usuarias",
+  "legal.terms.userContent.paragraphs": [
+    "Las personas usuarias conservan los derechos que tengan sobre sus fotografías, nombres, mensajes y demás contenido propio. La compra de una plantilla no transfiere esos derechos al proveedor.",
+    "Para prestar las funciones solicitadas, la persona usuaria autoriza el alojamiento, procesamiento y visualización de ese contenido en la medida necesaria para editar, mostrar, publicar o compartir el regalo. El contenido de terceros solo debe incorporarse con una base legítima y respetando sus derechos.",
+    "Una publicación accesible mediante enlace puede ser vista por quien tenga ese enlace. No incluyas información sensible en una dedicatoria compartida. La duración y eliminación efectiva de una publicación deben confirmarse según la configuración del producto."
+  ],
+  "legal.terms.license.title": "Licencia personal de uso de plantillas",
+  "legal.terms.license.paragraphs": [
+    "La adquisición concede una licencia personal, no exclusiva y no transferible, limitada al producto o plan pagado. Todos los planes actuales son para uso personal; la compra no transfiere derechos de propiedad intelectual sobre la plantilla.",
+    "La licencia permite lo siguiente, dentro de las funciones incluidas en la oferta:"
+  ],
+  "legal.terms.license.permitted": [
+    "Personalizar el regalo digital para uso personal.",
+    "Crear dedicatorias personales y compartirlas con sus destinatarios mediante las opciones disponibles.",
+    "Usar las funciones incluidas en la plantilla, el producto o el plan adquirido."
+  ],
+  "legal.terms.license.prohibited": [
+    "Revender o comercializar la plantilla original o una versión modificada.",
+    "Redistribuir archivos fuente, publicarlos en otros marketplaces o sublicenciar la plantilla.",
+    "Transferir a otra persona los derechos de uso concedidos por la compra.",
+    "Usar la plantilla para prestar servicios comerciales remunerados, salvo autorización expresa o una licencia aplicable que lo permita.",
+    "Eliminar o alterar avisos protegidos de autoría, titularidad o propiedad intelectual."
+  ],
+  "legal.terms.intellectualProperty.title": "Propiedad intelectual",
+  "legal.terms.intellectualProperty.paragraphs": [
+    "Las plantillas, sus archivos fuente, diseños, marcas, código y demás elementos de la plataforma pertenecen a sus titulares o licenciantes y están protegidos por las normas aplicables.",
+    "La licencia personal descrita aquí no cede la propiedad de esos elementos ni concede derechos que no aparezcan expresamente en la oferta. Los derechos sobre el contenido original de las personas usuarias permanecen en ellas o en sus respectivos titulares."
+  ],
+  "legal.terms.prohibited.title": "Usos prohibidos",
+  "legal.terms.prohibited.paragraphs": [
+    "No está permitido usar la plataforma para infringir derechos de terceros, publicar contenido ilícito o engañoso, vulnerar la privacidad, distribuir código malicioso, interferir con el servicio, acceder sin autorización a cuentas o sistemas, ni eludir las limitaciones de la oferta.",
+    "Tampoco está permitido revender, comercializar o redistribuir plantillas fuera de la licencia personal descrita en estas condiciones."
+  ],
+  "legal.terms.termination.title": "Suspensión o terminación de cuentas",
+  "legal.terms.termination.paragraphs": [
+    "El proveedor podrá limitar o suspender una cuenta si es necesario para atender un riesgo de seguridad, cumplir una obligación legal o investigar un incumplimiento de estas condiciones. Cuando sea posible y legalmente permitido, se comunicará el motivo y el modo de solicitar una revisión.",
+    "La suspensión no elimina los derechos irrenunciables del consumidor ni autoriza a desconocer una compra confirmada. El procedimiento de cierre de cuentas y la conservación de datos deben completarse antes de aprobar la publicación definitiva."
+  ],
+  "legal.terms.refunds.title": "Reembolsos",
+  "legal.terms.refunds.paragraphs": [
+    "Las compras digitales correctamente entregadas y habilitadas no son reembolsables por cambio de opinión, error de selección o falta de uso, salvo que una norma aplicable reconozca un derecho o exista una de las excepciones descritas en la Política de reembolsos.",
+    "La cancelación de una renovación futura, si llegara a ofrecerse, no equivale al reembolso de un periodo que ya fue adquirido. Consulta la política detallada en la sección de reembolsos."
+  ],
+  "legal.terms.support.title": "Atención al cliente",
+  "legal.terms.support.paragraphs": [
+    "El correo y los demás canales para consultas, soporte, solicitudes de privacidad y reembolsos están pendientes de confirmación: [[CANAL DE ATENCIÓN PENDIENTE]]. No se deben publicar datos de contacto que no hayan sido verificados.",
+    "El acceso al Libro de Reclamaciones se mantiene oculto por ahora porque el mecanismo para recibir, numerar, conservar y atender reclamos todavía no está operativo. El acceso y el procedimiento deben estar implementados antes de ofrecer ventas comerciales. Esto no limita los derechos ni los canales que establezca la legislación aplicable."
+  ],
+  "legal.terms.law.title": "Legislación aplicable",
+  "legal.terms.law.paragraphs": [
+    "Estas condiciones se interpretan conforme a la legislación peruana, incluida la Ley 29571, Código de Protección y Defensa del Consumidor, y las normas que resulten aplicables. Nada de lo aquí indicado limita derechos que la ley reconozca a la persona consumidora."
+  ],
+  "legal.terms.changes.title": "Cambios en estas condiciones",
+  "legal.terms.changes.paragraphs": [
+    "Podemos actualizar estas condiciones para reflejar cambios del servicio o de la normativa. La página debe mostrar la fecha y versión vigentes; los cambios relevantes deben comunicarse antes de que afecten una nueva contratación.",
+    "Una actualización no debe alterar retroactivamente las condiciones de una compra confirmada ni restringir derechos que la ley proteja."
+  ],
+  "legal.terms.acceptance.title": "Información y aceptación de las condiciones",
+  "legal.terms.acceptance.paragraphs": [
+    "Leer o visitar esta página no registra por sí solo la aceptación de un contrato. En el checkout del código revisado no se encontró un registro persistente de versión contractual aceptada.",
+    "Antes de habilitar una compra, el flujo debe mostrar los términos aplicables y, cuando corresponda, solicitar una aceptación expresa mediante una casilla inicialmente desmarcada. La plataforma debe guardar de forma verificable la versión presentada y el momento de aceptación. Esa implementación requiere evaluación del backend y no forma parte de este cambio frontend."
+  ],
+  "legal.terms.version.title": "Vigencia y versión",
+  "legal.terms.version.paragraphs": [
+    "Última actualización editorial de este borrador: 2 de diciembre de 2026. Esta fecha no es una fecha de vigencia contractual.",
+    "Fecha de vigencia contractual y número de versión: [[PENDIENTES DE CONFIRMACIÓN]]. Deben asignarse y validarse antes de publicar o presentar estas condiciones para aceptación."
+  ],
+  "legal.privacy.title": "Política de privacidad",
+  "legal.privacy.documentTitle": "Política de privacidad · Te hice algo",
+  "legal.privacy.intro": "Aquí explicamos qué información trata la plataforma y cómo se relaciona con las cuentas, las compras y los regalos digitales. Los datos del responsable y algunos plazos aún deben confirmarse.",
+  "legal.privacy.responsible.title": "Responsable del tratamiento y contacto",
+  "legal.privacy.responsible.paragraphs": [
+    "El responsable del tratamiento es la persona natural o jurídica que opera Te hice algo. Su identificación legal, domicilio y canal para ejercer derechos están pendientes de confirmación antes de publicar esta política como definitiva.",
+    "Nombre o razón social: [[PENDIENTE]]. RUC: [[PENDIENTE]]. Domicilio: [[PENDIENTE]]. Canal de privacidad: [[PENDIENTE]]."
+  ],
+  "legal.privacy.responsible.fields": [
+    "Identificar al titular legal y, si corresponde, al responsable de cada banco de datos personales.",
+    "Confirmar la inscripción y denominación de los bancos de datos aplicables.",
+    "Confirmar el canal que recibirá y atenderá solicitudes de las personas titulares."
+  ],
+  "legal.privacy.data.title": "Datos personales que podemos tratar",
+  "legal.privacy.data.paragraphs": [
+    "La información depende de las funciones que la persona use. La auditoría del código de frontend y backend identifica estas categorías; el proveedor debe confirmar el inventario de producción antes de publicar la política."
+  ],
+  "legal.privacy.data.items": [
+    "Registro y perfil: nombre, correo electrónico, identificador de cuenta, credenciales de acceso y datos que se actualicen en el perfil. La contraseña no se devuelve en las respuestas de la API y el backend la transforma antes de guardarla.",
+    "Cuenta y sesión: estado de autenticación, cookies de sesión y token CSRF; en la experiencia de invitado se usa un identificador de dispositivo y puede almacenarse un token para recuperar o reclamar un proyecto.",
+    "Compras y pagos: producto o plan, precio, moneda, medio, estado, identificadores de intento u orden y confirmaciones recibidas del proveedor de pago. Los datos que se introduzcan en un checkout pueden ser tratados también por el proveedor elegido.",
+    "Regalos digitales: nombres, fotografías o imágenes, textos, mensajes y dedicatorias incorporados a los campos de la plantilla, junto con los datos técnicos necesarios para editar o publicar el proyecto.",
+    "Datos técnicos y registros: solicitudes al servicio, errores y eventos operativos que puedan registrarse para prestar, mantener y proteger la plataforma. El contenido y plazo efectivos de los registros deben confirmarse."
+  ],
+  "legal.privacy.purposes.title": "Finalidades del tratamiento",
+  "legal.privacy.purposes.paragraphs": [
+    "Usamos los datos solo para las finalidades que correspondan a las funciones disponibles y a las obligaciones aplicables."
+  ],
+  "legal.privacy.purposes.items": [
+    "Crear y administrar cuentas, autenticar sesiones y recuperar el acceso cuando la función esté disponible.",
+    "Permitir crear, editar, alojar, publicar y compartir regalos digitales según la plantilla y los permisos adquiridos.",
+    "Procesar compras, verificar pagos, habilitar los derechos adquiridos y atender consultas sobre transacciones.",
+    "Proteger el servicio, prevenir abusos, resolver fallas, mantener registros operativos y cumplir obligaciones legales.",
+    "Atender solicitudes de privacidad, consultas, reclamos y obligaciones de protección al consumidor una vez estén habilitados los canales correspondientes."
+  ],
+  "legal.privacy.bases.title": "Bases legales y consentimiento",
+  "legal.privacy.bases.paragraphs": [
+    "El tratamiento puede ser necesario para atender una solicitud, prestar el servicio o ejecutar una compra; cumplir obligaciones legales; o apoyarse en el consentimiento cuando la normativa lo requiera. La base aplicable debe determinarse para cada finalidad y comunicarse antes de recopilar los datos.",
+    "Esta política se prepara considerando la Ley 29733 y su Reglamento, aprobado por el Decreto Supremo 016-2024-JUS, vigente desde el 31 de marzo de 2025. La revisión legal debe confirmar los supuestos específicos del servicio."
+  ],
+  "legal.privacy.gifts.title": "Contenido de regalos y datos de terceras personas",
+  "legal.privacy.gifts.paragraphs": [
+    "Una dedicatoria puede incluir nombres, fotografías, mensajes u otros datos de quien la recibe o de otras personas. Quien incorpora esos datos debe contar con una base legítima para hacerlo, limitar el contenido a lo necesario y evitar datos sensibles o información privada que no deba compartirse.",
+    "Cuando una publicación se comparte por enlace, quien recibe el enlace puede acceder al regalo conforme a las opciones de publicación vigentes. No debe presumirse que un enlace compartido equivale a una cuenta privada; las condiciones de visibilidad, expiración y borrado deben informarse en la interfaz."
+  ],
+  "legal.privacy.recipients.title": "Proveedores y destinatarios",
+  "legal.privacy.recipients.paragraphs": [
+    "Los datos pueden ser accesibles para las personas y proveedores que se necesiten para prestar las funciones solicitadas, atender pagos o cumplir obligaciones legales. El detalle de los proveedores activos debe confirmarse con la configuración de producción y sus contratos."
+  ],
+  "legal.privacy.recipients.items": [
+    "Infraestructura de aplicación, almacenamiento y registros configurada por el proveedor: ubicación, operador y condiciones pendientes de confirmar.",
+    "Servicios de pago integrados en el código: Culqi, PayPal y Mercado Pago. Su uso depende del método habilitado en cada oferta; los cargos reales están desactivados en el entorno auditado.",
+    "Autoridades u organismos competentes cuando exista una obligación legal válida.",
+    "No se identificaron herramientas de analítica o publicidad instaladas en el frontend revisado."
+  ],
+  "legal.privacy.transfers.title": "Almacenamiento y transferencias",
+  "legal.privacy.transfers.paragraphs": [
+    "El código usa almacenamiento local configurado para la aplicación y servicios externos de pago según el medio elegido. La ubicación de servidores, los encargados efectivos y cualquier transferencia nacional o internacional dependen de la configuración de producción y deben verificarse antes de publicar esta política."
+  ],
+  "legal.privacy.retention.title": "Conservación de la información",
+  "legal.privacy.retention.paragraphs": [
+    "Los datos se conservarán mientras sean necesarios para prestar la función solicitada y durante los plazos que impongan obligaciones legales o la atención de controversias. El repositorio revisado no define un plazo único para todas las categorías ni una política completa de borrado; esos periodos y criterios quedan pendientes de aprobación.",
+    "Algunos datos locales permanecen en el navegador hasta que la persona los elimine; el almacenamiento de pestaña termina al cerrar esa sesión del navegador. El detalle aparece en el inventario de cookies y tecnologías equivalentes."
+  ],
+  "legal.privacy.security.title": "Seguridad de la información",
+  "legal.privacy.security.paragraphs": [
+    "El backend utiliza sesiones y controles de autenticación y protección CSRF en las operaciones que lo requieren. Esta descripción no afirma que toda la información esté cifrada, que exista una certificación o que se haya implementado un procedimiento de respuesta a incidentes. El responsable debe confirmar las medidas técnicas y organizativas realmente aplicadas antes de aprobar el texto definitivo."
+  ],
+  "legal.privacy.rights.title": "Derechos de las personas titulares",
+  "legal.privacy.rights.paragraphs": [
+    "De acuerdo con la normativa aplicable, una persona puede solicitar información y ejercer los derechos de acceso, actualización, rectificación, inclusión, supresión o cancelación, oposición, portabilidad y los demás que reconozca la ley, sujeto a sus requisitos y excepciones."
+  ],
+  "legal.privacy.rights.items": [
+    "La solicitud debe identificar a la persona y describir el derecho que desea ejercer y los datos o tratamiento involucrados.",
+    "El canal, los medios de verificación de identidad y los plazos de atención deben confirmarse y publicarse antes de habilitar solicitudes.",
+    "Si la respuesta no es satisfactoria, se podrá acudir a la Autoridad Nacional de Protección de Datos Personales conforme al procedimiento vigente."
+  ],
+  "legal.privacy.deletion.title": "Eliminación de cuentas y datos",
+  "legal.privacy.deletion.paragraphs": [
+    "En el frontend y las rutas del backend auditados no se encontró un flujo operativo para eliminar cuentas. La persona podrá solicitar la eliminación por el canal de privacidad cuando este se confirme; el proveedor debe definir qué datos pueden eliminarse y cuáles deban conservarse por obligación legal.",
+    "La eliminación de una cuenta no borra automáticamente todas las dedicatorias, transacciones o registros sujetos a una finalidad o deber de conservación distinto. El comportamiento exacto debe implementarse y documentarse en el backend."
+  ],
+  "legal.privacy.cookies.title": "Cookies y almacenamiento del navegador",
+  "legal.privacy.cookies.paragraphs": [
+    "El inventario siguiente se basa en el código y la configuración efectiva de este entorno de trabajo. La sesión de Laravel está configurada aquí como laravel-session con una duración de 120 minutos; la sesión de invitado está habilitada con un plazo de 30 días. La configuración de producción debe verificarse antes de publicar estos valores como definitivos.",
+    "No se detectaron herramientas de analítica ni publicidad en el frontend revisado. Culqi carga su script de checkout solo cuando la persona inicia ese flujo; PayPal y Mercado Pago pueden abrir páginas externas según la oferta. Los identificadores y plazos de almacenamiento propios de esos proveedores deben confirmarse con ellos.",
+    "Como la aplicación no activa categorías opcionales de analítica o publicidad, no muestra un aviso de aceptación ni guarda un consentimiento/versionado inexistente. Las preferencias de idioma y tema se guardan solo cuando la persona elige esos controles. Si se incorpora una tecnología opcional, debe bloquearse hasta obtener consentimiento cuando la ley lo exija."
+  ],
+  "legal.privacy.changes.title": "Cambios en esta política",
+  "legal.privacy.changes.paragraphs": [
+    "Podemos actualizar esta política cuando cambien el servicio, los proveedores, las tecnologías de almacenamiento o la normativa. Publicaremos la fecha de actualización y comunicaremos los cambios relevantes por los medios que correspondan.",
+    "La identidad del responsable, el canal de derechos, los proveedores, las ubicaciones, los plazos de conservación y las medidas de seguridad deben confirmarse antes de presentar esta política como definitiva."
+  ],
+  "legal.refunds.title": "Política de reembolsos",
+  "legal.refunds.documentTitle": "Política de reembolsos · Te hice algo",
+  "legal.refunds.intro": "Esta política distingue una compra individual de una compra de acceso por periodo y explica cuándo se puede solicitar una revisión del pago.",
+  "legal.refunds.scope.title": "Alcance",
+  "legal.refunds.scope.paragraphs": [
+    "La política se aplica a productos digitales y planes de acceso comprados en Te hice algo. No limita los derechos que reconoce la Ley 29571, Código de Protección y Defensa del Consumidor, ni otros derechos exigibles conforme a la legislación aplicable.",
+    "La disponibilidad de medios de pago y el canal operativo para solicitar un reembolso deben confirmarse antes de publicar esta política como definitiva."
+  ],
+  "legal.refunds.templates.title": "Compras individuales de plantillas",
+  "legal.refunds.templates.paragraphs": [
+    "Una compra individual correctamente cobrada, entregada y habilitada no es reembolsable por cambio de opinión, error de selección o falta de uso. La persona debe revisar la plantilla, sus características, el precio y la licencia personal antes de confirmar el pedido.",
+    "Esta regla no excluye las excepciones de esta política ni los remedios que la legislación reconozca cuando el producto digital no se entregue, no pueda utilizarse por una causa atribuible a la plataforma o no corresponda a las características ofrecidas."
+  ],
+  "legal.refunds.exceptions.title": "Excepciones y derechos aplicables",
+  "legal.refunds.exceptions.paragraphs": [
+    "La solicitud será revisada cuando exista un supuesto que justifique corregir o devolver un cargo, sin restringir los derechos que correspondan por ley. Entre otros casos:"
+  ],
+  "legal.refunds.exceptions.items": [
+    "Cobro duplicado o importe cobrado distinto al informado y confirmado.",
+    "Compra pagada cuyo producto digital no fue entregado o cuyo acceso no pudo habilitarse por una causa atribuible a la plataforma.",
+    "Defecto relevante o incumplimiento de las características que se ofrecieron para la plantilla o el plan.",
+    "Otro supuesto en el que una norma aplicable exija un reembolso, corrección, reparación u otra solución."
+  ],
+  "legal.refunds.plans.title": "Planes de acceso y periodos adquiridos",
+  "legal.refunds.plans.paragraphs": [
+    "La compra de un plan de acceso es distinta de una compra individual de plantilla. El plan concede el acceso y los beneficios durante el periodo que figure en la oferta y en la cuenta.",
+    "La cancelación de una renovación futura, si existiera una modalidad con renovación automática, detiene cargos futuros según sus condiciones; no devuelve por sí misma el importe de un periodo ya adquirido. En el código revisado no se identificó una renovación automática configurada para la cuenta de usuario."
+  ],
+  "legal.refunds.request.title": "Cómo presentar una solicitud",
+  "legal.refunds.request.paragraphs": [
+    "El canal de soporte para recibir solicitudes está pendiente de confirmación y no debe reemplazarse con una dirección inventada. Una vez publicado el canal, comparte solo la información necesaria para localizar y revisar la operación."
+  ],
+  "legal.refunds.request.items": [
+    "Correo de la cuenta y nombre de la persona que realizó la compra.",
+    "Identificador o comprobante de la operación, fecha aproximada y nombre del producto o plan.",
+    "Descripción del problema y, si es pertinente, evidencia que ayude a revisar el cargo o el acceso.",
+    "No envíes números completos de tarjeta, contraseñas ni códigos de seguridad."
+  ],
+  "legal.refunds.resolution.title": "Revisión y solución",
+  "legal.refunds.resolution.paragraphs": [
+    "Revisaremos la información disponible y comunicaremos la decisión por el canal confirmado. El tiempo y el medio de procesamiento de un reembolso dependen del proveedor de pago y del caso; no se establece aquí un plazo que aún no haya sido verificado.",
+    "La persona mantiene la posibilidad de utilizar los mecanismos de protección al consumidor reconocidos por la legislación peruana."
+  ],
+  "legal.complaints.title": "Libro de reclamaciones",
+  "legal.complaints.intro": "El acceso a un Libro de Reclamaciones digital requiere un mecanismo real para recibir, registrar y atender quejas y reclamos.",
+  "legal.complaints.statusTitle": "El formulario aún no está operativo",
+  "legal.complaints.statusBody": "Esta página no recibe ni registra quejas o reclamos y no genera una constancia. No ingreses información personal aquí. La función debe implementarse y verificarse antes de habilitar ventas comerciales.",
+  "legal.complaints.planTitle": "Estado de implementación",
+  "legal.complaints.planBody": "La Ley 32495 incluye expresamente a las plataformas digitales de comercio electrónico en la obligación de contar con un Libro de Reclamaciones y mantener visible su acceso. El flujo técnico y la integración de backend siguen pendientes. Consulta los Términos y condiciones y la Política de privacidad para el estado de los canales de atención y tratamiento de datos.",
+  "legal.inventory.caption": "Cookies y tecnologías de almacenamiento identificadas en el código revisado",
+  "legal.inventory.name": "Nombre o identificador",
+  "legal.inventory.provider": "Proveedor",
+  "legal.inventory.purpose": "Finalidad",
+  "legal.inventory.category": "Categoría",
+  "legal.inventory.duration": "Duración",
+  "legal.inventory.storage": "Tipo de almacenamiento",
+  "legal.inventory.consent": "Consentimiento",
+  "legal.inventory.firstParty": "Te hice algo / backend propio",
+  "legal.inventory.essential": "Esencial",
+  "legal.inventory.preferences": "Preferencias",
+  "legal.inventory.payment": "Pago iniciado por la persona usuaria",
+  "legal.inventory.session.purpose": "Mantener la sesión iniciada y asociar solicitudes autenticadas.",
+  "legal.inventory.session.duration": "120 minutos según la configuración efectiva de este entorno; validar en producción.",
+  "legal.inventory.xsrf.purpose": "Permitir la protección CSRF en solicitudes que cambian datos.",
+  "legal.inventory.guest.purpose": "Reconocer la sesión de invitado y permitir el acceso al proyecto temporal.",
+  "legal.inventory.guest.duration": "Hasta 30 días según la configuración efectiva de este entorno; validar en producción.",
+  "legal.inventory.cookieHttpOnly": "Cookie propia, marcada HttpOnly en esta configuración.",
+  "legal.inventory.cookieReadable": "Cookie propia legible por el frontend para enviar el token CSRF.",
+  "legal.inventory.noConsent": "Necesaria para seguridad o la función solicitada; no se solicita consentimiento opcional.",
+  "legal.inventory.providerDuration": "Lo define el proveedor externo; identificadores y plazo pendientes de confirmar.",
+  "legal.inventory.externalScript": "Script externo de checkout; se carga solo al iniciar el pago.",
+  "legal.inventory.externalDomain": "La navegación ocurre en el dominio del proveedor, fuera del almacenamiento propio.",
+  "legal.inventory.userInitiated": "Se activa tras una acción de compra; validar el aviso del proveedor.",
+  "legal.inventory.untilCleared": "Persiste en el navegador hasta que la persona lo borre o lo sobrescriba.",
+  "legal.inventory.localStorage": "LocalStorage del navegador; no es una cookie HTTP.",
+  "legal.inventory.userSelected": "Se guarda al elegir el control; no se usa para analítica ni publicidad.",
+  "legal.inventory.tabSession": "Hasta que se cierre la pestaña o sesión del navegador.",
+  "legal.inventory.sessionStorage": "SessionStorage del navegador; no es una cookie HTTP.",
+  "legal.inventory.culqi.purpose": "Culqi Checkout para el flujo de tarjeta o QR que solicita la persona.",
+  "legal.inventory.hostedPayment.purpose": "Checkout alojado por el proveedor según el medio ofrecido.",
+  "legal.inventory.preferences.purpose": "Recordar idioma, tema y presentación de la navegación elegidos por la persona.",
+  "legal.inventory.guestStorage.purpose": "Mantener un identificador técnico de invitado y facilitar la recuperación de un proyecto.",
+  "legal.inventory.checkoutStorage.purpose": "Conservar temporalmente el estado del intento de pago y un aviso de recuperación.",
+  "legal.cookies.panelTitle": "Cookies y almacenamiento",
+  "legal.cookies.panelIntro": "Puedes consultar aquí las tecnologías que usa la aplicación. Las cookies de sesión y protección son necesarias para que funcionen la cuenta, la seguridad y el modo invitado.",
+  "legal.cookies.noOptional": "No se detectaron cookies opcionales de analítica o publicidad. Por eso no se muestra un banner de aceptación y no se guarda una elección de consentimiento inexistente.",
+  "legal.cookies.panelNote": "Puedes borrar las preferencias del navegador desde los controles de almacenamiento del propio navegador. La configuración de producción y los identificadores de terceros deben confirmarse antes de aprobar la política.",
+  "legal.cookies.policyLink": "Ver Política de privacidad y cookies",
+  "legal.purchase.templateNotice": "Licencia para uso personal. No se permite revender ni comercializar la plantilla. Revisa las condiciones antes de comprar:",
+  "legal.purchase.planNotice": "Los planes vigentes son para uso personal. Revisa el periodo, beneficios y condiciones antes de comprar:",
+  "legal.purchase.termsLink": "Términos y condiciones",
+  "legal.purchase.refundsLink": "Política de reembolsos"
 }

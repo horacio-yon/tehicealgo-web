@@ -22,20 +22,28 @@ const route = useRoute()
 const templates = ref([])
 const howSection = ref(null)
 const loading = ref(true)
+const loadingSlow = ref(false)
 const error = ref('')
 const g = (key) => t('gifts.' + key)
 let positionedHow = false
 let requestSequence = 0
 let disposed = false
+let loadingTimer
 async function load() {
   const request = ++requestSequence
   const filters = { per_page: 6 }
+  clearTimeout(loadingTimer)
+  loadingSlow.value = false
   const cached = catalogService.peekList(filters)
   if (cached) {
     templates.value = cached.data
     loading.value = false
   } else {
     loading.value = true
+    loadingSlow.value = false
+    loadingTimer = setTimeout(() => {
+      if (!disposed && request === requestSequence) loadingSlow.value = true
+    }, 8000)
   }
   error.value = ''
   let revalidated = false
@@ -49,15 +57,23 @@ async function load() {
     })
     if (!disposed && request === requestSequence && !revalidated) templates.value = result.data
   } catch (failure) {
-    if (!disposed && request === requestSequence && !cached) error.value = failure.message
+    if (!disposed && request === requestSequence && !cached) {
+      error.value = 'catalog.previewUnavailable'
+      console.error('The public collection could not be loaded.', failure)
+    }
   } finally {
-    if (!disposed && request === requestSequence) loading.value = false
+    if (!disposed && request === requestSequence) {
+      clearTimeout(loadingTimer)
+      loadingSlow.value = false
+      loading.value = false
+    }
   }
 }
 onMounted(load)
 onUnmounted(() => {
   disposed = true
   requestSequence++
+  clearTimeout(loadingTimer)
 })
 watch(
   [howSection, () => route.hash, loading],
@@ -130,7 +146,30 @@ watch(
           {{ g('all') }} <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
         </a>
       </div>
-      <p v-if="loading" class="gift-state" role="status">{{ g('loading') }}</p>
+      <div
+        v-if="loading"
+        class="gift-collection-skeleton"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <p class="gift-skeleton-message">{{ g(loadingSlow ? 'loadingLong' : 'loading') }}</p>
+        <div class="gift-cover-stage gift-cover-stage--skeleton" aria-hidden="true">
+          <article class="gift-cover-card gift-cover-card--skeleton">
+            <div class="gift-skeleton-art"></div>
+            <div class="gift-skeleton-info">
+              <span class="gift-skeleton-line gift-skeleton-line--category"></span>
+              <span class="gift-skeleton-line gift-skeleton-line--title"></span>
+              <span class="gift-skeleton-line gift-skeleton-line--copy"></span>
+              <span
+                class="gift-skeleton-line gift-skeleton-line--copy gift-skeleton-line--short"
+              ></span>
+              <span class="gift-skeleton-rule"></span>
+              <span class="gift-skeleton-line gift-skeleton-line--price"></span>
+            </div>
+          </article>
+        </div>
+      </div>
       <div v-else-if="error" class="gift-state" role="alert">
         <p>{{ t(error) }}</p>
         <button class="gift-button" @click="load">{{ t('Try again') }} ↻</button>

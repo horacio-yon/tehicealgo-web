@@ -21,6 +21,9 @@ export const router = createRouter({
   routes: [
     { path: '/', component: empty, meta: { screen: 'home' } },
     { path: '/terms', component: empty, meta: { screen: 'terms' } },
+    { path: '/privacy', component: empty, meta: { screen: 'privacy' } },
+    { path: '/refunds', component: empty, meta: { screen: 'refunds' } },
+    { path: '/complaints', component: empty, meta: { screen: 'complaints' } },
     {
       path: '/pricing',
       component: PlanPricingView,

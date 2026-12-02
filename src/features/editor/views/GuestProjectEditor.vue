@@ -13,6 +13,7 @@ import { useToast } from 'primevue/usetoast'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
 import { useLocale } from '@/core/i18n.js'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useTheme } from '@/core/theme.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import {
@@ -282,9 +283,10 @@ onUnmounted(() => {
     <Toast />
     <header class="guest-editor-header">
       <a href="/catalog" class="guest-brand" :aria-label="t('brand.name')">
-        <span class="guest-brand-mark"
-          >{{ t('brand.name') }}<small>{{ t('guest.editorLabel') }}</small></span
-        >
+        <span class="guest-brand-mark">
+          <BrandLogo size="small" />
+          <small>{{ t('guest.editorLabel') }}</small>
+        </span>
       </a>
       <div class="guest-header-actions">
         <SelectButton

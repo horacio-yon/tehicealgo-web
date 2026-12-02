@@ -25,7 +25,10 @@ const { theme, toggleTheme } = useTheme()
       :aria-label="t(theme === 'dark' ? 'Light mode' : 'Dark mode')"
       @click="toggleTheme"
     >
-      <i :class="['pi', theme === 'dark' ? 'pi-sun' : 'pi-moon']" aria-hidden="true"></i>
+      <span class="public-theme-glyphs" :data-current-theme="theme" aria-hidden="true">
+        <i class="pi pi-moon"></i>
+        <i class="pi pi-sun"></i>
+      </span>
     </button>
   </div>
 </template>

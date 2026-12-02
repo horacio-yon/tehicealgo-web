@@ -215,6 +215,10 @@ test('a stale card offer requires confirmation again and a current QR offer open
         'const HostedCheckout = { render: () => null }',
       )
       .replace(
+        "import PurchaseLegalNotice from './PurchaseLegalNotice.vue'",
+        'const PurchaseLegalNotice = { render: () => null }',
+      )
+      .replace(
         "import PublicTemplateArtwork from './PublicTemplateArtwork.vue'",
         'const PublicTemplateArtwork = { render: () => null }',
       )

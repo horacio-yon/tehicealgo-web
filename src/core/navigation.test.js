@@ -10,6 +10,7 @@ function makeRouter(auth) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/', component, meta: {} },
       { path: '/login', component, meta: { guestOnly: true } },
       { path: '/dashboard', component, meta: { requiresAuth: true } },
       { path: '/admin', component, meta: { requiresAuth: true, admin: true } },
@@ -60,4 +61,21 @@ test('keeps a customer session out of administrative routes', async (context) =>
   assert.equal(router.currentRoute.value.path, '/dashboard')
   await router.push('/editor/projects/12')
   assert.equal(router.currentRoute.value.path, '/editor/projects/12')
+})
+
+test('public routes start session restoration without waiting for it', async () => {
+  let bootstrapCalls = 0
+  const auth = {
+    user: null,
+    canManageTemplates: false,
+    bootstrap: () => {
+      bootstrapCalls++
+      return new Promise(() => {})
+    },
+  }
+  const router = makeRouter(auth)
+
+  await router.push('/')
+  assert.equal(router.currentRoute.value.path, '/')
+  assert.equal(bootstrapCalls, 1)
 })

@@ -631,7 +631,7 @@ body:has(.project-editor) {
   .editor-topbar .mobile-properties-button {
     display: inline-flex;
   }
-  .editor-topbar-start .admin-brand-mark {
+  .editor-topbar-start .editor-brand-logo {
     display: none;
   }
   .editor-topbar {
@@ -1594,7 +1594,9 @@ body:has(.project-editor) {
 }
 
 .guest-editor {
+  display: block;
   min-height: 100dvh;
+  padding: 0;
   color: var(--p-text-color);
   background: var(--p-surface-100);
   font-family: Inter, 'Segoe UI', sans-serif;

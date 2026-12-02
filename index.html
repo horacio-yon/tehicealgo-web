@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="light" data-season="default">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,9 +7,602 @@
     <meta name="application-name" content="Te hice algo" />
     <meta property="og:site_name" content="Te hice algo" />
     <title>Te hice algo</title>
+    <meta name="app-season" content="%VITE_APP_SEASON%" />
+    <script>
+      ;(() => {
+        let locale = 'es'
+        let preference = 'light'
+        const configuredSeason = document.querySelector('meta[name="app-season"]')?.content
+        const seasonMode = ['default', 'christmas', 'auto'].includes(configuredSeason)
+          ? configuredSeason
+          : 'default'
+        let season = seasonMode === 'christmas' ? 'christmas' : 'default'
+
+        if (seasonMode === 'auto') {
+          try {
+            const month = new Intl.DateTimeFormat('en-US', {
+              timeZone: 'America/Lima',
+              month: 'numeric',
+            }).format(new Date())
+            if (Number(month) === 12) season = 'christmas'
+          } catch {
+            // Keep a neutral splash if the browser cannot resolve the seasonal date.
+          }
+        }
+
+        try {
+          locale = localStorage.getItem('manage-template.locale') || 'es'
+          preference = localStorage.getItem('manage-template.theme') || 'light'
+        } catch {
+          // Saved preferences are optional before Vue is available.
+        }
+        if (locale !== 'en') locale = 'es'
+        const theme =
+          preference === 'dark' ||
+          (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+            ? 'dark'
+            : 'light'
+        document.documentElement.lang = locale
+        document.documentElement.dataset.theme = theme
+        document.documentElement.dataset.season = season
+      })()
+    </script>
+    <link
+      rel="preload"
+      href="%BASE_URL%boot.css"
+      as="style"
+      onload="
+        this.onload = null
+        this.rel = 'stylesheet'
+      "
+    />
+    <link rel="stylesheet" href="%BASE_URL%brand.css" />
+    <noscript><link rel="stylesheet" href="%BASE_URL%boot.css" /></noscript>
+    <style>
+      :root {
+        color-scheme: light;
+        --boot-bg: var(--public-bg, #fcf9fc);
+        --boot-surface: var(--public-surface, #fffdff);
+        --boot-text: var(--public-text, #34223f);
+        --boot-muted: var(--public-muted, #6b5b70);
+        --boot-accent: var(--public-accent, #754497);
+        --boot-border: var(--public-border, #e7dfe9);
+        --boot-gold: var(--public-christmas-champagne, #eed8aa);
+        --boot-envelope-top: #925775;
+        --boot-envelope-bottom: #583047;
+        background: var(--boot-bg);
+        color: var(--boot-text);
+        font-family: var(--public-body-font, 'Segoe UI', sans-serif);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --boot-bg: var(--public-bg, #1d1723);
+        --boot-surface: var(--public-surface, #261d2e);
+        --boot-text: var(--public-text, #f3eaf7);
+        --boot-muted: var(--public-muted, #bcadc4);
+        --boot-accent: var(--public-accent, #c8a2e0);
+        --boot-border: var(--public-border, #44374d);
+        --boot-envelope-top: #80576d;
+        --boot-envelope-bottom: #50364f;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 100%;
+        min-width: 320px;
+        min-height: 100%;
+        margin: 0;
+        background: var(--boot-bg);
+      }
+      #app {
+        min-height: 100dvh;
+      }
+      .boot-screen {
+        position: fixed;
+        z-index: 10000;
+        inset: 0;
+        display: grid;
+        overflow: hidden;
+        place-items: center;
+        background-color: var(--boot-bg);
+        color: var(--boot-text);
+      }
+      .boot-screen[data-state='ready'] {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-content {
+        display: grid;
+        width: min(100%, 440px);
+        justify-items: center;
+        text-align: center;
+      }
+      .boot-stage {
+        position: relative;
+        display: grid;
+        width: min(64vw, 256px);
+        aspect-ratio: 1.23;
+        place-items: center;
+      }
+      .boot-envelope {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .boot-brand {
+        margin: 2px 0 4px;
+      }
+      .boot-message {
+        min-height: 1.65em;
+        margin: 10px 0 18px;
+        color: var(--boot-muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .boot-wait-message {
+        min-height: 1.55em;
+        margin: -7px 0 14px;
+        color: var(--boot-muted);
+        font-size: 13px;
+        opacity: 0;
+      }
+      .boot-progress {
+        position: relative;
+        width: 146px;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--boot-accent) 24%, var(--boot-border));
+      }
+      .boot-progress::after {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 38%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, transparent, var(--boot-gold), transparent);
+        content: '';
+      }
+      .boot-recovery {
+        display: none;
+        width: min(100%, 380px);
+        padding-top: 12px;
+      }
+      .boot-screen[data-state='recovery'] .boot-brand,
+      .boot-screen[data-state='failure'] .boot-brand,
+      .boot-screen[data-state='recovery'] .boot-message,
+      .boot-screen[data-state='failure'] .boot-message,
+      .boot-screen[data-state='recovery'] .boot-wait-message,
+      .boot-screen[data-state='failure'] .boot-wait-message,
+      .boot-screen[data-state='recovery'] .boot-progress,
+      .boot-screen[data-state='failure'] .boot-progress {
+        display: none;
+      }
+      .boot-screen[data-state='recovery'] .boot-recovery,
+      .boot-screen[data-state='failure'] .boot-recovery {
+        display: block;
+      }
+      .boot-recovery h1 {
+        margin: 0 0 10px;
+        color: var(--boot-text);
+        font: 600 clamp(21px, 5.8vw, 27px) / 1.22 var(--public-body-font, 'Segoe UI', sans-serif);
+      }
+      .boot-recovery p {
+        margin: 0 0 22px;
+        color: var(--boot-muted);
+        font-size: 14px;
+        line-height: 1.65;
+      }
+      .boot-retry {
+        display: inline-flex;
+        width: auto;
+        min-height: 48px;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 11px 20px;
+        border: 1px solid color-mix(in srgb, var(--boot-accent) 38%, var(--boot-border));
+        border-radius: 999px;
+        background: var(--boot-surface);
+        color: var(--boot-text);
+        font: 600 14px var(--public-body-font, 'Segoe UI', sans-serif);
+        cursor: pointer;
+      }
+      .boot-retry:focus-visible {
+        outline: 3px solid var(--boot-accent);
+        outline-offset: 4px;
+      }
+      .boot-seal-star {
+        display: none;
+      }
+      :root[data-season='christmas'] .boot-seal-heart {
+        display: none;
+      }
+      :root[data-season='christmas'] .boot-seal-star {
+        display: block;
+      }
+      .boot-snowflake {
+        display: none;
+      }
+      :root[data-season='christmas'] .boot-snowflake {
+        display: block;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-envelope,
+        .boot-paper,
+        .boot-seal-halo,
+        .boot-spark,
+        .boot-snowflake,
+        .boot-progress::after {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" aria-busy="true" aria-hidden="true" inert></div>
+    <div
+      id="app-boot"
+      class="boot-screen"
+      data-state="loading"
+      data-warn-after-ms="8000"
+      data-recovery-after-ms="20000"
+    >
+      <div class="boot-content">
+        <div class="boot-stage" aria-hidden="true">
+          <span class="boot-spark"></span>
+          <span class="boot-spark"></span>
+          <span class="boot-spark"></span>
+          <span class="boot-spark"></span>
+          <svg class="boot-snowflake" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 1v18M2.2 5.5l15.6 9M17.8 5.5l-15.6 9M7.3 3.4 10 5l2.7-1.6M7.3 16.6 10 15l2.7 1.6M3.5 8.2 3.7 5l3 .2M16.5 8.2 16.3 5l-3 .2M3.5 11.8l.2 3.2 3-.2M16.5 11.8l-.2 3.2-3-.2"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.1"
+            />
+          </svg>
+          <svg class="boot-snowflake" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 1v18M2.2 5.5l15.6 9M17.8 5.5l-15.6 9M7.3 3.4 10 5l2.7-1.6M7.3 16.6 10 15l2.7 1.6M3.5 8.2 3.7 5l3 .2M16.5 8.2 16.3 5l-3 .2M3.5 11.8l.2 3.2 3-.2M16.5 11.8l-.2 3.2-3-.2"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.1"
+            />
+          </svg>
+          <svg class="boot-snowflake" viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 1v18M2.2 5.5l15.6 9M17.8 5.5l-15.6 9M7.3 3.4 10 5l2.7-1.6M7.3 16.6 10 15l2.7 1.6M3.5 8.2 3.7 5l3 .2M16.5 8.2 16.3 5l-3 .2M3.5 11.8l.2 3.2 3-.2M16.5 11.8l-.2 3.2-3-.2"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.1"
+            />
+          </svg>
+          <svg class="boot-envelope" viewBox="0 0 240 190" aria-hidden="true">
+            <defs>
+              <linearGradient id="boot-envelope-fill" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="var(--boot-envelope-top)" />
+                <stop offset="1" stop-color="var(--boot-envelope-bottom)" />
+              </linearGradient>
+              <linearGradient id="boot-paper-fill" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fffaf0" />
+                <stop offset="1" stop-color="#eadfc8" />
+              </linearGradient>
+              <linearGradient id="boot-seal-fill" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#f1d99e" />
+                <stop offset="1" stop-color="#cda966" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="120" cy="159" rx="70" ry="9" fill="var(--boot-text)" opacity=".1" />
+            <path
+              d="M39 69 120 19l81 50v81H39Z"
+              fill="url(#boot-envelope-fill)"
+              stroke="color-mix(in srgb, var(--boot-gold) 42%, transparent)"
+              stroke-width="1.1"
+            />
+            <g class="boot-paper">
+              <rect
+                x="74"
+                y="27"
+                width="92"
+                height="101"
+                rx="4"
+                fill="url(#boot-paper-fill)"
+                stroke="#c9ad7e"
+                stroke-width="1.2"
+              />
+              <rect
+                x="80"
+                y="33"
+                width="80"
+                height="89"
+                rx="2"
+                fill="none"
+                stroke="#d2bd98"
+                stroke-width=".75"
+              />
+              <path d="M120 74c-17-11-12-23 0-14 12-9 17 3 0 14Z" fill="#9a5770" />
+              <path
+                d="M101 91h38M106 98h28"
+                stroke="#c4ad89"
+                stroke-linecap="round"
+                stroke-width="1.1"
+                opacity=".72"
+              />
+              <path
+                d="m119 22 3-4 3 4"
+                fill="none"
+                stroke="#cda966"
+                stroke-linecap="round"
+                stroke-width="1"
+              />
+            </g>
+            <path
+              d="M39 68h162v82H39Z"
+              fill="url(#boot-envelope-fill)"
+              stroke="color-mix(in srgb, var(--boot-gold) 30%, transparent)"
+              stroke-width="1.1"
+            />
+            <path
+              d="m39 69 81 52 81-52"
+              fill="none"
+              stroke="color-mix(in srgb, #fff 50%, transparent)"
+              stroke-width="1.2"
+            />
+            <path
+              d="m39 149 81-56 81 56-6 4H45Z"
+              fill="color-mix(in srgb, var(--boot-envelope-bottom) 75%, #271923)"
+              stroke="color-mix(in srgb, var(--boot-gold) 36%, transparent)"
+              stroke-width="1.1"
+            />
+            <path
+              d="m40 70 80 51-75 31h-6Z"
+              fill="color-mix(in srgb, var(--boot-envelope-top) 86%, #3c2735)"
+              opacity=".96"
+            />
+            <path
+              d="m200 70-80 51 75 31h6Z"
+              fill="color-mix(in srgb, var(--boot-envelope-bottom) 84%, #382532)"
+              opacity=".96"
+            />
+            <circle
+              class="boot-seal-halo"
+              cx="120"
+              cy="119"
+              r="18"
+              fill="var(--boot-gold)"
+              opacity=".3"
+            />
+            <circle
+              cx="120"
+              cy="119"
+              r="12.5"
+              fill="url(#boot-seal-fill)"
+              stroke="#fff0cb"
+              stroke-width="1.4"
+            />
+            <circle
+              cx="120"
+              cy="119"
+              r="9.3"
+              fill="none"
+              stroke="#9e7944"
+              stroke-width=".7"
+              opacity=".8"
+            />
+            <path
+              class="boot-seal-heart"
+              d="M120 124c-11-7-7-14 0-9 7-5 11 2 0 9Z"
+              fill="#805d3f"
+            />
+            <path
+              class="boot-seal-star"
+              d="m120 111 2.4 5.1 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5-4.1-3.8 5.6-.7Z"
+              fill="#805d3f"
+            />
+          </svg>
+        </div>
+        <p class="boot-brand">
+          <span class="brand-logo brand-logo--large" role="img" aria-label="Te hice algo"
+            ><span class="brand-logo-wordmark" aria-hidden="true"
+              >Te hice
+              <em
+                >algo<svg viewBox="0 0 100 12" preserveAspectRatio="none" focusable="false">
+                  <use href="%BASE_URL%brand-marks.svg#smile"></use></svg></em></span
+            ><span class="brand-logo-gift brand-glass" aria-hidden="true"
+              ><svg viewBox="0 0 28 28" focusable="false">
+                <use href="%BASE_URL%brand-marks.svg#gift"></use></svg></span
+          ></span>
+        </p>
+        <p id="boot-message" class="boot-message" role="status" aria-live="polite">
+          Preparando algo especial para ti...
+        </p>
+        <p id="boot-wait-message" class="boot-wait-message" aria-live="polite"></p>
+        <div
+          class="boot-progress"
+          role="progressbar"
+          aria-label="Preparando la aplicación"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        ></div>
+        <section
+          id="boot-recovery"
+          class="boot-recovery"
+          role="alert"
+          aria-live="assertive"
+          aria-labelledby="boot-error-title"
+        >
+          <h1 id="boot-error-title">Algo no salió como esperábamos.</h1>
+          <p id="boot-error-message">
+            No pudimos preparar todo correctamente. Volvamos a intentarlo.
+          </p>
+          <button id="boot-retry" class="boot-retry" type="button">
+            <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
+              <path
+                d="M14.4 7A5.7 5.7 0 0 0 4 4.8L2.7 6.2M2.7 6.2V3.5m0 2.7h2.7M3.6 11a5.7 5.7 0 0 0 10.4 2.2l1.3-1.4m0 0v2.7m0-2.7h-2.7"
+                fill="none"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+              />
+            </svg>
+            <span id="boot-retry-label">Volver a intentarlo</span>
+          </button>
+        </section>
+      </div>
+    </div>
+    <div id="boot-navigation-error" class="boot-navigation-error" role="alert" hidden>
+      <span id="boot-navigation-message">No pudimos abrir esta página. Vuelve a intentarlo.</span>
+      <button id="boot-navigation-retry" type="button">Volver a intentar</button>
+    </div>
+    <script>
+      ;(() => {
+        const screen = document.getElementById('app-boot')
+        const appRoot = document.getElementById('app')
+        const locale = document.documentElement.lang === 'en' ? 'en' : 'es'
+        const copy = {
+          es: {
+            preparing: 'Preparando algo especial para ti...',
+            waiting: 'Está tomando un poco más de lo esperado...',
+            errorTitle: 'Algo no salió como esperábamos.',
+            errorMessage: 'No pudimos preparar todo correctamente. Volvamos a intentarlo.',
+            retry: 'Volver a intentarlo',
+            navigation: 'No pudimos abrir esta página. Vuelve a intentarlo.',
+            progress: 'Preparando la aplicación',
+          },
+          en: {
+            preparing: 'Preparing something special for you...',
+            waiting: 'This is taking a little longer than expected...',
+            errorTitle: "Something didn't go as expected.",
+            errorMessage: "We couldn't get everything ready. Let's try again.",
+            retry: 'Try again',
+            navigation: "We couldn't open this page. Please try again.",
+            progress: 'Preparing the application',
+          },
+        }[locale]
+        const message = document.getElementById('boot-message')
+        const waitMessage = document.getElementById('boot-wait-message')
+        const retry = document.getElementById('boot-retry')
+        const navigationError = document.getElementById('boot-navigation-error')
+        const retryNavigation = document.getElementById('boot-navigation-retry')
+        let state = 'loading'
+        let warnTimer
+        let recoveryTimer
+        let removeTimer
+
+        message.textContent = copy.preparing
+        document.getElementById('boot-error-title').textContent = copy.errorTitle
+        document.getElementById('boot-error-message').textContent = copy.errorMessage
+        document.getElementById('boot-retry-label').textContent = copy.retry
+        document.getElementById('boot-navigation-message').textContent = copy.navigation
+        document.querySelector('.boot-progress').setAttribute('aria-label', copy.progress)
+        retry.addEventListener('click', () => location.reload())
+        retryNavigation.addEventListener('click', () => location.reload())
+
+        function showNavigationFailure() {
+          const currentCopy =
+            document.documentElement.lang === 'en'
+              ? {
+                  message: "We couldn't open this page. Please try again.",
+                  retry: 'Try again',
+                }
+              : {
+                  message: 'No pudimos abrir esta página. Vuelve a intentarlo.',
+                  retry: 'Volver a intentar',
+                }
+          document.getElementById('boot-navigation-message').textContent = currentCopy.message
+          retryNavigation.textContent = currentCopy.retry
+          navigationError.hidden = false
+        }
+
+        function clearTimers() {
+          clearTimeout(warnTimer)
+          clearTimeout(recoveryTimer)
+          clearTimeout(removeTimer)
+        }
+
+        function showRecovery(nextState) {
+          if (state === 'ready') {
+            showNavigationFailure()
+            return
+          }
+          if (state === 'failure' || state === 'recovery') return
+          state = nextState
+          clearTimeout(warnTimer)
+          clearTimeout(recoveryTimer)
+          screen.dataset.state = nextState
+          retry.focus({ preventScroll: true })
+        }
+
+        function ready() {
+          if (state === 'ready') return
+          state = 'ready'
+          clearTimers()
+          appRoot.removeAttribute('aria-hidden')
+          appRoot.removeAttribute('inert')
+          appRoot.setAttribute('aria-busy', 'false')
+          screen.dataset.state = 'ready'
+          removeTimer = setTimeout(() => screen.remove(), 500)
+        }
+
+        function fail() {
+          if (state === 'ready') {
+            showNavigationFailure()
+            return
+          }
+          showRecovery('failure')
+        }
+
+        const warnAfter = Math.max(0, Number(screen.dataset.warnAfterMs) || 8000)
+        const recoveryAfter = Math.max(warnAfter, Number(screen.dataset.recoveryAfterMs) || 20000)
+        warnTimer = setTimeout(() => {
+          if (state !== 'loading') return
+          state = 'slow'
+          screen.dataset.state = 'slow'
+          waitMessage.textContent = copy.waiting
+        }, warnAfter)
+        recoveryTimer = setTimeout(() => showRecovery('recovery'), recoveryAfter)
+
+        window.__APP_BOOT__ = Object.freeze({
+          ready,
+          fail,
+          isReady: () => state === 'ready',
+          navigationFailure: showNavigationFailure,
+        })
+
+        window.addEventListener(
+          'error',
+          (event) => {
+            const target = event.target
+            const failedModule =
+              (target?.tagName === 'SCRIPT' && target.type === 'module') ||
+              (target?.tagName === 'LINK' && target.rel === 'modulepreload')
+            if (state !== 'ready' && (failedModule || event.error)) fail(event.error)
+          },
+          true,
+        )
+        window.addEventListener('unhandledrejection', (event) => {
+          if (state !== 'ready') fail(event.reason)
+        })
+      })()
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

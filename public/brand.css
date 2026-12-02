@@ -1,0 +1,118 @@
+.brand-logo {
+  --brand-type: clamp(16px, 3.7vw, 23px);
+  --brand-tile: clamp(26px, 6.2vw, 35px);
+  --brand-glyph: clamp(16px, 4vw, 22px);
+  --brand-radius: 10px;
+  --brand-gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--brand-gap);
+  flex: none;
+  color: var(--public-text, var(--boot-text));
+  vertical-align: middle;
+}
+
+.brand-logo--small {
+  --brand-type: clamp(14px, 3.55vw, 18px);
+  --brand-tile: clamp(23px, 6.1vw, 29px);
+  --brand-glyph: clamp(15px, 4vw, 18px);
+  --brand-radius: 8px;
+  --brand-gap: 6px;
+}
+
+.brand-logo--large {
+  --brand-type: clamp(28px, 3.05vw, 43px);
+  --brand-tile: clamp(46px, 5vw, 55px);
+  --brand-glyph: 31px;
+  --brand-radius: 16px;
+  --brand-gap: clamp(12px, 1.3vw, 18px);
+}
+
+.brand-logo--icon {
+  --brand-tile: 34px;
+  --brand-glyph: 21px;
+}
+
+.brand-logo-wordmark {
+  font: 400 var(--brand-type) / 1.13 var(--public-display-font, Georgia, 'Times New Roman', serif);
+  letter-spacing: -0.038em;
+  font-kerning: normal;
+  white-space: nowrap;
+}
+
+.brand-logo-wordmark em {
+  position: relative;
+  display: inline-block;
+  color: var(--public-accent, var(--boot-accent));
+  font-weight: 400;
+}
+
+.brand-logo-wordmark svg {
+  position: absolute;
+  inset-inline: -4%;
+  bottom: -0.17em;
+  width: 108%;
+  height: 0.22em;
+  opacity: 0.74;
+  pointer-events: none;
+}
+
+.brand-logo-gift {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--brand-tile);
+  aspect-ratio: 1;
+}
+
+.brand-glass {
+  /* The fallbacks are the existing brand palette, used before Vue loads the public tokens. */
+  --glass-ink: var(--public-callout, #36243e);
+  --glass-violet: var(--public-art-lilac-ink, #573a65);
+  --glass-rose: var(--public-art-rose-ink, #854254);
+  --glass-light: var(--public-art-lilac, #ecdeec);
+  --glass-top: color-mix(in srgb, var(--glass-violet), var(--glass-rose) 24%);
+  --glass-base: color-mix(in srgb, var(--glass-ink), var(--glass-violet) 12%);
+  --glass-edge: color-mix(in srgb, var(--glass-light), var(--glass-violet) 48%);
+  --glass-edge-shade: color-mix(in srgb, var(--glass-light), var(--glass-violet) 74%);
+  --glass-edge-rose: color-mix(in srgb, var(--glass-light), var(--glass-rose) 55%);
+  --glass-inner-shadow: inset 0 -4px 8px color-mix(in srgb, var(--glass-ink) 72%, transparent);
+  border: 1px solid transparent;
+  background:
+    radial-gradient(
+        ellipse at 28% 0%,
+        color-mix(in srgb, var(--glass-light) 17%, transparent),
+        transparent 68%
+      )
+      padding-box,
+    linear-gradient(145deg, var(--glass-top), var(--glass-base) 78%) padding-box,
+    linear-gradient(
+        145deg,
+        var(--glass-edge-rose),
+        var(--glass-edge-shade) 47%,
+        var(--glass-edge) 82%,
+        var(--glass-edge-rose)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, var(--glass-light) 24%, transparent),
+    var(--glass-inner-shadow),
+    0 3px 7px color-mix(in srgb, var(--glass-ink) 25%, transparent);
+  color: var(--public-on-callout, #fbf4fa);
+}
+
+.brand-logo-gift {
+  border-radius: var(--brand-radius);
+}
+
+.brand-logo-gift svg {
+  inline-size: var(--brand-glyph);
+  block-size: var(--brand-glyph);
+  transform: rotate(8deg);
+}
+
+@media (forced-colors: active) {
+  .brand-glass {
+    border-color: currentColor;
+  }
+}

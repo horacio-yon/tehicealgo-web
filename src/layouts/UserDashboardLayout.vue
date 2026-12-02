@@ -13,6 +13,7 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import UserNavigation from '@/features/editor/components/UserNavigation.vue'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useLocale, readPreference } from '@/core/i18n.js'
@@ -94,9 +95,10 @@ onMounted(() => {
         :title="t('brand.name')"
         :aria-label="t('brand.name')"
       >
-        <span class="admin-brand-mark"
-          >{{ t('brand.name') }}<small v-if="!compact">{{ t('Your workspace') }}</small></span
-        >
+        <span class="admin-brand-mark">
+          <BrandLogo :size="compact ? 'icon' : 'medium'" />
+          <small v-if="!compact">{{ t('Your workspace') }}</small>
+        </span>
       </RouterLink>
       <UserNavigation :compact="compact" />
       <div

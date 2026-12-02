@@ -62,3 +62,9 @@ export const Tag = defineComponent({
     return () => h('span', attrs, props.value)
   },
 })
+
+export const PurchaseLegalNotice = defineComponent({
+  setup() {
+    return () => null
+  },
+})

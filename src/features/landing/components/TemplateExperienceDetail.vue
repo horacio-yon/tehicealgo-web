@@ -6,6 +6,7 @@ import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import HostedCheckout from './HostedCheckout.vue'
+import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import { hostedAttemptByIdempotencyKey, hostedOption } from '@/shared/services/hostedCheckout.js'
 import { useRouter } from 'vue-router'
@@ -1077,6 +1078,7 @@ watch(
           </p>
           <p v-else-if="auth.user && purchaseAvailable">{{ t('gift.detail.choosePayment') }}</p>
         </div>
+        <PurchaseLegalNotice v-if="purchaseAvailable && !hasTemplateAccess" kind="template" />
         <Message
           v-if="hasTemplateAccess"
           severity="success"

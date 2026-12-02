@@ -17,10 +17,14 @@ import { authService } from '@/shared/services/auth.js'
 import CatalogView from '@/features/landing/views/CatalogView.vue'
 import LandingView from '@/features/landing/views/LandingView.vue'
 import TermsView from '@/features/landing/views/TermsView.vue'
+import PrivacyView from '@/features/landing/views/PrivacyView.vue'
+import RefundsView from '@/features/landing/views/RefundsView.vue'
+import ComplaintsView from '@/features/landing/views/ComplaintsView.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { useTheme } from '@/core/theme.js'
 import { useSeason } from '@/core/season.js'
 import AuthScene from '@/features/auth/components/AuthScene.vue'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 const ChristmasOrnaments = defineAsyncComponent(
   () => import('@/features/landing/components/seasonal/christmas/ChristmasOrnaments.vue'),
 )
@@ -173,7 +177,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 
 <template>
   <PublicLayout
-    v-if="['home', 'catalog', 'pricing', 'terms'].includes(screen)"
+    v-if="
+      ['home', 'catalog', 'pricing', 'terms', 'privacy', 'refunds', 'complaints'].includes(screen)
+    "
     v-slot="{ plansAvailable, loadPlanAvailability, christmasActive }"
   >
     <LandingView
@@ -183,6 +189,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     />
     <CatalogView v-else-if="screen === 'catalog'" :christmas-active="christmasActive" />
     <TermsView v-else-if="screen === 'terms'" />
+    <PrivacyView v-else-if="screen === 'privacy'" />
+    <RefundsView v-else-if="screen === 'refunds'" />
+    <ComplaintsView v-else-if="screen === 'complaints'" />
     <RouterView v-else v-slot="{ Component }">
       <component
         :is="Component"
@@ -200,7 +209,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   <div v-else class="auth-layout">
     <header class="auth-header">
       <a class="auth-wordmark" href="/login" :aria-label="t('brand.name')">
-        <span>{{ t('brand.name') }}</span>
+        <BrandLogo />
       </a>
       <div class="auth-controls">
         <div class="auth-language" role="group" :aria-label="t('Language')">

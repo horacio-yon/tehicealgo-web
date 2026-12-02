@@ -1,0 +1,236 @@
+export const legalDocuments = Object.freeze({
+  terms: {
+    icon: 'pi pi-file-edit',
+    titleKey: 'legal.terms.title',
+    headingPrefixKey: 'legal.heading.terms.prefix',
+    headingEmphasisKey: 'legal.heading.terms.emphasis',
+    documentTitleKey: 'legal.terms.documentTitle',
+    introKey: 'legal.terms.intro',
+    pendingTitleKey: 'legal.terms.pendingTitle',
+    pendingItemsKey: 'legal.terms.pendingItems',
+    sections: [
+      {
+        id: 'provider',
+        titleKey: 'legal.terms.provider.title',
+        paragraphsKey: 'legal.terms.provider.paragraphs',
+        listKey: 'legal.terms.provider.fields',
+      },
+      {
+        id: 'platform',
+        titleKey: 'legal.terms.platform.title',
+        paragraphsKey: 'legal.terms.platform.paragraphs',
+      },
+      {
+        id: 'account',
+        titleKey: 'legal.terms.account.title',
+        paragraphsKey: 'legal.terms.account.paragraphs',
+      },
+      {
+        id: 'digital-purchases',
+        titleKey: 'legal.terms.purchases.title',
+        paragraphsKey: 'legal.terms.purchases.paragraphs',
+      },
+      {
+        id: 'plans',
+        titleKey: 'legal.terms.plans.title',
+        paragraphsKey: 'legal.terms.plans.paragraphs',
+      },
+      {
+        id: 'delivery',
+        titleKey: 'legal.terms.delivery.title',
+        paragraphsKey: 'legal.terms.delivery.paragraphs',
+      },
+      {
+        id: 'personalization',
+        titleKey: 'legal.terms.personalization.title',
+        paragraphsKey: 'legal.terms.personalization.paragraphs',
+      },
+      {
+        id: 'user-content',
+        titleKey: 'legal.terms.userContent.title',
+        paragraphsKey: 'legal.terms.userContent.paragraphs',
+      },
+      {
+        id: 'license',
+        titleKey: 'legal.terms.license.title',
+        paragraphsKey: 'legal.terms.license.paragraphs',
+        listKey: 'legal.terms.license.permitted',
+        secondListKey: 'legal.terms.license.prohibited',
+      },
+      {
+        id: 'intellectual-property',
+        titleKey: 'legal.terms.intellectualProperty.title',
+        paragraphsKey: 'legal.terms.intellectualProperty.paragraphs',
+      },
+      {
+        id: 'prohibited-use',
+        titleKey: 'legal.terms.prohibited.title',
+        paragraphsKey: 'legal.terms.prohibited.paragraphs',
+      },
+      {
+        id: 'account-termination',
+        titleKey: 'legal.terms.termination.title',
+        paragraphsKey: 'legal.terms.termination.paragraphs',
+      },
+      {
+        id: 'refunds',
+        titleKey: 'legal.terms.refunds.title',
+        paragraphsKey: 'legal.terms.refunds.paragraphs',
+      },
+      {
+        id: 'support',
+        titleKey: 'legal.terms.support.title',
+        paragraphsKey: 'legal.terms.support.paragraphs',
+      },
+      {
+        id: 'governing-law',
+        titleKey: 'legal.terms.law.title',
+        paragraphsKey: 'legal.terms.law.paragraphs',
+      },
+      {
+        id: 'changes',
+        titleKey: 'legal.terms.changes.title',
+        paragraphsKey: 'legal.terms.changes.paragraphs',
+      },
+      {
+        id: 'acceptance',
+        titleKey: 'legal.terms.acceptance.title',
+        paragraphsKey: 'legal.terms.acceptance.paragraphs',
+      },
+      {
+        id: 'version',
+        titleKey: 'legal.terms.version.title',
+        paragraphsKey: 'legal.terms.version.paragraphs',
+      },
+    ],
+    related: [
+      { labelKey: 'legal.related.privacy', to: '/privacy' },
+      { labelKey: 'legal.related.refunds', to: '/refunds' },
+    ],
+  },
+  privacy: {
+    icon: 'pi pi-shield',
+    titleKey: 'legal.privacy.title',
+    headingPrefixKey: 'legal.heading.privacy.prefix',
+    headingEmphasisKey: 'legal.heading.privacy.emphasis',
+    documentTitleKey: 'legal.privacy.documentTitle',
+    introKey: 'legal.privacy.intro',
+    sections: [
+      {
+        id: 'responsible',
+        titleKey: 'legal.privacy.responsible.title',
+        paragraphsKey: 'legal.privacy.responsible.paragraphs',
+        listKey: 'legal.privacy.responsible.fields',
+      },
+      {
+        id: 'data-collected',
+        titleKey: 'legal.privacy.data.title',
+        paragraphsKey: 'legal.privacy.data.paragraphs',
+        listKey: 'legal.privacy.data.items',
+      },
+      {
+        id: 'purposes',
+        titleKey: 'legal.privacy.purposes.title',
+        paragraphsKey: 'legal.privacy.purposes.paragraphs',
+        listKey: 'legal.privacy.purposes.items',
+      },
+      {
+        id: 'legal-bases',
+        titleKey: 'legal.privacy.bases.title',
+        paragraphsKey: 'legal.privacy.bases.paragraphs',
+      },
+      {
+        id: 'gift-content',
+        titleKey: 'legal.privacy.gifts.title',
+        paragraphsKey: 'legal.privacy.gifts.paragraphs',
+      },
+      {
+        id: 'recipients',
+        titleKey: 'legal.privacy.recipients.title',
+        paragraphsKey: 'legal.privacy.recipients.paragraphs',
+        listKey: 'legal.privacy.recipients.items',
+      },
+      {
+        id: 'transfers',
+        titleKey: 'legal.privacy.transfers.title',
+        paragraphsKey: 'legal.privacy.transfers.paragraphs',
+      },
+      {
+        id: 'retention',
+        titleKey: 'legal.privacy.retention.title',
+        paragraphsKey: 'legal.privacy.retention.paragraphs',
+      },
+      {
+        id: 'security',
+        titleKey: 'legal.privacy.security.title',
+        paragraphsKey: 'legal.privacy.security.paragraphs',
+      },
+      {
+        id: 'rights',
+        titleKey: 'legal.privacy.rights.title',
+        paragraphsKey: 'legal.privacy.rights.paragraphs',
+        listKey: 'legal.privacy.rights.items',
+      },
+      {
+        id: 'deletion',
+        titleKey: 'legal.privacy.deletion.title',
+        paragraphsKey: 'legal.privacy.deletion.paragraphs',
+      },
+      {
+        id: 'cookies',
+        titleKey: 'legal.privacy.cookies.title',
+        paragraphsKey: 'legal.privacy.cookies.paragraphs',
+        inventory: true,
+      },
+      {
+        id: 'changes',
+        titleKey: 'legal.privacy.changes.title',
+        paragraphsKey: 'legal.privacy.changes.paragraphs',
+      },
+    ],
+    related: [{ labelKey: 'legal.related.terms', to: '/terms' }],
+  },
+  refunds: {
+    icon: 'pi pi-replay',
+    titleKey: 'legal.refunds.title',
+    headingPrefixKey: 'legal.heading.refunds.prefix',
+    headingEmphasisKey: 'legal.heading.refunds.emphasis',
+    documentTitleKey: 'legal.refunds.documentTitle',
+    introKey: 'legal.refunds.intro',
+    sections: [
+      {
+        id: 'scope',
+        titleKey: 'legal.refunds.scope.title',
+        paragraphsKey: 'legal.refunds.scope.paragraphs',
+      },
+      {
+        id: 'individual-purchases',
+        titleKey: 'legal.refunds.templates.title',
+        paragraphsKey: 'legal.refunds.templates.paragraphs',
+      },
+      {
+        id: 'exceptions',
+        titleKey: 'legal.refunds.exceptions.title',
+        paragraphsKey: 'legal.refunds.exceptions.paragraphs',
+        listKey: 'legal.refunds.exceptions.items',
+      },
+      {
+        id: 'plans',
+        titleKey: 'legal.refunds.plans.title',
+        paragraphsKey: 'legal.refunds.plans.paragraphs',
+      },
+      {
+        id: 'request',
+        titleKey: 'legal.refunds.request.title',
+        paragraphsKey: 'legal.refunds.request.paragraphs',
+        listKey: 'legal.refunds.request.items',
+      },
+      {
+        id: 'resolution',
+        titleKey: 'legal.refunds.resolution.title',
+        paragraphsKey: 'legal.refunds.resolution.paragraphs',
+      },
+    ],
+    related: [{ labelKey: 'legal.related.terms', to: '/terms' }],
+  },
+})

@@ -14,6 +14,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
 import { useLocale } from '@/core/i18n.js'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useTheme } from '@/core/theme.js'
 import { consumeCheckoutConfirmation, pricingPath } from '@/shared/services/checkout.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
@@ -281,7 +282,7 @@ onUnmounted(() => {
           :aria-label="t('Back to my templates')"
           :disabled="busy"
           @click="router.push('/dashboard/templates')"
-        /><span class="admin-brand-mark">{{ t('brand.name') }}</span>
+        /><BrandLogo class="editor-brand-logo" size="small" />
         <div class="editor-title">
           <strong>{{ project?.name || t('Visual editor') }}</strong><small
             >{{ t('Visual editor') }}

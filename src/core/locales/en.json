@@ -662,6 +662,7 @@
   "gifts.final": "An I thought of you can be unforgettable.",
   "gifts.footer": "Digital gestures for real connections.",
   "gifts.loading": "Finding your next thoughtful gesture?",
+  "gifts.loadingLong": "The collection is taking a little longer than expected…",
   "guest.editorLabel": "Temporary gift",
   "guest.recoveryEyebrow": "RECOVER YOUR GIFT",
   "guest.sessionMissingTitle": "We could not find this guest session.",
@@ -1087,5 +1088,344 @@
   "public.terms": "Terms and conditions",
   "public.mySpace": "My space",
   "publicFooter.developedBy": "Developed by",
-  "publicFooter.codeaName": "Codea con Horacio"
+  "publicFooter.codeaName": "Codea con Horacio",
+  "publicFooter.manifesto": "A DIGITAL DETAIL. A REAL EMOTION.",
+  "publicFooter.belief": "Because some feelings deserve something different.",
+  "publicFooter.contact": "Contact us",
+  "publicFooter.email": "Email",
+  "publicFooter.phone": "Phone",
+  "publicFooter.pending": "Details to be confirmed",
+  "publicFooter.follow": "Follow us",
+  "publicFooter.opensNewTab": "opens in a new tab",
+  "publicFooter.linkPending": "link awaiting confirmation",
+  "publicFooter.cookiePreferences": "Cookie information",
+  "legal.breadcrumb": "Breadcrumb",
+  "legal.heading.terms.prefix": "Terms and",
+  "legal.heading.terms.emphasis": "conditions",
+  "legal.heading.privacy.prefix": "Privacy",
+  "legal.heading.privacy.emphasis": "policy",
+  "legal.heading.refunds.prefix": "Refund",
+  "legal.heading.refunds.emphasis": "policy",
+  "legal.lastUpdated": "Last updated:",
+  "legal.draftLabel": "Draft awaiting confirmation and legal review",
+  "legal.draftNotice": "This content is a draft, not legal advice and not a certification of legal compliance. Before publication, confirm the provider’s identity and contact channels, the actual data for each service and the commercial terms, then review it with Peruvian legal counsel.",
+  "legal.contents": "On this page",
+  "legal.related.title": "You may also want to read",
+  "legal.related.privacy": "Privacy policy",
+  "legal.related.refunds": "Refund policy",
+  "legal.related.terms": "Terms and conditions",
+  "legal.terms.title": "Terms and conditions",
+  "legal.terms.documentTitle": "Terms and conditions · Te hice algo",
+  "legal.terms.intro": "These terms describe access to Te hice algo, its digital products and the personal-use rules that apply to its templates.",
+  "legal.terms.pendingTitle": "Complete these items before publication:",
+  "legal.terms.pendingItems": [
+    "Provider’s full legal name, RUC, address and contact details.",
+    "Total price, currency, taxes, charges and rights included in each offer.",
+    "Actual rules for account creation, security, suspension and closure.",
+    "Availability, project retention and expiry of links and access.",
+    "Purchase, payment, confirmation and support flow before enabling sales.",
+    "Applicable change, cancellation and refund policy.",
+    "Usage permissions and intellectual-property rules for content and templates.",
+    "An operational channel and procedure for customer questions and complaints.",
+    "A separate privacy policy consistent with personal-data rules.",
+    "Contractual effective date and version number.",
+    "Review of the draft by Peruvian legal counsel."
+  ],
+  "legal.terms.provider.title": "Provider identification",
+  "legal.terms.provider.paragraphs": [
+    "Te hice algo is operated by the individual or legal entity identified below. This information must be completed and verified before a final version is published.",
+    "The channel for questions, privacy requests and complaints also needs to be confirmed."
+  ],
+  "legal.terms.provider.fields": [
+    "Full legal name: [[TO BE CONFIRMED]].",
+    "Peruvian tax ID (RUC): [[TO BE CONFIRMED]].",
+    "Provider address: [[TO BE CONFIRMED]].",
+    "Email and other support channels: [[TO BE CONFIRMED]]."
+  ],
+  "legal.terms.platform.title": "The platform",
+  "legal.terms.platform.paragraphs": [
+    "Te hice algo offers a collection of digital templates for creating personalized gifts and dedications. Editing, publishing, access and download options depend on each template and the offer shown before purchase.",
+    "The platform provides digital content and features; it does not ship physical products. Review each product page for its available features, limitations and technical requirements."
+  ],
+  "legal.terms.account.title": "Registration and user accounts",
+  "legal.terms.account.paragraphs": [
+    "Registration asks for a name, email address and password. Users must keep their credentials under their control, provide accurate information and promptly report suspected unauthorized use.",
+    "Guest and registered-account features may have different permissions and recovery methods. The available interface and information for each offer determine which features an account can use.",
+    "Account closure and data-deletion rules require an operational contact channel that has not yet been confirmed."
+  ],
+  "legal.terms.purchases.title": "Digital products, prices and payments",
+  "legal.terms.purchases.paragraphs": [
+    "An individual purchase covers the template and the permissions described on its product page. Before an order is confirmed, the product, total price, currency, applicable taxes or charges, available payment methods and access terms must be displayed.",
+    "A payment provider’s confirmation does not replace the platform’s transaction verification. Access is granted after the platform confirms payment and the corresponding entitlement.",
+    "Payment providers may vary by method and offer. Real charges are disabled in the audited environment; verify the production configuration before offering purchases."
+  ],
+  "legal.terms.plans.title": "Plans, access periods and renewal",
+  "legal.terms.plans.paragraphs": [
+    "All current plans are intended for personal use. Each offer should state its price, benefits, start date or period, duration, end date and any applicable limits.",
+    "The reviewed code includes prepaid access periods and does not show automatic renewal active for user accounts. Buying a new period does not refund one already purchased. Checkout and renewal availability must be verified for production before these terms are published.",
+    "When an offer does not provide automatic renewal, there is no future renewal to cancel. If a future option includes automatic renewal, its price, frequency, cancellation method and effective date must be disclosed before purchase."
+  ],
+  "legal.terms.delivery.title": "Delivery, access and availability",
+  "legal.terms.delivery.paragraphs": [
+    "Delivery means enabling the digital access included in an offer after the transaction is confirmed. No physical delivery or shipping time is promised.",
+    "Publications or shared links may depend on the features and access period associated with a product or plan. The purchase page must disclose any expiry date, limit or condition that affects access.",
+    "Maintenance, network or third-party service failures may interrupt access. This does not remove any rights that may apply if the platform fails to deliver or provide the service as offered."
+  ],
+  "legal.terms.personalization.title": "Template personalization",
+  "legal.terms.personalization.paragraphs": [
+    "Users may personalize templates through the features included with the purchased product, such as writing text, adding dedications or including images when the interface allows it.",
+    "Users are responsible for making sure they may lawfully use and share the material they add, and for keeping a copy of content they want to retain."
+  ],
+  "legal.terms.userContent.title": "Content provided by users",
+  "legal.terms.userContent.paragraphs": [
+    "Users retain the rights they hold in their photographs, names, messages and other original content. Buying a template does not transfer those rights to the provider.",
+    "To provide requested features, users authorize hosting, processing and display of that content to the extent needed to edit, show, publish or share the gift. Third-party content should only be included on a lawful basis and in respect of those people’s rights.",
+    "A publication accessible through a shared link may be viewed by anyone who has that link. Do not include sensitive information in a shared dedication. The effective duration and deletion of a publication must be confirmed against the product configuration."
+  ],
+  "legal.terms.license.title": "Personal template-use license",
+  "legal.terms.license.paragraphs": [
+    "A purchase grants a personal, non-exclusive and non-transferable license limited to the product or plan purchased. All current plans are for personal use; a purchase does not transfer intellectual-property rights in the template.",
+    "Within the features included in the offer, the license allows users to:"
+  ],
+  "legal.terms.license.permitted": [
+    "Personalize a digital gift for personal use.",
+    "Create personal dedications and share them with recipients through available features.",
+    "Use the features included in the purchased template, product or plan."
+  ],
+  "legal.terms.license.prohibited": [
+    "Resell or commercialize the original template or a modified version.",
+    "Redistribute source files, publish the template on other marketplaces or sublicense it.",
+    "Transfer the use rights granted by a purchase to another person.",
+    "Use a template to provide paid commercial services unless express authorization or an applicable license allows it.",
+    "Remove or alter protected authorship, ownership or intellectual-property notices."
+  ],
+  "legal.terms.intellectualProperty.title": "Intellectual property",
+  "legal.terms.intellectualProperty.paragraphs": [
+    "Templates, source files, designs, marks, code and other platform elements belong to their owners or licensors and are protected by applicable law.",
+    "The personal license described here does not transfer ownership of those elements or grant rights that are not expressly included in the offer. Rights in users’ original content remain with them or their respective owners."
+  ],
+  "legal.terms.prohibited.title": "Prohibited use",
+  "legal.terms.prohibited.paragraphs": [
+    "Users may not use the platform to infringe third-party rights, publish unlawful or misleading content, violate privacy, distribute malicious code, interfere with the service, access accounts or systems without authorization, or bypass offer limits.",
+    "Reselling, commercializing or redistributing templates outside the personal license described in these terms is also prohibited."
+  ],
+  "legal.terms.termination.title": "Suspension or termination of accounts",
+  "legal.terms.termination.paragraphs": [
+    "The provider may restrict or suspend an account when needed to address a security risk, meet a legal obligation or investigate a breach of these terms. Where possible and lawful, the provider will explain the reason and how to request a review.",
+    "Suspension does not remove non-waivable consumer rights or allow the provider to disregard a confirmed purchase. Account closure procedures and data retention must be completed before final publication."
+  ],
+  "legal.terms.refunds.title": "Refunds",
+  "legal.terms.refunds.paragraphs": [
+    "Digital purchases that were correctly delivered and enabled are not refundable for a change of mind, selection error or non-use, except where applicable law grants a right or one of the exceptions in the Refund Policy applies.",
+    "Cancelling a future renewal, if offered in the future, is not the same as refunding a period already purchased. See the detailed refund policy."
+  ],
+  "legal.terms.support.title": "Customer support",
+  "legal.terms.support.paragraphs": [
+    "The email and other channels for questions, support, privacy requests and refunds are awaiting confirmation: [[SUPPORT CHANNEL TO BE CONFIRMED]]. Do not publish unverified contact details.",
+    "The Complaints Book link is hidden for now because the mechanism to receive, number, retain and handle complaints is not operational. The link and operational procedure must be in place before commercial sales are enabled. This does not limit rights or channels provided by applicable law."
+  ],
+  "legal.terms.law.title": "Governing law",
+  "legal.terms.law.paragraphs": [
+    "These terms are interpreted under Peruvian law, including Law 29571, the Consumer Protection and Defense Code, and other applicable rules. Nothing here limits rights that the law grants to consumers."
+  ],
+  "legal.terms.changes.title": "Changes to these terms",
+  "legal.terms.changes.paragraphs": [
+    "We may update these terms to reflect service or legal changes. The page should show the current date and version; material changes must be communicated before they affect a new purchase.",
+    "An update should not retroactively change a confirmed purchase or restrict rights protected by law."
+  ],
+  "legal.terms.acceptance.title": "Information and acceptance of terms",
+  "legal.terms.acceptance.paragraphs": [
+    "Reading or visiting this page does not by itself record acceptance of a contract. The checkout code reviewed did not include a persistent record of the accepted contractual version.",
+    "Before a purchase is enabled, checkout must show the applicable terms and, when required, request express acceptance through a checkbox that is unchecked by default. The platform should verifiably save the version shown and the time of acceptance. This requires backend review and is outside this frontend change."
+  ],
+  "legal.terms.version.title": "Effective date and version",
+  "legal.terms.version.paragraphs": [
+    "Editorial last updated date for this draft: December 2, 2026. This is not a contractual effective date.",
+    "Contractual effective date and version number: [[PENDING CONFIRMATION]]. Assign and verify them before publication or presenting these terms for acceptance."
+  ],
+  "legal.privacy.title": "Privacy policy",
+  "legal.privacy.documentTitle": "Privacy policy · Te hice algo",
+  "legal.privacy.intro": "This policy explains what information the platform processes in connection with accounts, purchases and digital gifts. The controller’s details and some retention periods still need confirmation.",
+  "legal.privacy.responsible.title": "Data controller and contact",
+  "legal.privacy.responsible.paragraphs": [
+    "The data controller is the individual or legal entity that operates Te hice algo. Its legal identity, address and channel for exercising rights must be confirmed before this policy is published as final.",
+    "Legal name: [[PENDING]]. Peruvian tax ID (RUC): [[PENDING]]. Address: [[PENDING]]. Privacy contact: [[PENDING]]."
+  ],
+  "legal.privacy.responsible.fields": [
+    "Identify the legal owner and, where applicable, the controller for each personal-data bank.",
+    "Confirm the registration and names of applicable personal-data banks.",
+    "Confirm the channel that will receive and handle data-subject requests."
+  ],
+  "legal.privacy.data.title": "Personal data we may process",
+  "legal.privacy.data.paragraphs": [
+    "The information depends on the features a person uses. The frontend and backend code audit identified these categories; the provider must verify the production inventory before publishing this policy."
+  ],
+  "legal.privacy.data.items": [
+    "Registration and profile: name, email address, account identifier, login credentials and profile details that may be updated. Passwords are not returned in API responses and the backend transforms them before storage.",
+    "Account and session: authentication state, session cookies and a CSRF token; the guest experience uses a device identifier and may store a token to recover or claim a project.",
+    "Purchases and payments: product or plan, price, currency, method, status, attempt or order identifiers and confirmations received from the payment provider. Details entered in a checkout may also be processed by the selected provider.",
+    "Digital gifts: names, photographs or images, text, messages and dedications entered in the selected template, plus technical data needed to edit or publish a project.",
+    "Technical data and logs: service requests, errors and operational events that may be recorded to provide, maintain and protect the platform. Actual contents and retention periods need confirmation."
+  ],
+  "legal.privacy.purposes.title": "Purposes of processing",
+  "legal.privacy.purposes.paragraphs": [
+    "We use data only for purposes that correspond to available features and applicable obligations."
+  ],
+  "legal.privacy.purposes.items": [
+    "Create and administer accounts, authenticate sessions and recover access when that feature is available.",
+    "Let users create, edit, host, publish and share digital gifts according to the template and purchased permissions.",
+    "Process purchases, verify payments, grant purchased rights and respond to transaction questions.",
+    "Protect the service, prevent abuse, troubleshoot failures, maintain operational records and meet legal obligations.",
+    "Handle privacy requests, questions, complaints and consumer-protection obligations once the relevant channels are operational."
+  ],
+  "legal.privacy.bases.title": "Legal bases and consent",
+  "legal.privacy.bases.paragraphs": [
+    "Processing may be necessary to respond to a request, provide the service or perform a purchase; meet legal obligations; or rely on consent when the law requires it. The applicable basis must be determined for each purpose and disclosed before data is collected.",
+    "This draft considers Law 29733 and its Regulation, approved by Supreme Decree 016-2024-JUS, which entered into force on March 31, 2025. Legal review must confirm the specific basis for this service."
+  ],
+  "legal.privacy.gifts.title": "Gift content and data about other people",
+  "legal.privacy.gifts.paragraphs": [
+    "A dedication may include names, photographs, messages or other information about its recipient or other people. Users who add such data should have a lawful basis, limit it to what is needed and avoid sensitive or private information that should not be shared.",
+    "When a publication is shared by link, recipients can access the gift according to the current publishing options. A shared link should not be assumed to mean a private account; visibility, expiry and deletion terms must be disclosed in the interface."
+  ],
+  "legal.privacy.recipients.title": "Service providers and recipients",
+  "legal.privacy.recipients.paragraphs": [
+    "Data may be accessible to the people and providers needed to deliver requested features, handle payments or meet legal obligations. The active provider list must be verified against production settings and contracts."
+  ],
+  "legal.privacy.recipients.items": [
+    "Application infrastructure, storage and logging configured by the provider: operator, location and terms need confirmation.",
+    "Payment services integrated in the code: Culqi, PayPal and Mercado Pago. Their use depends on the method enabled for each offer; real charges are disabled in the audited environment.",
+    "Authorities or competent agencies where a valid legal obligation applies.",
+    "No analytics or advertising tools were identified in the reviewed frontend."
+  ],
+  "legal.privacy.transfers.title": "Storage and transfers",
+  "legal.privacy.transfers.paragraphs": [
+    "The code uses application-configured storage and external payment services depending on the selected method. Server locations, actual processors and any domestic or international transfers depend on production configuration and must be verified before publication."
+  ],
+  "legal.privacy.retention.title": "Data retention",
+  "legal.privacy.retention.paragraphs": [
+    "Data will be kept for as long as needed to provide the requested feature and for any periods required by law or needed to handle disputes. The reviewed repository does not define one retention period for all categories or a complete deletion policy; those periods and criteria remain to be approved.",
+    "Some browser data remains until the user clears it; tab storage ends when the browser session is closed. See the inventory of cookies and equivalent technologies for details."
+  ],
+  "legal.privacy.security.title": "Information security",
+  "legal.privacy.security.paragraphs": [
+    "The backend uses sessions, authentication controls and CSRF protection for operations that require them. This statement does not claim all information is encrypted, that a certification exists or that an incident-response procedure has been implemented. The controller must confirm the technical and organizational measures actually in place before approving final wording."
+  ],
+  "legal.privacy.rights.title": "Data-subject rights",
+  "legal.privacy.rights.paragraphs": [
+    "Under applicable law, a person may request information and exercise rights of access, update, rectification, inclusion, suppression or cancellation, objection, portability and any other rights the law provides, subject to applicable requirements and exceptions."
+  ],
+  "legal.privacy.rights.items": [
+    "A request should identify the person, the right they wish to exercise and the data or processing involved.",
+    "The channel, identity-verification method and response timelines must be confirmed and published before requests are enabled.",
+    "If the response is unsatisfactory, a person may contact the National Authority for Personal Data Protection under the current procedure."
+  ],
+  "legal.privacy.deletion.title": "Account and data deletion",
+  "legal.privacy.deletion.paragraphs": [
+    "The audited frontend and backend routes did not include an operational account-deletion flow. A person may request deletion through the privacy channel once it is confirmed; the provider must define which data can be erased and what must be retained by law.",
+    "Deleting an account does not automatically erase every dedication, transaction or record that has a separate purpose or retention obligation. The exact behavior must be implemented and documented in the backend."
+  ],
+  "legal.privacy.cookies.title": "Cookies and browser storage",
+  "legal.privacy.cookies.paragraphs": [
+    "The inventory below is based on code and the effective configuration in this workspace. Laravel’s session is configured here as laravel-session with a 120-minute lifetime; the guest session is enabled with a 30-day period. Production settings must be verified before these values are published as final.",
+    "No analytics or advertising tools were found in the reviewed frontend. Culqi loads its checkout script only when a person starts that flow; PayPal and Mercado Pago may open external pages depending on the offer. Their own storage identifiers and durations must be confirmed with those providers.",
+    "Because the application does not activate optional analytics or advertising categories, it does not show an acceptance banner or save a nonexistent consent/version choice. Language and theme preferences are stored only when a person selects those controls. If optional technology is added, it must remain blocked until consent is obtained whenever the law requires it."
+  ],
+  "legal.privacy.changes.title": "Changes to this policy",
+  "legal.privacy.changes.paragraphs": [
+    "We may update this policy when the service, providers, storage technologies or law change. We will display the update date and communicate material changes through the appropriate channels.",
+    "The controller’s identity, rights channel, providers, locations, retention periods and security measures must be confirmed before this policy is presented as final."
+  ],
+  "legal.refunds.title": "Refund policy",
+  "legal.refunds.documentTitle": "Refund policy · Te hice algo",
+  "legal.refunds.intro": "This policy distinguishes an individual purchase from an access-period purchase and explains when a payment review may be requested.",
+  "legal.refunds.scope.title": "Scope",
+  "legal.refunds.scope.paragraphs": [
+    "This policy applies to digital products and access plans purchased through Te hice algo. It does not limit rights under Law 29571, the Consumer Protection and Defense Code, or other enforceable rights under applicable law.",
+    "Available payment methods and the operational channel for requesting a refund must be confirmed before this policy is published as final."
+  ],
+  "legal.refunds.templates.title": "Individual template purchases",
+  "legal.refunds.templates.paragraphs": [
+    "An individual purchase that was correctly charged, delivered and enabled is not refundable for a change of mind, selection error or non-use. Before ordering, users should review the template, its features, price and personal-use license.",
+    "This rule does not exclude the exceptions below or remedies provided by law when a digital product is not delivered, cannot be accessed for a reason attributable to the platform or fails to match the features offered."
+  ],
+  "legal.refunds.exceptions.title": "Exceptions and applicable rights",
+  "legal.refunds.exceptions.paragraphs": [
+    "A request will be reviewed when there is a reason to correct or return a charge, without limiting rights provided by law. Cases include:"
+  ],
+  "legal.refunds.exceptions.items": [
+    "A duplicate charge or an amount different from what was disclosed and confirmed.",
+    "A paid purchase where the digital product was not delivered or access could not be enabled due to a cause attributable to the platform.",
+    "A material defect or failure to meet the features offered for a template or plan.",
+    "Another situation where applicable law requires a refund, correction, repair or other remedy."
+  ],
+  "legal.refunds.plans.title": "Access plans and purchased periods",
+  "legal.refunds.plans.paragraphs": [
+    "An access-plan purchase is different from an individual template purchase. The plan grants access and benefits for the period shown in the offer and in the account.",
+    "Cancelling a future renewal, if an automatic-renewal option exists, stops future charges under its terms; it does not by itself refund a period already purchased. The reviewed code did not identify automatic renewal configured for user accounts."
+  ],
+  "legal.refunds.request.title": "How to submit a request",
+  "legal.refunds.request.paragraphs": [
+    "The support channel for receiving requests is awaiting confirmation and must not be replaced with an invented address. Once published, share only the information needed to locate and review the transaction."
+  ],
+  "legal.refunds.request.items": [
+    "The account email and name of the person who made the purchase.",
+    "The transaction identifier or receipt, approximate date and product or plan name.",
+    "A description of the issue and, where relevant, evidence that helps review the charge or access.",
+    "Do not send full card numbers, passwords or security codes."
+  ],
+  "legal.refunds.resolution.title": "Review and resolution",
+  "legal.refunds.resolution.paragraphs": [
+    "We will review available information and communicate the decision through the confirmed channel. Processing time and refund method depend on the payment provider and case; no unverified timeline is promised here.",
+    "Users retain access to consumer-protection mechanisms available under Peruvian law."
+  ],
+  "legal.complaints.title": "Complaints Book",
+  "legal.complaints.intro": "A digital Complaints Book requires a real mechanism to receive, record and handle complaints and claims.",
+  "legal.complaints.statusTitle": "The form is not operational yet",
+  "legal.complaints.statusBody": "This page does not receive or record complaints or claims and does not generate a receipt. Do not enter personal information here. The feature must be implemented and verified before commercial sales are enabled.",
+  "legal.complaints.planTitle": "Implementation status",
+  "legal.complaints.planBody": "Law 32495 expressly includes digital e-commerce platforms in the obligation to provide a Complaints Book and keep access visible. The technical flow and backend integration are still pending. See the Terms and conditions and Privacy policy for the status of support channels and data processing.",
+  "legal.inventory.caption": "Cookies and storage technologies identified in the reviewed code",
+  "legal.inventory.name": "Name or identifier",
+  "legal.inventory.provider": "Provider",
+  "legal.inventory.purpose": "Purpose",
+  "legal.inventory.category": "Category",
+  "legal.inventory.duration": "Duration",
+  "legal.inventory.storage": "Storage type",
+  "legal.inventory.consent": "Consent",
+  "legal.inventory.firstParty": "Te hice algo / first-party backend",
+  "legal.inventory.essential": "Essential",
+  "legal.inventory.preferences": "Preferences",
+  "legal.inventory.payment": "Payment initiated by the user",
+  "legal.inventory.session.purpose": "Maintain a signed-in session and associate authenticated requests.",
+  "legal.inventory.session.duration": "120 minutes under this workspace’s effective settings; verify production.",
+  "legal.inventory.xsrf.purpose": "Protect data-changing requests against CSRF.",
+  "legal.inventory.guest.purpose": "Recognize the guest session and allow access to a temporary project.",
+  "legal.inventory.guest.duration": "Up to 30 days under this workspace’s effective settings; verify production.",
+  "legal.inventory.cookieHttpOnly": "First-party cookie; marked HttpOnly in this configuration.",
+  "legal.inventory.cookieReadable": "First-party cookie readable by the frontend to send the CSRF token.",
+  "legal.inventory.noConsent": "Required for security or a requested feature; no optional consent is requested.",
+  "legal.inventory.providerDuration": "Set by the external provider; identifiers and period need confirmation.",
+  "legal.inventory.externalScript": "External checkout script; loaded only after checkout starts.",
+  "legal.inventory.externalDomain": "Navigation occurs on the provider’s domain, outside first-party storage.",
+  "legal.inventory.userInitiated": "Enabled after a purchase action; review the provider’s notice.",
+  "legal.inventory.untilCleared": "Remains in the browser until the user clears or overwrites it.",
+  "legal.inventory.localStorage": "Browser LocalStorage; not an HTTP cookie.",
+  "legal.inventory.userSelected": "Saved when a user selects the control; not used for analytics or advertising.",
+  "legal.inventory.tabSession": "Until the browser tab or session is closed.",
+  "legal.inventory.sessionStorage": "Browser SessionStorage; not an HTTP cookie.",
+  "legal.inventory.culqi.purpose": "Culqi Checkout for the card or QR flow requested by the user.",
+  "legal.inventory.hostedPayment.purpose": "Provider-hosted checkout for the method offered.",
+  "legal.inventory.preferences.purpose": "Remember the language, theme and navigation presentation selected by the user.",
+  "legal.inventory.guestStorage.purpose": "Keep a technical guest identifier and help recover a project.",
+  "legal.inventory.checkoutStorage.purpose": "Temporarily retain payment-attempt state and a recovery notice.",
+  "legal.cookies.panelTitle": "Cookies and storage",
+  "legal.cookies.panelIntro": "You can review the technologies used by the app here. Session and security cookies are needed for accounts, security and guest mode to work.",
+  "legal.cookies.noOptional": "No optional analytics or advertising cookies were detected. There is no acceptance banner and no nonexistent consent/version choice is stored.",
+  "legal.cookies.panelNote": "You can clear browser preferences through your browser’s storage controls. Production settings and third-party identifiers must be confirmed before the policy is approved.",
+  "legal.cookies.policyLink": "Read the Privacy and cookies policy",
+  "legal.purchase.templateNotice": "Personal-use license. Resale and commercialization are not allowed. Review the terms before buying:",
+  "legal.purchase.planNotice": "Current plans are for personal use. Review the period, benefits and terms before buying:",
+  "legal.purchase.termsLink": "Terms and conditions",
+  "legal.purchase.refundsLink": "Refund policy"
 }

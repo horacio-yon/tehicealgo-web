@@ -10,6 +10,7 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import AdminNavigation from '@/features/admin/components/AdminNavigation.vue'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale, readPreference } from '@/core/i18n.js'
 import { useTheme } from '@/core/theme.js'
@@ -77,11 +78,12 @@ const accountItems = computed(() => [
         :title="t('brand.name')"
         :aria-label="t('brand.name')"
       >
-        <span class="admin-brand-mark"
-          >{{ t('brand.name') }}<small v-if="!compact">{{ t('Administration') }}</small></span
-        >
+        <span class="admin-brand-mark">
+          <BrandLogo :size="compact ? 'icon' : 'medium'" />
+          <small v-if="!compact">{{ t('Administration') }}</small>
+        </span>
       </RouterLink>
-      ><AdminNavigation :compact="compact" />
+      <AdminNavigation :compact="compact" />
       <div v-if="!compact" class="sidebar-footer">
         <span class="session-indicator"></span>{{ t('Your session is active') }}
       </div>

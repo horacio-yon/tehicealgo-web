@@ -1,0 +1,507 @@
+:root {
+  color-scheme: light;
+  --boot-bg: var(--public-bg, #fcf9fc);
+  --boot-surface: var(--public-surface, #fffdff);
+  --boot-text: var(--public-text, #34223f);
+  --boot-muted: var(--public-muted, #6b5b70);
+  --boot-accent: var(--public-accent, #754497);
+  --boot-border: var(--public-border, #e7dfe9);
+  --boot-gold: var(--public-christmas-champagne, #eed8aa);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --boot-bg: var(--public-bg, #1d1723);
+  --boot-surface: var(--public-surface, #261d2e);
+  --boot-text: var(--public-text, #f3eaf7);
+  --boot-muted: var(--public-muted, #bcadc4);
+  --boot-accent: var(--public-accent, #c8a2e0);
+  --boot-border: var(--public-border, #44374d);
+  --boot-envelope-top: #80576d;
+  --boot-envelope-bottom: #50364f;
+}
+
+:root {
+  --boot-envelope-top: #925775;
+  --boot-envelope-bottom: #583047;
+  background: var(--boot-bg);
+  color: var(--boot-text);
+  font-family: var(--public-body-font, 'Segoe UI', sans-serif);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  background: var(--boot-bg);
+}
+
+#app {
+  min-height: 100dvh;
+}
+
+.boot-screen {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(
+      ellipse at 50% 38%,
+      color-mix(in srgb, var(--boot-accent) 11%, transparent),
+      transparent 42%
+    ),
+    var(--boot-bg);
+  color: var(--boot-text);
+  opacity: 1;
+  transition:
+    opacity 420ms ease,
+    visibility 0s linear 420ms;
+}
+
+.boot-screen[data-state='ready'] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(100%, 440px);
+  justify-items: center;
+  text-align: center;
+}
+
+.boot-stage {
+  position: relative;
+  display: grid;
+  width: min(64vw, 256px);
+  aspect-ratio: 1.23;
+  place-items: center;
+  margin-bottom: 8px;
+  isolation: isolate;
+}
+
+.boot-stage::before {
+  position: absolute;
+  z-index: -1;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--boot-accent) 18%, transparent),
+    transparent 70%
+  );
+  content: '';
+}
+
+.boot-envelope {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 14px 18px color-mix(in srgb, var(--boot-text) 10%, transparent));
+  animation: boot-float 5.6s ease-in-out infinite;
+}
+
+.boot-paper {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: boot-letter 5.4s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.boot-seal-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: boot-seal-glow 4.2s ease-in-out infinite;
+}
+
+.boot-spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 1px solid color-mix(in srgb, var(--boot-gold) 72%, transparent);
+  border-radius: 50%;
+  background: var(--boot-gold);
+  opacity: 0.36;
+  animation: boot-twinkle 4.8s ease-in-out infinite;
+}
+
+.boot-spark:nth-of-type(1) {
+  top: 24%;
+  left: 7%;
+  animation-delay: -1.3s;
+}
+.boot-spark:nth-of-type(2) {
+  top: 15%;
+  right: 12%;
+  width: 4px;
+  height: 4px;
+  animation-delay: -3.1s;
+}
+.boot-spark:nth-of-type(3) {
+  right: 4%;
+  bottom: 32%;
+  width: 3px;
+  height: 3px;
+  animation-delay: -0.7s;
+}
+.boot-spark:nth-of-type(4) {
+  bottom: 22%;
+  left: 13%;
+  width: 4px;
+  height: 4px;
+  animation-delay: -2.2s;
+}
+
+.boot-snowflake {
+  position: absolute;
+  display: none;
+  width: 12px;
+  height: 12px;
+  color: var(--boot-gold);
+  opacity: 0.58;
+  animation: boot-snow 7s ease-in-out infinite;
+}
+
+.boot-snowflake:nth-of-type(1) {
+  top: 14%;
+  left: 12%;
+  animation-delay: -2s;
+}
+.boot-snowflake:nth-of-type(2) {
+  top: 24%;
+  right: 6%;
+  width: 9px;
+  height: 9px;
+  animation-delay: -5s;
+}
+.boot-snowflake:nth-of-type(3) {
+  right: 14%;
+  bottom: 18%;
+  width: 8px;
+  height: 8px;
+  animation-delay: -3.5s;
+}
+
+:root[data-season='christmas'] .boot-spark {
+  display: none;
+}
+:root[data-season='christmas'] .boot-snowflake {
+  display: block;
+}
+.boot-seal-star {
+  display: none;
+}
+:root[data-season='christmas'] .boot-seal-heart {
+  display: none;
+}
+:root[data-season='christmas'] .boot-seal-star {
+  display: block;
+}
+
+.boot-brand {
+  margin: 2px 0 4px;
+}
+
+.boot-message {
+  min-height: 1.65em;
+  margin: 10px 0 18px;
+  color: var(--boot-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.boot-wait-message {
+  min-height: 1.55em;
+  margin: -7px 0 14px;
+  color: var(--boot-muted);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.boot-screen[data-state='slow'] .boot-wait-message {
+  opacity: 1;
+}
+
+.boot-progress {
+  position: relative;
+  width: 146px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--boot-accent) 24%, var(--boot-border));
+}
+
+.boot-progress::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--boot-gold), transparent);
+  content: '';
+  animation: boot-progress 2.6s cubic-bezier(0.55, 0.05, 0.45, 0.95) infinite;
+  will-change: transform;
+}
+
+.boot-recovery {
+  display: none;
+  width: min(100%, 380px);
+  padding-top: 12px;
+}
+
+.boot-screen[data-state='recovery'] .boot-brand,
+.boot-screen[data-state='failure'] .boot-brand,
+.boot-screen[data-state='recovery'] .boot-message,
+.boot-screen[data-state='failure'] .boot-message,
+.boot-screen[data-state='recovery'] .boot-wait-message,
+.boot-screen[data-state='failure'] .boot-wait-message,
+.boot-screen[data-state='recovery'] .boot-progress,
+.boot-screen[data-state='failure'] .boot-progress {
+  display: none;
+}
+
+.boot-screen[data-state='recovery'] .boot-recovery,
+.boot-screen[data-state='failure'] .boot-recovery {
+  display: block;
+}
+
+.boot-recovery h1 {
+  margin: 0 0 10px;
+  color: var(--boot-text);
+  font: 600 clamp(21px, 5.8vw, 27px) / 1.22 var(--public-body-font, 'Segoe UI', sans-serif);
+  letter-spacing: -0.025em;
+}
+
+.boot-recovery p {
+  margin: 0 0 22px;
+  color: var(--boot-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.boot-retry {
+  display: inline-flex;
+  width: auto;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border: 1px solid color-mix(in srgb, var(--boot-accent) 38%, var(--boot-border));
+  border-radius: 999px;
+  background: var(--boot-surface);
+  color: var(--boot-text);
+  font: 600 14px var(--public-body-font, 'Segoe UI', sans-serif);
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease,
+    transform 200ms ease;
+}
+
+.boot-retry:hover {
+  transform: translateY(-2px);
+  border-color: var(--boot-accent);
+  background: color-mix(in srgb, var(--boot-accent) 8%, var(--boot-surface));
+}
+
+.boot-retry:active {
+  transform: translateY(0) scale(0.98);
+}
+.boot-retry:focus-visible {
+  outline: 3px solid var(--boot-accent);
+  outline-offset: 4px;
+}
+
+.boot-navigation-error {
+  position: fixed;
+  z-index: 9999;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  width: min(calc(100% - 32px), 560px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--boot-border);
+  border-radius: 14px;
+  background: var(--boot-surface);
+  color: var(--boot-text);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--boot-text) 16%, transparent);
+  font: 13px/1.45 var(--public-body-font, 'Segoe UI', sans-serif);
+}
+
+.boot-navigation-error[hidden] {
+  display: none;
+}
+
+.boot-navigation-error button {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--boot-border);
+  border-radius: 999px;
+  background: var(--boot-bg);
+  color: var(--boot-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.boot-navigation-error button:focus-visible {
+  outline: 3px solid var(--boot-accent);
+  outline-offset: 3px;
+}
+
+@keyframes boot-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes boot-letter {
+  0%,
+  14%,
+  76%,
+  100% {
+    transform: translateY(13px);
+  }
+  27%,
+  54% {
+    transform: translateY(-2px);
+  }
+  63% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes boot-seal-glow {
+  0%,
+  100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes boot-twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+}
+
+@keyframes boot-snow {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translate3d(0, -3px, 0) rotate(0deg);
+  }
+  50% {
+    opacity: 0.68;
+    transform: translate3d(3px, 5px, 0) rotate(18deg);
+  }
+}
+
+@keyframes boot-progress {
+  0% {
+    transform: translateX(-145%);
+  }
+  100% {
+    transform: translateX(390%);
+  }
+}
+
+@media (max-width: 480px) {
+  .boot-stage {
+    width: min(70vw, 228px);
+  }
+  .boot-message {
+    font-size: 13px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .boot-screen {
+    padding-block: 12px;
+  }
+  .boot-content {
+    grid-template-columns: minmax(140px, 0.8fr) minmax(0, 1.2fr);
+    column-gap: 22px;
+    text-align: left;
+  }
+  .boot-stage {
+    grid-row: span 5;
+    width: min(36vw, 220px);
+    margin: 0;
+  }
+  .boot-brand,
+  .boot-message,
+  .boot-wait-message,
+  .boot-progress,
+  .boot-recovery {
+    justify-self: start;
+  }
+  .boot-brand {
+    align-self: end;
+  }
+  .boot-message {
+    margin-top: 8px;
+  }
+  .boot-wait-message {
+    margin-top: -6px;
+  }
+  .boot-recovery {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-envelope,
+  .boot-paper,
+  .boot-seal-halo,
+  .boot-spark,
+  .boot-snowflake {
+    animation: none;
+  }
+  .boot-progress::after {
+    animation: none;
+    transform: translateX(82%);
+  }
+  .boot-screen,
+  .boot-retry,
+  .boot-wait-message {
+    transition-duration: 0.01ms;
+  }
+}

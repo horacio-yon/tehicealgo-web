@@ -4,83 +4,109 @@ import { readFile } from 'node:fs/promises'
 
 const source = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('the bilingual terms draft is served at /terms inside the shared public layout', async () => {
+test('legal pages use public routes and one shared bilingual document layout', async () => {
   const router = await source('../../../router.js')
   const app = await source('../../../App.vue')
   const layout = await source('../../../layouts/PublicLayout.vue')
-  const view = await source('./TermsView.vue')
+  const documents = await source('../legal/legalDocuments.js')
+  const views = await Promise.all([
+    source('./TermsView.vue'),
+    source('./PrivacyView.vue'),
+    source('./RefundsView.vue'),
+  ])
 
-  assert.match(router, /path: '\/terms'.*screen: 'terms'/)
-  assert.match(app, /\['home', 'catalog', 'pricing', 'terms'\]/)
-  assert.match(app, /<TermsView v-else-if="screen === 'terms'" \/>/)
-  assert.match(layout, /<PublicHeader/)
-  assert.match(layout, /<PublicFooter/)
-  assert.match(view, /terms\.draftNotice/)
-  assert.match(view, /terms\.pendingTitle/)
-  assert.match(view, /document\.title = t\('terms\.documentTitle'\)/)
-  assert.match(view, /onUnmounted\(\(\) =>/)
-  assert.doesNotMatch(router, /path: '\/terms'.*meta: \{[^}]*title:/)
-})
-
-test('every terms translation key exists in both Spanish and English', async () => {
-  const es = JSON.parse(await source('../../../core/locales/es.json'))
-  const en = JSON.parse(await source('../../../core/locales/en.json'))
-  const view = await source('./TermsView.vue')
-  const keys = [...view.matchAll(/['"](terms\.[^'"]+)['"]/g)].map((match) => match[1])
-
-  assert.ok(keys.length > 0)
-  for (const key of new Set(keys)) {
-    assert.ok(es[key], `Spanish translation missing: ${key}`)
-    assert.ok(en[key], `English translation missing: ${key}`)
+  for (const path of ['terms', 'privacy', 'refunds', 'complaints']) {
+    assert.match(router, new RegExp(`path: '/${path}'.*screen: '${path}'`))
   }
-  assert.equal(es['terms.provider.pending'], '[[COMPLETAR]]')
-  assert.equal(en['terms.provider.pending'], '[[TO BE COMPLETED]]')
-  assert.match(es['terms.offers.body'], /precio total/)
-  assert.match(en['terms.offers.body'], /total price/)
-  assert.match(es['terms.purchase.body'], /checkout aún no están disponibles/)
-  assert.match(en['terms.purchase.body'], /checkout are not yet available/)
+  assert.match(app, /\['home', 'catalog', 'pricing', 'terms', 'privacy', 'refunds', 'complaints'\]/)
+  assert.match(layout, /<PublicFooter/)
+  assert.match(documents, /privacy:[\s\S]*refunds:/)
+  for (const view of views) {
+    assert.match(view, /<LegalDocumentPage document-type=/)
+  }
+  for (const path of ['terms', 'privacy', 'refunds', 'complaints']) {
+    assert.doesNotMatch(router, new RegExp(`path: '/${path}'.*requiresAuth`))
+  }
 })
 
-test('the draft keeps legal review, privacy, acceptance, and complaints work explicit', async () => {
+test('legal copy has Spanish and English content for every referenced key', async () => {
   const es = JSON.parse(await source('../../../core/locales/es.json'))
   const en = JSON.parse(await source('../../../core/locales/en.json'))
-  const footer = await source('../components/PublicFooter.vue')
+  const files = [
+    '../legal/legalDocuments.js',
+    '../legal/cookieInventory.js',
+    '../components/LegalDocumentPage.vue',
+    '../components/CookieInventoryTable.vue',
+    '../components/CookiePreferencesPanel.vue',
+    '../components/PurchaseLegalNotice.vue',
+    '../components/PublicFooter.vue',
+    './ComplaintsView.vue',
+  ]
+  const code = (await Promise.all(files.map((file) => source(file)))).join('\n')
+  const keys = new Set(
+    [...code.matchAll(/['"]((?:legal|publicFooter)\.[^'"]+)['"]/g)].map((match) => match[1]),
+  )
 
-  assert.match(es['terms.draftNotice'], /asesoría legal peruana/)
-  assert.match(en['terms.draftNotice'], /Peruvian legal counsel/)
-  assert.match(es['terms.documentTitle'], /^Términos y condiciones/)
-  assert.match(en['terms.documentTitle'], /^Terms and conditions/)
-  assert.match(es['terms.acceptance.body'], /no constituye aceptación/)
-  assert.match(en['terms.acceptance.body'], /does not constitute acceptance/)
-  assert.match(es['terms.privacy.body'], /documento separado/)
-  assert.match(en['terms.privacy.body'], /separate document/)
-  assert.match(es['terms.support.body'], /Canal de atención.*\[\[COMPLETAR\]\]/)
-  assert.match(en['terms.support.body'], /Support channel.*\[\[TO BE COMPLETED\]\]/)
-  assert.doesNotMatch(es['terms.support.body'], /frontend|Libro de Reclamaciones/i)
-  assert.doesNotMatch(en['terms.support.body'], /frontend|Complaints Book/i)
-  assert.match(footer, /RouterLink to="\/terms"/)
-  assert.doesNotMatch(footer, /to="\/(privacy|complaints|reclamaciones)/i)
-  assert.doesNotMatch(footer, /href="[^"]*(privacy|complaints|reclamaciones)/i)
+  assert.ok(keys.size > 60)
+  for (const key of keys) {
+    assert.ok(Object.hasOwn(es, key), `Spanish translation missing: ${key}`)
+    assert.ok(Object.hasOwn(en, key), `English translation missing: ${key}`)
+    if (Array.isArray(es[key])) assert.equal(es[key].length, en[key].length, `${key} array length`)
+  }
+  assert.match(es['legal.terms.license.paragraphs'][0], /no exclusiva y no transferible/)
+  assert.match(en['legal.terms.license.paragraphs'][0], /non-exclusive and non-transferable/)
+  assert.match(es['legal.terms.license.prohibited'].join(' '), /comercializar/)
+  assert.match(en['legal.terms.license.prohibited'].join(' '), /commercialize/)
+  assert.match(es['legal.privacy.cookies.paragraphs'].join(' '), /120 minutos/)
+  assert.match(en['legal.privacy.cookies.paragraphs'].join(' '), /120-minute lifetime/)
 })
 
-test('the shared footer preserves real destinations, session state, and responsive controls', async () => {
-  const footer = await source('../components/PublicFooter.vue')
-  const header = await source('../components/PublicHeader.vue')
-  const preferences = await source('../components/PublicPreferences.vue')
-  const styles = await source('../../../layouts/public.css')
+test('complaints route is candid about the missing operational form', async () => {
+  const page = await source('./ComplaintsView.vue')
+  const es = JSON.parse(await source('../../../core/locales/es.json'))
+  const en = JSON.parse(await source('../../../core/locales/en.json'))
 
-  assert.match(footer, /RouterLink to="\/catalog"/)
-  assert.match(footer, /href="\/#how"/)
-  assert.match(footer, /v-if="plansAvailable" to="\/pricing"/)
-  assert.match(footer, /auth\.user \? '\/dashboard' : '\/login'/)
-  assert.match(header, /auth\.user \? '\/dashboard' : '\/login'/)
-  assert.match(footer, /new Date\(\)\.getFullYear\(\)/)
-  assert.match(footer, /<PublicPreferences \/>/)
-  assert.match(preferences, /useLocale\(\)/)
-  assert.match(preferences, /useTheme\(\)/)
-  assert.match(styles, /\.public-footer-main\s*\{[^}]*repeat\(12, minmax\(0, 1fr\)\)/s)
-  assert.match(styles, /\.public-footer-links a\s*\{[^}]*min-height: 44px/s)
-  assert.match(styles, /\.public-footer-links a\s*\{[^}]*font-size: 15px/s)
-  assert.match(styles, /\.public-footer\s*\{[^}]*position: static/s)
-  assert.doesNotMatch(styles, /^\s*footer\s*\{/m)
+  assert.doesNotMatch(page, /<form\b|@submit|type="submit"/i)
+  assert.match(es['legal.complaints.statusBody'], /no recibe ni registra/)
+  assert.match(en['legal.complaints.statusBody'], /does not receive or record/)
+  assert.match(es['legal.complaints.statusBody'], /antes de habilitar ventas comerciales/)
+  assert.match(en['legal.complaints.statusBody'], /before commercial sales are enabled/)
+  assert.match(es['legal.terms.support.paragraphs'][1], /se mantiene oculto por ahora/)
+  assert.match(en['legal.terms.support.paragraphs'][1], /link is hidden for now/)
+  assert.match(es['legal.complaints.planBody'], /mantener visible su acceso/)
+  assert.match(en['legal.complaints.planBody'], /keep access visible/)
+})
+
+test('privacy inventory and preferences panel do not collect consent for absent optional tools', async () => {
+  const footer = await source('../components/PublicFooter.vue')
+  const panel = await source('../components/CookiePreferencesPanel.vue')
+  const inventory = await source('../legal/cookieInventory.js')
+  const es = JSON.parse(await source('../../../core/locales/es.json'))
+  const en = JSON.parse(await source('../../../core/locales/en.json'))
+
+  assert.match(footer, /cookiePanelVisible = ref\(false\)/)
+  assert.match(footer, /@click="cookiePanelVisible = true"/)
+  assert.match(panel, /CookieInventoryTable/)
+  assert.ok(panel.includes('to="/privacy#cookies"'))
+  assert.doesNotMatch(panel, /consent|analytics|advertising/i)
+  assert.match(inventory, /XSRF-TOKEN/)
+  assert.match(inventory, /anonymous_guest_session/)
+  assert.match(inventory, /manage-template\.guest-claim-token/)
+  assert.match(inventory, /js\.culqi\.com\/checkout-js/)
+  assert.match(es['legal.cookies.noOptional'], /No se detectaron cookies opcionales/)
+  assert.match(en['legal.cookies.noOptional'], /No optional analytics or advertising cookies/)
+})
+
+test('purchase disclosures link to the contract and refund policy without changing checkout acceptance', async () => {
+  const notice = await source('../components/PurchaseLegalNotice.vue')
+  const template = await source('../components/TemplateExperienceDetail.vue')
+  const checkout = await source('../components/HostedCheckout.vue')
+  const pricing = await source('./PlanPricingView.vue')
+
+  assert.match(template, /PurchaseLegalNotice[\s\S]*kind="template"/)
+  assert.match(checkout, /PurchaseLegalNotice v-if="product === 'pass'" kind="plan"/)
+  assert.match(pricing, /PurchaseLegalNotice v-if="selectedPurchase" kind="plan"/)
+  assert.match(notice, /RouterLink to="\/terms"/)
+  assert.match(notice, /RouterLink to="\/refunds"/)
+  assert.doesNotMatch(notice, /type="checkbox"/)
 })

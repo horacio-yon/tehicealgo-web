@@ -378,6 +378,7 @@ test(
         const link = [...document.querySelectorAll("${landing} [data-template-detail-trigger]")]
           .find(item => item.dataset.templateDetailTrigger === ${JSON.stringify(firstVisibleCard.slug)});
         const target = link.closest('.catalog-product').querySelector(${JSON.stringify(zone)});
+        target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
         const box = target.getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       })()`)

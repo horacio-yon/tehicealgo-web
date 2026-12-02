@@ -1,4 +1,4 @@
-import { createApp, watch } from 'vue'
+import { createApp, nextTick, watch } from 'vue'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
@@ -12,6 +12,7 @@ import '@/shared/styles/workspace.css'
 import { router } from './router.js'
 import { i18n } from '@/core/i18n.js'
 import { configurePrimeLocale } from '@/core/primeLocale.js'
+import { useSeason } from '@/core/season.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import App from './App.vue'
 
@@ -68,10 +69,38 @@ app
   .use(router)
 const applyPrimeLocale = configurePrimeLocale(app.config.globalProperties.$primevue.config)
 watch(i18n.global.locale, applyPrimeLocale, { immediate: true })
+const { activeSeason } = useSeason()
+document.documentElement.dataset.season = activeSeason.value
+
+app.config.errorHandler = (error, instance, info) => {
+  console.error('Application rendering failed.', { error, info })
+  window.__APP_BOOT__?.fail(error)
+}
+
+router.onError((error) => {
+  console.error('Route loading failed.', error)
+  window.__APP_BOOT__?.fail(error)
+})
+
 window.addEventListener('manage-template:session-expired', () => {
   if (!router.currentRoute.value.meta.requiresAuth) return
   const redirect = router.currentRoute.value.fullPath
   useAuthStore().expire()
   router.replace({ path: '/login', query: { redirect, expired: '1' } })
 })
-router.isReady().then(() => app.mount('#app'))
+
+async function mountApplication() {
+  try {
+    await router.isReady()
+    app.mount('#app')
+    await nextTick()
+    const root = document.getElementById('app')
+    if (!root?.firstElementChild) throw new Error('The application did not render visible content.')
+    window.__APP_BOOT__?.ready()
+  } catch (error) {
+    console.error('Application startup failed.', error)
+    window.__APP_BOOT__?.fail(error)
+  }
+}
+
+void mountApplication()

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import PublicPreferences from './PublicPreferences.vue'
+import BrandLogo from '@/shared/components/BrandLogo.vue'
 
 defineProps({
   plansAvailable: { type: Boolean, required: true },
@@ -20,7 +21,7 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
 <template>
   <header class="public-header public-container">
     <RouterLink class="public-brand" to="/" :aria-label="t('brand.name')">
-      <span class="public-logo">{{ t('brand.name') }}</span>
+      <BrandLogo />
     </RouterLink>
     <nav class="public-links" :aria-label="t('Navigation')">
       <RouterLink to="/catalog">{{ t('Collection') }}</RouterLink>

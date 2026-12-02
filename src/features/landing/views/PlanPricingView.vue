@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import HostedCheckout from '../components/HostedCheckout.vue'
+import PurchaseLegalNotice from '../components/PurchaseLegalNotice.vue'
 import { hostedOption } from '@/shared/services/hostedCheckout.js'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
@@ -944,6 +945,7 @@ onUnmounted(() => {
             displayPeriod(selectedPurchase.price)
           }}</small>
         </p>
+        <PurchaseLegalNotice v-if="selectedPurchase" kind="plan" />
         <label
           class="checkout-gold-link"
           v-if="selectedPurchase?.action && selectedPurchase.action !== 'purchase'"

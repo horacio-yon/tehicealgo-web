@@ -25,6 +25,10 @@ export async function mountCheckout(props) {
       "import Message from 'primevue/message'",
       "import { Message } from '../../../../tests/vue-component-stubs.js'",
     )
+    .replace(
+      "import PurchaseLegalNotice from './PurchaseLegalNotice.vue'",
+      "import { PurchaseLegalNotice } from '../../../../tests/vue-component-stubs.js'",
+    )
   const { descriptor } = parse(source)
   await writeFile(
     moduleUrl,

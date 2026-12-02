@@ -5,6 +5,7 @@ import Message from 'primevue/message'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
+import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import { createCheckoutIdempotencyKey } from '@/shared/services/checkout.js'
 import { formatPrice } from '@/shared/services/catalog.js'
 import {
@@ -350,6 +351,7 @@ onBeforeUnmount(() => {
       :disabled="!allowed || (action !== 'purchase' && !goldLink && !savedRecord)"
       @click="start"
     />
+    <PurchaseLegalNotice v-if="product === 'pass'" kind="plan" />
   </div>
 </template>
 
