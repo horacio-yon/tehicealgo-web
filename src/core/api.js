@@ -31,7 +31,10 @@ async function send(path, options = {}) {
   return data
 }
 
-export async function api(path, { method = 'GET', body, headers: requestHeaders = {} } = {}) {
+export async function api(
+  path,
+  { method = 'GET', body, cache: requestCache, headers: requestHeaders = {} } = {},
+) {
   const headers = { ...requestHeaders }
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   if (method !== 'GET') {
@@ -45,6 +48,7 @@ export async function api(path, { method = 'GET', body, headers: requestHeaders 
   return send(path, {
     method,
     headers,
+    ...(requestCache ? { cache: requestCache } : {}),
     ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
   })
 }

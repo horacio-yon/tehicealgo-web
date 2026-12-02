@@ -3,6 +3,16 @@ import assert from 'node:assert/strict'
 import { nextTick } from 'vue'
 import { mountCheckout } from '../../../../tests/componentHarness.js'
 
+const paypalQuote = (id) => ({
+  template_price_id: id,
+  amount_minor: 1900,
+  currency: 'USD',
+  rights: { customize: true, publish: true, download: false },
+  offer_version: 'a'.repeat(64),
+  payment_methods: [{ key: 'paypal', provider: 'paypal' }],
+})
+const confirmQuote = async (offer) => offer
+
 for (const change of ['user', 'template']) {
   test(`a delayed hosted checkout response cannot populate a different ${change} context`, async () => {
     const originals = {
@@ -30,7 +40,8 @@ for (const change of ['user', 'template']) {
       mounted = await mountCheckout({
         product: 'template',
         templateId: 7,
-        price: { template_price_id: 10, payment_methods: [{ key: 'paypal', provider: 'paypal' }] },
+        price: paypalQuote(10),
+        beforeStart: confirmQuote,
       })
       const button = mounted.nodes().find((node) => node.type === 'button')
       assert.ok(button)
@@ -364,7 +375,8 @@ test('a lost preference response is recovered by the original key and survives r
     mounted = await mountCheckout({
       product: 'template',
       templateId: 7,
-      price: { template_price_id: 9, payment_methods: [{ key: 'paypal', provider: 'paypal' }] },
+      price: paypalQuote(9),
+      beforeStart: confirmQuote,
     })
     const button = mounted.nodes().find((node) => node.type === 'button')
     assert.ok(button)

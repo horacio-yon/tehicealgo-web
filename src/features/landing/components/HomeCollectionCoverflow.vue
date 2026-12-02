@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocale } from '@/core/i18n.js'
-import { formatPrice } from '@/shared/services/catalog.js'
+import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import { useCollectionCoverflow } from '../composables/useCollectionCoverflow.js'
 
@@ -94,6 +94,7 @@ function price(item) {
           :to="{ path: '/catalog', query: { template: item.slug } }"
           :aria-labelledby="`collection-detail-${item.id} collection-name-${item.id}`"
           :aria-describedby="`collection-description-${item.id} collection-price-${item.id}`"
+          @click="catalogService.rememberCard(item)"
         />
       </li>
     </ul>

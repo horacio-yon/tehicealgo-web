@@ -92,20 +92,27 @@ test(
     const catalog = await backend.json()
     const template = catalog.data?.[0]
     if (!template?.slug) return context.skip('The local Laravel catalog has no published template.')
-    const [experienceResponse, plansResponse] = await Promise.all([
+    const [offersResponse, plansResponse] = await Promise.all([
       fetch(
-        `http://127.0.0.1:8000/api/v1/templates/${encodeURIComponent(template.slug)}/experience?locale=es`,
+        `http://127.0.0.1:8000/api/v1/templates/${encodeURIComponent(template.slug)}/purchase-offers`,
       ),
       fetch('http://127.0.0.1:8000/api/v1/plans?locale=es'),
     ])
-    if (!experienceResponse.ok || !plansResponse.ok)
+    if (!offersResponse.ok || !plansResponse.ok)
       return context.skip(
         'The local Laravel experience and plan catalogs are needed for this check.',
       )
-    const experience = (await experienceResponse.json()).data
+    const { purchase_offers: offers } = (await offersResponse.json()).data
     const plans = (await plansResponse.json()).data
-    const offer = experience.purchase_offers?.[0]
+    const offer = offers?.[0]
     if (!offer) return context.skip('The local template has no active individual purchase offer.')
+    if (
+      !offer.payment_methods?.some(
+        ({ key, provider }) => ['card', 'qr'].includes(key) && provider === 'culqi',
+      )
+    ) {
+      return context.skip('The local template has no backend-enabled checkout method.')
+    }
     const expectedOfferPrice = offer
       ? new Intl.NumberFormat('es-PE', { style: 'currency', currency: offer.currency }).format(
           offer.amount_minor /
@@ -278,6 +285,10 @@ test(
     await waitFor(
       () => evaluate("document.activeElement?.id === 'experience-title'"),
       'home keyboard navigation focuses the detail title',
+    )
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.individual-license-action .p-button'))"),
+      'fresh checkout offer',
     )
     await tabAndEnter('.individual-license-action .p-button')
     await waitFor(
@@ -602,6 +613,10 @@ test(
       'catalog keyboard navigation focuses the detail title',
     )
 
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.individual-license-action .p-button'))"),
+      'fresh checkout offer after opening from the catalog',
+    )
     const purchaseSummary = await evaluate(`(() => {
       const section = document.querySelector('.individual-license');
       const comparison = document.querySelector('.experience-includes');
@@ -647,7 +662,7 @@ test(
     )
     assert.deepEqual(
       purchaseSummary.rights.sort(),
-      experience.purchase_offers.length > 1
+      offers.length > 1
         ? Object.entries(offer.rights)
             .filter(([, included]) => included)
             .map(

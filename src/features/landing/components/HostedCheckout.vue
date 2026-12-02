@@ -23,6 +23,8 @@ const props = defineProps({
   action: { type: String, default: 'purchase' },
   goldLinks: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
+  beforeStart: { type: Function, default: null },
+  onOfferConflict: { type: Function, default: null },
 })
 const auth = useAuthStore()
 const router = useRouter()
@@ -137,6 +139,8 @@ async function sendPreference(record, keyName, current, originalContext) {
       priceId: record.priceId,
       key: record.key,
       method: record.method,
+      offerVersion: record.offerVersion,
+      retryExisting: Boolean(record.uuid),
       action: record.action,
       goldLink: record.goldLink,
     })
@@ -154,6 +158,13 @@ async function sendPreference(record, keyName, current, originalContext) {
     clearConfirmedHostedAttempt(auth.user.id, props.product, value)
   } catch (failure) {
     if (disposed || generation !== current || originalContext !== context.value) return
+    if (props.product === 'template' && failure.status === 409 && !record.uuid) {
+      sessionStorage.removeItem(keyName)
+      savedRecord.value = null
+      if (props.onOfferConflict) await props.onOfferConflict()
+      else error.value = 'gift.detail.offerChanged'
+      return
+    }
     try {
       await recoverByKey(sending, keyName, current, originalContext)
     } catch {
@@ -182,7 +193,7 @@ async function start() {
   error.value = ''
   try {
     const saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
-    const record = saved || {
+    let record = saved || {
       priceId: priceId.value,
       method: option.value.key,
       key: createCheckoutIdempotencyKey(),
@@ -190,8 +201,6 @@ async function start() {
       goldLink: goldLink.value,
       option: option.value,
     }
-    sessionStorage.setItem(keyName, JSON.stringify(record))
-    savedRecord.value = record
     if (record.uuid) {
       const value = await hostedAttempt(props.product, record.uuid)
       if (disposed || generation !== current || originalContext !== context.value) return
@@ -202,6 +211,24 @@ async function start() {
     if (record.postMayHaveStarted) {
       const result = await recoverByKey(record, keyName, current, originalContext)
       if (result?.found !== false) return
+    }
+    if (props.product === 'template') {
+      const offer = await props.beforeStart?.(props.price)
+      if (!offer || disposed || generation !== current || originalContext !== context.value) return
+      const method = hostedOption(offer)
+      if (!method) return
+      const sameQuote =
+        record.priceId === priceId.value &&
+        record.offerVersion === offer.offer_version &&
+        record.method === method.key
+      record = {
+        ...record,
+        priceId: priceId.value,
+        method: method.key,
+        option: method,
+        key: sameQuote || !saved ? record.key : createCheckoutIdempotencyKey(),
+        offerVersion: offer.offer_version,
+      }
     }
     await sendPreference(record, keyName, current, originalContext)
   } catch (failure) {
@@ -317,7 +344,7 @@ onBeforeUnmount(() => {
       <Button :label="t('Check payment status')" :loading="busy" @click="check" />
     </template>
     <Button
-      v-else
+      v-else-if="product !== 'template' || beforeStart"
       :label="t(label)"
       :loading="busy"
       :disabled="!allowed || (action !== 'purchase' && !goldLink && !savedRecord)"

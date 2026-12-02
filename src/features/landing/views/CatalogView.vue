@@ -19,7 +19,12 @@ import CatalogHero from '../components/CatalogHero.vue'
 import CatalogRail from '../components/CatalogRail.vue'
 import CatalogCategoryArt from '../components/CatalogCategoryArt.vue'
 import CatalogProductCard from '../components/CatalogProductCard.vue'
-import { loadCatalogCategories, loadCatalogShelves } from '../services/catalogShelves.js'
+import {
+  loadCatalogCategories,
+  loadCatalogShelves,
+  peekCatalogCategories,
+  peekCatalogShelves,
+} from '../services/catalogShelves.js'
 
 defineProps({ christmasActive: Boolean })
 
@@ -147,17 +152,9 @@ let searchTimer = null
 let lastLoadedFiltersKey = ''
 let lastLoadedPage = 0
 let syncingFilters = false
-let categoryRequest
-let cachedShelves
 
-function getCategories() {
-  categoryRequest ??= loadCatalogCategories()
-    .then((result) => (categories.value = result))
-    .catch((failure) => {
-      categoryRequest = undefined
-      throw failure
-    })
-  return categoryRequest
+function getCategories(onRevalidated) {
+  return loadCatalogCategories(onRevalidated).then((result) => (categories.value = result))
 }
 
 function wantsShelves(values, size, currentPage) {
@@ -303,20 +300,55 @@ async function load(pageToLoad = 1) {
   browseMode.value = wantsShelves(requestedFilters, requestedSize, requestedPage)
   page.value = requestedPage
   const request = ++listRequest
-  loading.value = true
+  const listFilters = {
+    ...requestedFilters,
+    page: requestedPage,
+    per_page: requestedSize,
+  }
+  const cachedCategories = browseMode.value ? peekCatalogCategories() : null
+  const cachedBrowse = cachedCategories ? peekCatalogShelves(cachedCategories) : null
+  const cachedList = browseMode.value ? null : catalogService.peekList(listFilters)
+  if (cachedBrowse) {
+    categories.value = cachedCategories
+    shelves.value = cachedBrowse
+    templates.value = []
+    meta.value = null
+  } else if (cachedList) {
+    templates.value = cachedList.data
+    meta.value = cachedList.meta
+    page.value = pageNumber(cachedList.meta?.current_page, requestedPage)
+  }
+  loading.value = !cachedBrowse && !cachedList
   error.value = ''
   fieldErrors.value = {}
   try {
     if (browseMode.value) {
-      const taxonomy = await getCategories()
+      const taxonomy = await getCategories((updated) => {
+        if (request === listRequest) categories.value = updated
+      })
       if (request !== listRequest) return
       if (taxonomy.length) {
-        const groups =
-          cachedShelves ??
-          (await loadCatalogShelves(publicCategories.value, () => request === listRequest))
+        const pendingShelfUpdates = new Map()
+        const updateShelf = (slug, items) => {
+          if (request !== listRequest) return
+          pendingShelfUpdates.set(slug, items)
+          const replaceShelf = (itemsToUpdate) =>
+            itemsToUpdate.map((group) =>
+              group.slug === slug ? { ...group, templates: items, failed: false } : group,
+            )
+          if (shelves.value.length) shelves.value = replaceShelf(shelves.value)
+        }
+        const groups = await loadCatalogShelves(
+          publicCategories.value,
+          () => request === listRequest,
+          updateShelf,
+        )
         if (request !== listRequest) return
-        if (!groups.some((group) => group.failed)) cachedShelves = groups
-        shelves.value = groups
+        shelves.value = groups.map((group) =>
+          pendingShelfUpdates.has(group.slug)
+            ? { ...group, templates: pendingShelfUpdates.get(group.slug), failed: false }
+            : group,
+        )
         templates.value = []
         meta.value = null
         lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize, all])
@@ -325,19 +357,31 @@ async function load(pageToLoad = 1) {
       }
       browseMode.value = false
     }
-    const result = await catalogService.list({
-      ...requestedFilters,
-      page: requestedPage,
-      per_page: requestedSize,
+    let listRevalidated = false
+    const result = await catalogService.list(listFilters, {
+      onRevalidated: (fresh) => {
+        if (request !== listRequest || detailSlug.value) return
+        listRevalidated = true
+        templates.value = fresh.data
+        meta.value = fresh.meta
+        page.value = pageNumber(fresh.meta?.current_page, requestedPage)
+      },
     })
     if (request !== listRequest) return
-    if (!detailSlug.value && result.meta?.last_page && requestedPage > result.meta.last_page) {
+    if (
+      !detailSlug.value &&
+      !listRevalidated &&
+      result.meta?.last_page &&
+      requestedPage > result.meta.last_page
+    ) {
       void navigateCollection(result.meta.last_page, requestedSize, true)
       return
     }
-    templates.value = result.data
-    meta.value = result.meta
-    page.value = pageNumber(result.meta?.current_page, page.value)
+    if (!listRevalidated) {
+      templates.value = result.data
+      meta.value = result.meta
+      page.value = pageNumber(result.meta?.current_page, page.value)
+    }
     lastLoadedFiltersKey = JSON.stringify([requestedFilters, requestedSize, all])
     lastLoadedPage = page.value
   } catch (failure) {
@@ -360,6 +404,7 @@ async function load(pageToLoad = 1) {
 }
 
 async function openTemplate(template, event) {
+  catalogService.rememberCard(template)
   if (
     event &&
     (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
@@ -482,9 +527,10 @@ watch(
     const requested = templateForCheckoutReturn([], slug)
     const request = ++detailRequest
     pendingCollectionRestore = null
-    selected.value = null
+    const cachedDetail = requested && catalogService.peekDetail(requested.slug)
+    selected.value = cachedDetail?.data ?? (requested && catalogService.peekCard(requested.slug))
     detailError.value = ''
-    detailLoading.value = true
+    detailLoading.value = !selected.value
     if (!previous) window.scrollTo({ left: 0, top: 0, behavior: 'instant' })
 
     if (!requested) {
@@ -494,7 +540,12 @@ watch(
     }
 
     try {
-      const result = await catalogService.detail(requested.slug)
+      const result = await catalogService.detail(requested.slug, {
+        onRevalidated: (fresh) => {
+          if (request === detailRequest && currentTemplateSlug() === requested.slug)
+            selected.value = fresh.data
+        },
+      })
       if (request === detailRequest && currentTemplateSlug() === requested.slug)
         selected.value = result.data
     } catch (failure) {
@@ -515,8 +566,10 @@ onMounted(() => {
   checkoutConfirmation.value = consumeCheckoutConfirmation(returnPath)
   if (!detailSlug.value) void load(page.value)
   void getCategories().catch(() => {})
+  const cachedTags = catalogService.peekTags()
+  if (cachedTags) tags.value = cachedTags.data
   void catalogService
-    .tags()
+    .tags({ onRevalidated: (result) => (tags.value = result.data) })
     .then((result) => (tags.value = result.data))
     .catch(() => {})
 })

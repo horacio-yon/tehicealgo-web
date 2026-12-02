@@ -739,6 +739,7 @@
   "gift.detail.offerTitle": "What this gift includes",
   "gift.detail.offerDescription": "Review the permissions included with this purchase before paying.",
   "gift.detail.offerUnavailable": "This gift is not available to buy right now.",
+  "gift.detail.offerChanged": "The offer changed. Review the updated price and included benefits before confirming again.",
   "gift.detail.purchaseTitle": "Complete your gift",
   "gift.detail.choosePayment": "Choose how to pay.",
   "gift.detail.purchaseDescription": "Review the price, included permissions and available payment methods.",

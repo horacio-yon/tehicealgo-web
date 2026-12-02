@@ -7,7 +7,7 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import HostedCheckout from './HostedCheckout.vue'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
-import { hostedOption } from '@/shared/services/hostedCheckout.js'
+import { hostedAttemptByIdempotencyKey, hostedOption } from '@/shared/services/hostedCheckout.js'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
@@ -52,11 +52,16 @@ const createError = ref('')
 const creating = ref(false)
 const purchaseState = ref('idle')
 const purchaseError = ref('')
+const offerNotice = ref('')
 const purchaseAttempt = ref(null)
 const creatingAttempt = ref(false)
 const openingCheckout = ref(false)
-const checkoutBusy = computed(() => creatingAttempt.value || openingCheckout.value)
-const offers = computed(() => experience.value?.purchase_offers || [])
+const validatingOffer = ref(false)
+const offersLoading = ref(false)
+const offers = ref([])
+const checkoutBusy = computed(
+  () => creatingAttempt.value || openingCheckout.value || validatingOffer.value,
+)
 const confirmedPurchase = computed(
   () =>
     purchaseState.value === 'succeeded' &&
@@ -99,6 +104,7 @@ let contextGeneration = 0
 let submitRequestToken = null
 let openRequestToken = null
 let loadSequence = 0
+let offerSequence = 0
 const returnPath = computed(() => `/catalog?template=${encodeURIComponent(props.template.slug)}`)
 const sections = computed(() => templateExperienceSections(experience.value, selectedPlanKey.value))
 const selectedPlan = computed(() => sections.value.selectedPlan)
@@ -151,8 +157,12 @@ function invalidateContext() {
   activeIdempotencyKey = null
   purchaseState.value = 'idle'
   purchaseError.value = ''
+  offerNotice.value = ''
   purchaseAttempt.value = null
   activePurchasePriceId.value = null
+  offers.value = []
+  offersLoading.value = false
+  validatingOffer.value = false
   loading.value = false
   error.value = ''
   experience.value = null
@@ -243,6 +253,13 @@ function statusBelongsTo(offer) {
   const activeId = Number(activePurchasePriceId.value ?? purchaseAttempt.value?.template_price_id)
   return Boolean(activeId && activeId === Number(offer.template_price_id))
 }
+
+const unlistedPendingAttempt = computed(
+  () =>
+    purchaseState.value === 'pending' &&
+    purchaseAttempt.value?.uuid &&
+    !offers.value.some(statusBelongsTo),
+)
 
 function canStartMethod(offer, method) {
   if (
@@ -502,6 +519,26 @@ async function restoreAttempt(context = captureContext()) {
     idempotency_key: saved.idempotency_key,
     uuid: null,
   }
+  try {
+    const result = await hostedAttemptByIdempotencyKey(
+      'template',
+      context.templateId,
+      saved.idempotency_key,
+    )
+    if (
+      !isCurrentContext(context) ||
+      purchaseState.value !== 'resume' ||
+      activeIdempotencyKey !== saved.idempotency_key
+    )
+      return
+    if (result?.found === true) applyAttempt(result.attempt, context)
+    if (result?.found === false) {
+      purchaseAttempt.value = null
+      purchaseState.value = 'idle'
+    }
+  } catch {
+    // Retain the original key when the status lookup fails.
+  }
 }
 
 function signInForPurchase() {
@@ -553,6 +590,7 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
       method,
       idempotencyKey,
       sourceId,
+      offer.offer_version,
     )
     const attempt = await checkoutTemplateStart(context.templateId, payload)
     if (!isCurrentContext(context) || submitRequestToken !== requestToken) return
@@ -572,21 +610,21 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
       clearTemplateCheckoutAttempt(context.userId, context.templateId)
       activeIdempotencyKey = null
       purchaseAttempt.value = null
+      purchaseState.value = 'idle'
       activePurchasePriceId.value = null
       purchaseState.value = 'already_access'
       purchaseError.value = ''
       return
     }
-    purchaseState.value = 'error'
-    purchaseError.value =
-      failure.status === 409
-        ? t('This offer changed. Refresh the template offer before paying.')
-        : t(failure.message)
     if (failure.status === 409) {
       clearTemplateCheckoutAttempt(context.userId, context.templateId)
       activeIdempotencyKey = null
-      await load(context)
+      purchaseAttempt.value = null
+      await handleOfferConflict(context)
+      return
     }
+    purchaseState.value = 'error'
+    purchaseError.value = t(failure.message)
   } finally {
     if (submitRequestToken === requestToken) {
       submitRequestToken = null
@@ -599,9 +637,11 @@ async function openCard(offer) {
   const context = captureContext()
   if (hasTemplateAccess.value) return
   if (!auth.user?.id) return signInForPurchase()
-  if (purchaseState.value === 'pending' || checkoutBusy.value) return
+  if (!canStartMethod(offer, 'card')) return
   activePurchasePriceId.value = Number(offer.template_price_id) || null
-  nextIdempotencyKey('card', offer, context)
+  const confirmedOffer = await confirmCurrentOffer(offer, context)
+  if (!confirmedOffer) return
+  nextIdempotencyKey('card', confirmedOffer, context)
   const formSession = Symbol('template-card')
   checkoutSession = formSession
   purchaseState.value = 'tokenizing'
@@ -609,14 +649,14 @@ async function openCard(offer) {
   try {
     const instance = await openCulqiCardCheckout({
       publicKey: culqiPublicKey,
-      price: { amount_minor: offer.amount_minor, currency: offer.currency },
+      price: { amount_minor: confirmedOffer.amount_minor, currency: confirmedOffer.currency },
       language: locale.value,
       isContextCurrent: () => checkoutSession === formSession && isCurrentContext(context),
       onToken: (token) => {
         if (checkoutSession !== formSession || !isCurrentContext(context)) return
         checkoutSession = null
         checkoutInstance = null
-        void submitAttempt(offer, 'card', token, context)
+        void submitAttempt(confirmedOffer, 'card', token, context)
       },
       onError: (message) => {
         if (checkoutSession !== formSession || !isCurrentContext(context)) return
@@ -675,11 +715,64 @@ async function startQr(offer) {
   if (!offer) return
   if (hasTemplateAccess.value) return
   if (!auth.user?.id) return signInForPurchase()
-  if (purchaseState.value === 'pending' || checkoutBusy.value) return
+  if (!canStartMethod(offer, 'qr')) return
   activePurchasePriceId.value = Number(offer.template_price_id) || null
   const context = captureContext()
-  nextIdempotencyKey('qr', offer, context)
-  await submitAttempt(offer, 'qr', null, context)
+  const confirmedOffer = await confirmCurrentOffer(offer, context)
+  if (!confirmedOffer) return
+  nextIdempotencyKey('qr', confirmedOffer, context)
+  await submitAttempt(confirmedOffer, 'qr', null, context)
+}
+
+async function refreshPurchaseOffers(context = captureContext()) {
+  if (!isCurrentContext(context)) return null
+  const request = ++offerSequence
+  offersLoading.value = true
+  try {
+    const result = await catalogService.purchaseOffers(context.slug)
+    if (!isCurrentContext(context) || request !== offerSequence) return null
+    offers.value = Array.isArray(result?.data?.purchase_offers) ? result.data.purchase_offers : []
+    return offers.value
+  } finally {
+    if (isCurrentContext(context) && request === offerSequence) offersLoading.value = false
+  }
+}
+
+async function handleOfferConflict(context = captureContext()) {
+  if (!isCurrentContext(context)) return
+  offerNotice.value = 'gift.detail.offerChanged'
+  try {
+    await refreshPurchaseOffers(context)
+  } catch {
+    if (isCurrentContext(context)) offers.value = []
+  }
+}
+
+async function confirmCurrentOffer(displayedOffer, context = captureContext()) {
+  if (!displayedOffer || !isCurrentContext(context) || validatingOffer.value) return null
+  validatingOffer.value = true
+  offerNotice.value = ''
+  try {
+    const previousVersion = displayedOffer.offer_version
+    const currentOffers = await refreshPurchaseOffers(context)
+    if (!isCurrentContext(context) || !currentOffers) return null
+    const currentOffer = currentOffers.find(
+      (candidate) =>
+        Number(candidate.template_price_id) === Number(displayedOffer.template_price_id),
+    )
+    if (!previousVersion || !currentOffer || currentOffer.offer_version !== previousVersion) {
+      offerNotice.value = 'gift.detail.offerChanged'
+      return null
+    }
+    return currentOffer
+  } catch (failure) {
+    if (isCurrentContext(context)) {
+      offerNotice.value = failure.message
+    }
+    return null
+  } finally {
+    if (isCurrentContext(context)) validatingOffer.value = false
+  }
 }
 
 function retryPurchase() {
@@ -702,26 +795,43 @@ async function load(context = captureContext()) {
   const requestSequence = ++loadSequence
   const requestedSlug = context.slug
   const requestedLocale = locale.value
-  loading.value = true
+  const cached = catalogService.peekExperience(requestedSlug, requestedLocale)
   error.value = ''
-  experience.value = null
+  if (cached) {
+    applyExperience(cached)
+    loading.value = false
+  } else {
+    experience.value = null
+    loading.value = true
+  }
+  let revalidated = false
   try {
-    const result = await catalogService.experience(requestedSlug, requestedLocale)
+    const result = await catalogService.experience(requestedSlug, requestedLocale, {
+      onRevalidated: (fresh) => {
+        if (
+          isCurrentContext(context) &&
+          requestSequence === loadSequence &&
+          requestedLocale === locale.value
+        ) {
+          revalidated = true
+          applyExperience(fresh)
+        }
+      },
+    })
     if (
       !isCurrentContext(context) ||
       requestSequence !== loadSequence ||
       requestedLocale !== locale.value
     )
       return
-    experience.value = result.data
-    selectedPlanKey.value = result.data.plans?.[0]?.key || ''
+    if (!revalidated) applyExperience(result)
   } catch (failure) {
     if (
       isCurrentContext(context) &&
       requestSequence === loadSequence &&
       requestedLocale === locale.value
     )
-      error.value = failure.message
+      if (!cached) error.value = failure.message
   } finally {
     if (
       isCurrentContext(context) &&
@@ -730,6 +840,14 @@ async function load(context = captureContext()) {
     )
       loading.value = false
   }
+}
+
+function applyExperience(result) {
+  experience.value = result.data
+  const selectedPlanStillAvailable = result.data.plans?.some(
+    (plan) => plan.key === selectedPlanKey.value,
+  )
+  if (!selectedPlanStillAvailable) selectedPlanKey.value = result.data.plans?.[0]?.key || ''
 }
 
 async function createGift() {
@@ -753,6 +871,7 @@ async function createGift() {
 
 onMounted(async () => {
   const context = captureContext()
+  void refreshPurchaseOffers(context).catch(() => {})
   await load(context)
   if (isCurrentContext(context)) {
     await focusExperienceTitle()
@@ -768,6 +887,7 @@ watch(
     const templateChanged = current[1] !== previous[1] || current[2] !== previous[2]
     invalidateContext()
     const context = captureContext()
+    void refreshPurchaseOffers(context).catch(() => {})
     await load(context)
     if (isCurrentContext(context)) {
       if (templateChanged) await focusExperienceTitle()
@@ -794,12 +914,85 @@ watch(
       />
     </div>
 
-    <div v-if="loading" class="experience-state" role="status" aria-live="polite">
+    <header ref="hero" class="experience-hero">
+      <div class="experience-panel">
+        <div class="experience-copy">
+          <span class="experience-eyebrow experience-gift-badge">
+            <i class="pi pi-gift" aria-hidden="true"></i>{{ t('gifts.gift') }}
+          </span>
+          <h1 id="experience-title" ref="experienceTitle" tabindex="-1">
+            {{ experience?.template?.name || template.name }}
+          </h1>
+          <p class="experience-lede">
+            {{ experience ? detailValue : template.description || t('gift.detail.value') }}
+          </p>
+        </div>
+
+        <div v-if="experience" class="experience-commerce">
+          <div class="experience-purchase-callout">
+            <div v-if="singleOffer && !hasTemplateAccess" class="experience-purchase-price">
+              <span>{{ t('gift.detail.priceLabel') }}</span>
+              <strong>{{ displayPrice(singleOffer) }}</strong>
+            </div>
+            <Button
+              v-if="hasTemplateAccess"
+              :label="t('Go to My purchases')"
+              icon="pi pi-arrow-right"
+              icon-pos="right"
+              @click="router.push('/dashboard/purchases')"
+            />
+            <Button
+              v-else-if="purchaseAvailable"
+              :label="t('gift.detail.buy')"
+              icon="pi pi-arrow-down"
+              icon-pos="right"
+              @click="scrollToPayment"
+            />
+            <Button
+              v-else-if="canCreateGift"
+              :label="t('Create this gift')"
+              icon="pi pi-arrow-up-right"
+              icon-pos="right"
+              :loading="creating"
+              @click="createGift"
+            />
+            <p v-else class="experience-offer-note">{{ t('gift.detail.offerUnavailable') }}</p>
+          </div>
+          <div class="experience-actions">
+            <Button
+              v-if="canCreateGift && (purchaseAvailable || hasTemplateAccess)"
+              :label="t('Create this gift')"
+              icon="pi pi-arrow-up-right"
+              icon-pos="right"
+              text
+              :loading="creating"
+              @click="createGift"
+            />
+            <Button
+              :label="t('Compare plans')"
+              icon="pi pi-arrow-up-right"
+              icon-pos="right"
+              severity="secondary"
+              text
+              @click="comparePlans"
+            />
+          </div>
+          <Message v-if="createError" severity="error" :closable="false" role="alert">{{
+            t(createError)
+          }}</Message>
+        </div>
+      </div>
+      <figure class="experience-art">
+        <PublicTemplateArtwork :template="template" variant="detail" />
+      </figure>
+    </header>
+
+    <div v-if="loading && !experience" class="experience-state" role="status" aria-live="polite">
       <i class="pi pi-spin pi-spinner" aria-hidden="true"></i
       ><span>{{ t('Loading template experience...') }}</span>
     </div>
     <Message
-      v-else-if="state === 'error'"
+      v-if="state === 'error'"
       severity="error"
       :closable="false"
       role="alert"
@@ -809,78 +1002,7 @@ watch(
       <Button :label="t('Try again')" icon="pi pi-refresh" text @click="load()" />
     </Message>
 
-    <template v-else-if="experience">
-      <header ref="hero" class="experience-hero">
-        <div class="experience-panel">
-          <div class="experience-copy">
-            <span class="experience-eyebrow experience-gift-badge">
-              <i class="pi pi-gift" aria-hidden="true"></i>{{ t('gifts.gift') }}
-            </span>
-            <h1 id="experience-title" ref="experienceTitle" tabindex="-1">
-              {{ experience.template.name }}
-            </h1>
-            <p class="experience-lede">{{ detailValue }}</p>
-          </div>
-
-          <div class="experience-commerce">
-            <div class="experience-purchase-callout">
-              <div v-if="singleOffer && !hasTemplateAccess" class="experience-purchase-price">
-                <span>{{ t('gift.detail.priceLabel') }}</span>
-                <strong>{{ displayPrice(singleOffer) }}</strong>
-              </div>
-              <Button
-                v-if="hasTemplateAccess"
-                :label="t('Go to My purchases')"
-                icon="pi pi-arrow-right"
-                icon-pos="right"
-                @click="router.push('/dashboard/purchases')"
-              />
-              <Button
-                v-else-if="purchaseAvailable"
-                :label="t('gift.detail.buy')"
-                icon="pi pi-arrow-down"
-                icon-pos="right"
-                @click="scrollToPayment"
-              />
-              <Button
-                v-else-if="canCreateGift"
-                :label="t('Create this gift')"
-                icon="pi pi-arrow-up-right"
-                icon-pos="right"
-                :loading="creating"
-                @click="createGift"
-              />
-              <p v-else class="experience-offer-note">{{ t('gift.detail.offerUnavailable') }}</p>
-            </div>
-            <div class="experience-actions">
-              <Button
-                v-if="canCreateGift && (purchaseAvailable || hasTemplateAccess)"
-                :label="t('Create this gift')"
-                icon="pi pi-arrow-up-right"
-                icon-pos="right"
-                text
-                :loading="creating"
-                @click="createGift"
-              />
-              <Button
-                :label="t('Compare plans')"
-                icon="pi pi-arrow-up-right"
-                icon-pos="right"
-                severity="secondary"
-                text
-                @click="comparePlans"
-              />
-            </div>
-            <Message v-if="createError" severity="error" :closable="false" role="alert">{{
-              t(createError)
-            }}</Message>
-          </div>
-        </div>
-        <figure class="experience-art">
-          <PublicTemplateArtwork :template="template" variant="detail" />
-        </figure>
-      </header>
-
+    <template v-if="experience">
       <section
         v-if="includedRights.length"
         ref="benefits"
@@ -900,13 +1022,45 @@ watch(
       </section>
 
       <section
-        v-if="template.is_premium || offers.length || hasTemplateAccess"
+        v-if="
+          template.is_premium ||
+          offers.length ||
+          hasTemplateAccess ||
+          offerNotice ||
+          unlistedPendingAttempt
+        "
         class="individual-license"
         id="individual-license"
         ref="paymentSection"
         tabindex="-1"
         aria-labelledby="individual-license-title"
       >
+        <Message
+          v-if="offerNotice"
+          class="template-purchase-banner"
+          severity="warn"
+          :closable="false"
+          role="alert"
+        >
+          {{ t(offerNotice) }}
+        </Message>
+        <Message
+          v-if="unlistedPendingAttempt"
+          class="template-purchase-banner"
+          severity="info"
+          :closable="false"
+          role="status"
+        >
+          <span>{{ t('gift.detail.pendingAccess') }}</span>
+          <strong>{{ displayPrice(purchaseAttempt) }}</strong>
+          <Button
+            v-if="purchaseAttempt.payment_method === 'qr' && purchaseAttempt.order_id"
+            :label="t('Open the same QR payment')"
+            text
+            :disabled="checkoutBusy"
+            @click="openOrder()"
+          />
+        </Message>
         <div class="individual-license-heading">
           <h2 id="individual-license-title">
             {{ t(hasTemplateAccess ? 'gift.detail.accessTitle' : 'gift.detail.purchaseTitle') }}
@@ -984,6 +1138,9 @@ watch(
                 :price="offer"
                 product="template"
                 :template-id="Number(template.id)"
+                :allowed="!checkoutBusy && !offersLoading"
+                :before-start="confirmCurrentOffer"
+                :on-offer-conflict="handleOfferConflict"
               />
               <div
                 v-if="auth.user && offerMethods(offer).length && !hasTemplateAccess"
@@ -1122,7 +1279,7 @@ watch(
           </Card>
         </div>
         <Message
-          v-else-if="!offers.length && !hasTemplateAccess"
+          v-else-if="!offers.length && !offersLoading && !hasTemplateAccess"
           severity="secondary"
           :closable="false"
           >{{ t('Pricing unavailable') }}</Message

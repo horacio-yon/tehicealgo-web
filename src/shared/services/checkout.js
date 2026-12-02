@@ -150,11 +150,19 @@ export function templateCheckoutMethodAvailable(offer, method) {
   )
 }
 
-export function templateCheckoutPayload(templatePriceId, paymentMethod, idempotencyKey, sourceId) {
+export function templateCheckoutPayload(
+  templatePriceId,
+  paymentMethod,
+  idempotencyKey,
+  sourceId,
+  offerVersion,
+) {
   if (!Number.isSafeInteger(Number(templatePriceId)) || Number(templatePriceId) < 1)
     throw new TypeError('A valid template offer is required.')
   if (!['card', 'qr'].includes(paymentMethod))
     throw new TypeError('Choose a supported payment method.')
+  if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
+    throw new TypeError('A current template offer confirmation is required.')
   if (
     typeof idempotencyKey !== 'string' ||
     idempotencyKey.length < 1 ||
@@ -168,6 +176,7 @@ export function templateCheckoutPayload(templatePriceId, paymentMethod, idempote
       throw new TypeError('A valid Culqi test card token is required.')
     return {
       template_price_id: Number(templatePriceId),
+      offer_version: offerVersion,
       payment_method: paymentMethod,
       idempotency_key: idempotencyKey,
       source_id: sourceId,
@@ -179,6 +188,7 @@ export function templateCheckoutPayload(templatePriceId, paymentMethod, idempote
 
   return {
     template_price_id: Number(templatePriceId),
+    offer_version: offerVersion,
     payment_method: paymentMethod,
     idempotency_key: idempotencyKey,
   }

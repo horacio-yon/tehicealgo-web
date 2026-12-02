@@ -88,6 +88,8 @@ export function startHostedAttempt({
   priceId,
   key,
   method,
+  offerVersion,
+  retryExisting = false,
   action = 'purchase',
   goldLink = null,
 }) {
@@ -103,14 +105,18 @@ export function startHostedAttempt({
     throw new TypeError('A valid catalog price is required.')
   if (
     product === 'template' &&
-    (!Number.isSafeInteger(Number(templateId)) || Number(templateId) < 1)
+    (!Number.isSafeInteger(Number(templateId)) ||
+      Number(templateId) < 1 ||
+      (!retryExisting &&
+        (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))))
   )
-    throw new TypeError('A valid template is required.')
+    throw new TypeError('A current template offer confirmation is required.')
   const body = {
     [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
     idempotency_key: key,
     payment_method: method,
   }
+  if (product === 'template' && offerVersion) body.offer_version = offerVersion
   if (product === 'pass') {
     body.action = action
     if (action === 'renew_gold') body.logical_subscription_id = goldLink

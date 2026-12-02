@@ -153,7 +153,7 @@ test('individual template checkout uses backend offers and restores an owned att
     new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
     'utf8',
   )
-  assert.match(component, /experience\.value\?\.purchase_offers/)
+  assert.match(component, /catalogService\.purchaseOffers\(/)
   assert.match(component, /templateCheckoutMethodAvailable\(offer, method\)/)
   assert.match(component, /templateCheckoutPayload\(/)
   assert.match(component, /checkoutTemplateStart\(context\.templateId, payload\)/)
@@ -186,7 +186,7 @@ test('template attempt responses and saved state stay bound to the original user
   )
 })
 
-test('a valid QR order opens exactly once from the first checkout click', async () => {
+test('a stale card offer requires confirmation again and a current QR offer opens once', async () => {
   const componentUrl = new URL('../components/TemplateExperienceDetail.vue', import.meta.url)
   const testModuleUrl = new URL(
     `../components/.TemplateExperienceDetail.${randomUUID()}.mjs`,
@@ -198,6 +198,7 @@ test('a valid QR order opens exactly once from the first checkout click', async 
   let checkoutOpens = 0
   let checkoutStatusReads = 0
   let rejectAsAlreadyPurchased = false
+  let cardOfferChanged = false
   const checkoutRequests = []
   let checkoutConfig
   let checkoutInstance
@@ -252,6 +253,31 @@ test('a valid QR order opens exactly once from the first checkout click', async 
     }
     globalThis.fetch = async (url, options = {}) => {
       if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+      if (url.endsWith('/purchase-offers')) {
+        assert.equal(options.cache, 'no-store')
+        return Response.json({
+          data: {
+            purchase_offers: [
+              {
+                template_price_id: 9,
+                offer_version: 'a'.repeat(64),
+                amount_minor: 1000,
+                currency: 'PEN',
+                rights: { customize: true, publish: false, download: true },
+                payment_methods: [{ key: 'qr', provider: 'culqi' }],
+              },
+              {
+                template_price_id: 10,
+                offer_version: (cardOfferChanged ? 'c' : 'b').repeat(64),
+                amount_minor: cardOfferChanged ? 1800 : 1500,
+                currency: 'PEN',
+                rights: { customize: false, publish: true, download: true },
+                payment_methods: [{ key: 'card', provider: 'culqi' }],
+              },
+            ],
+          },
+        })
+      }
       if (url.includes('/experience?')) {
         return new Response(
           JSON.stringify({
@@ -259,22 +285,6 @@ test('a valid QR order opens exactly once from the first checkout click', async 
               template: { name: 'Test template', description: 'A checkout test.' },
               template_features: [],
               plans: [],
-              purchase_offers: [
-                {
-                  template_price_id: 9,
-                  amount_minor: 1000,
-                  currency: 'PEN',
-                  rights: { customize: true, publish: false, download: true },
-                  payment_methods: [{ key: 'qr', provider: 'culqi' }],
-                },
-                {
-                  template_price_id: 10,
-                  amount_minor: 1500,
-                  currency: 'PEN',
-                  rights: { customize: false, publish: true, download: true },
-                  payment_methods: [{ key: 'card', provider: 'culqi' }],
-                },
-              ],
             },
           }),
           { headers: { 'Content-Type': 'application/json' } },
@@ -399,6 +409,23 @@ test('a valid QR order opens exactly once from the first checkout click', async 
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     assert.ok(qrButton, 'the backend offer renders its QR checkout action')
+
+    const cardButton = allNodes().find(
+      (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-credit-card',
+    )
+    assert.ok(cardButton, 'the backend offer renders its card checkout action')
+    cardOfferChanged = true
+    cardButton.props.onClick({ preventDefault() {} })
+    const hasConflict = () =>
+      allNodes().some((node) =>
+        String(node.text).includes(i18n.global.t('gift.detail.offerChanged')),
+      )
+    for (let turn = 0; turn < 30 && !hasConflict(); turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(checkoutOpens, 0)
+    assert.deepEqual(checkoutRequests, [])
+    assert.ok(hasConflict(), 'the buyer sees the confirmation message without opening Culqi')
 
     qrButton.props.onClick({ preventDefault() {} })
     for (let turn = 0; turn < 30 && checkoutOpens === 0; turn++) {

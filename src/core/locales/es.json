@@ -739,6 +739,7 @@
   "gift.detail.offerTitle": "Qué incluye este detalle",
   "gift.detail.offerDescription": "Antes de pagar, revisa los permisos incluidos en esta compra.",
   "gift.detail.offerUnavailable": "La compra de este detalle no está disponible por ahora.",
+  "gift.detail.offerChanged": "La oferta cambió. Revisa el precio y lo que incluye antes de volver a confirmar.",
   "gift.detail.purchaseTitle": "Completa tu regalo",
   "gift.detail.choosePayment": "Elige cómo pagar.",
   "gift.detail.purchaseDescription": "Consulta el precio, lo que incluye y los métodos de pago disponibles.",

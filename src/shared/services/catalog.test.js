@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import {
   catalogQuery,
@@ -28,6 +29,91 @@ test('encodes search values and all selected tags without query injection', () =
 
 test('omits empty optional filters', () => {
   assert.equal(catalogQuery({ q: '', category: null, tags: [] }), '')
+})
+
+test('reuses in-flight catalog requests and caches each filter, page, and page size', async (context) => {
+  const marker = randomUUID()
+  const requestedUrls = []
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    requestedUrls.push(url)
+    return Response.json({ data: [{ slug: marker }], meta: { current_page: 2 } })
+  })
+  const filters = {
+    q: marker,
+    category: 'landing-pages',
+    tags: ['minimal', 'responsive'],
+    page: 2,
+    per_page: 12,
+  }
+
+  const [first, duplicate] = await Promise.all([
+    catalogService.list(filters),
+    catalogService.list({ ...filters, tags: [...filters.tags] }),
+  ])
+  const cached = await catalogService.list(filters)
+
+  assert.equal(requestedUrls.length, 1)
+  assert.equal(first.data[0].slug, marker)
+  assert.equal(duplicate.data[0].slug, marker)
+  assert.equal(cached.data[0].slug, marker)
+
+  await catalogService.list({ ...filters, page: 3 })
+  await catalogService.list({ ...filters, per_page: 24 })
+  await catalogService.list({ ...filters, tier: 'premium' })
+  assert.equal(requestedUrls.length, 4)
+})
+
+test('returns expired catalog data immediately and updates it after background revalidation', async (context) => {
+  const marker = randomUUID()
+  let now = 1_000_000
+  let requestCount = 0
+  let resolveRefresh
+  context.mock.method(Date, 'now', () => now)
+  context.mock.method(globalThis, 'fetch', async () => {
+    requestCount++
+    if (requestCount === 1) return Response.json({ data: [{ version: 'cached' }] })
+    return new Promise((resolve) => {
+      resolveRefresh = resolve
+    })
+  })
+  const filters = { q: 'stale-' + marker, page: 1, per_page: 6 }
+
+  assert.equal((await catalogService.list(filters)).data[0].version, 'cached')
+  now += 10 * 60 * 1000
+
+  let resolveRevalidated
+  const revalidated = new Promise((resolve) => {
+    resolveRevalidated = resolve
+  })
+  const stale = await catalogService.list(filters, { onRevalidated: resolveRevalidated })
+  assert.equal(stale.data[0].version, 'cached')
+  assert.equal(requestCount, 2)
+
+  resolveRefresh(Response.json({ data: [{ version: 'fresh' }] }))
+  assert.equal((await revalidated).data[0].version, 'fresh')
+})
+
+test('keeps experience responses separate by language', async (context) => {
+  const marker = randomUUID()
+  const requestedUrls = []
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    requestedUrls.push(url)
+    return Response.json({
+      data: {
+        template: { slug: marker },
+        locale: new URL(url, 'http://local').searchParams.get('locale'),
+      },
+    })
+  })
+
+  const spanish = await catalogService.experience(marker, 'es')
+  const english = await catalogService.experience(marker, 'en')
+  const spanishAgain = await catalogService.experience(marker, 'es')
+
+  assert.equal(requestedUrls.length, 2)
+  assert.equal(spanish.data.locale, 'es')
+  assert.equal(english.data.locale, 'en')
+  assert.equal(spanishAgain.data.locale, 'es')
 })
 
 test('validates a deep-linked template by slug independently of the current catalog page', async (context) => {

@@ -1,5 +1,5 @@
 ﻿<script setup>
-import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { catalogService } from '@/shared/services/catalog.js'
@@ -25,18 +25,40 @@ const loading = ref(true)
 const error = ref('')
 const g = (key) => t('gifts.' + key)
 let positionedHow = false
+let requestSequence = 0
+let disposed = false
 async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    templates.value = (await catalogService.list({ per_page: 6 })).data
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
+  const request = ++requestSequence
+  const filters = { per_page: 6 }
+  const cached = catalogService.peekList(filters)
+  if (cached) {
+    templates.value = cached.data
     loading.value = false
+  } else {
+    loading.value = true
+  }
+  error.value = ''
+  let revalidated = false
+  try {
+    const result = await catalogService.list(filters, {
+      onRevalidated: (fresh) => {
+        if (disposed || request !== requestSequence) return
+        revalidated = true
+        templates.value = fresh.data
+      },
+    })
+    if (!disposed && request === requestSequence && !revalidated) templates.value = result.data
+  } catch (failure) {
+    if (!disposed && request === requestSequence && !cached) error.value = failure.message
+  } finally {
+    if (!disposed && request === requestSequence) loading.value = false
   }
 }
 onMounted(load)
+onUnmounted(() => {
+  disposed = true
+  requestSequence++
+})
 watch(
   [howSection, () => route.hash, loading],
   ([section, hash, collectionLoading], _, onCleanup) => {

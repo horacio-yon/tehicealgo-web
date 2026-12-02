@@ -38,6 +38,8 @@ import {
   openCulqiOrderCheckout,
 } from '../../features/landing/services/culqiCheckout.js'
 
+const offerVersion = 'a'.repeat(64)
+
 test('template offers expose only backend-enabled methods and send no client price or QR token', () => {
   const offer = {
     template_price_id: 31,
@@ -58,20 +60,34 @@ test('template offers expose only backend-enabled methods and send no client pri
     ),
     false,
   )
-  assert.deepEqual(templateCheckoutPayload(31, 'card', 'template-card-key', 'tkn_test_abcd'), {
-    template_price_id: 31,
-    payment_method: 'card',
-    idempotency_key: 'template-card-key',
-    source_id: 'tkn_test_abcd',
-  })
-  assert.deepEqual(templateCheckoutPayload(31, 'qr', 'template-qr-key'), {
+  assert.deepEqual(
+    templateCheckoutPayload(31, 'card', 'template-card-key', 'tkn_test_abcd', offerVersion),
+    {
+      template_price_id: 31,
+      payment_method: 'card',
+      idempotency_key: 'template-card-key',
+      offer_version: offerVersion,
+      source_id: 'tkn_test_abcd',
+    },
+  )
+  assert.deepEqual(templateCheckoutPayload(31, 'qr', 'template-qr-key', null, offerVersion), {
     template_price_id: 31,
     payment_method: 'qr',
     idempotency_key: 'template-qr-key',
+    offer_version: offerVersion,
   })
-  assert.throws(() => templateCheckoutPayload(31, 'card', 'key', 'tkn_live_bad'), /test card token/)
-  assert.throws(() => templateCheckoutPayload(31, 'qr', 'key', 'tkn_test_bad'), /does not accept/)
-  assert.equal(Object.hasOwn(templateCheckoutPayload(31, 'qr', 'key'), 'amount_minor'), false)
+  assert.throws(
+    () => templateCheckoutPayload(31, 'card', 'key', 'tkn_live_bad', offerVersion),
+    /test card token/,
+  )
+  assert.throws(
+    () => templateCheckoutPayload(31, 'qr', 'key', 'tkn_test_bad', offerVersion),
+    /does not accept/,
+  )
+  assert.equal(
+    Object.hasOwn(templateCheckoutPayload(31, 'qr', 'key', null, offerVersion), 'amount_minor'),
+    false,
+  )
 })
 
 test('template checkout storage scopes attempts by buyer and template and never stores provider tokens', () => {
@@ -113,7 +129,7 @@ test('template checkout API uses the authenticated per-template start and owner-
     globalThis.document = previousDocument
   })
 
-  const payload = templateCheckoutPayload(31, 'qr', 'template-key')
+  const payload = templateCheckoutPayload(31, 'qr', 'template-key', null, offerVersion)
   const started = await checkoutTemplateStart(21, payload)
   const attempt = await checkoutTemplateAttempt(started.uuid)
   assert.equal(requests[1].url, '/api/v1/templates/21/checkout/attempts')

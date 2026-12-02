@@ -331,6 +331,10 @@
   scroll-margin-top: var(--template-payment-offset, var(--public-anchor-offset));
 }
 
+.individual-license > .template-purchase-banner {
+  grid-column: 1 / -1;
+}
+
 .individual-license:focus-visible {
   outline: 2px solid var(--public-accent);
   outline-offset: 3px;
