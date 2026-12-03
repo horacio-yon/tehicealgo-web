@@ -116,7 +116,7 @@ export function startHostedAttempt({
     idempotency_key: key,
     payment_method: method,
   }
-  if (product === 'template' && offerVersion) body.offer_version = offerVersion
+  if (offerVersion) body.offer_version = offerVersion
   if (product === 'pass') {
     body.action = action
     if (action === 'renew_gold') body.logical_subscription_id = goldLink

@@ -161,6 +161,19 @@ export function formatPrice(price, language = 'en-US') {
   )
     return 'Pricing unavailable'
   try {
+    const symbol = { PEN: 'S/', USD: 'US$' }[price.currency]
+    if (symbol) {
+      const amount = BigInt(price.amount_minor)
+      const whole = new Intl.NumberFormat(language).format(amount / 100n)
+      const fraction = new Intl.NumberFormat(language, {
+        minimumIntegerDigits: 2,
+        useGrouping: false,
+      }).format(amount % 100n)
+      const separator = new Intl.NumberFormat(language)
+        .formatToParts(1.1)
+        .find((part) => part.type === 'decimal').value
+      return `${symbol} ${whole}${separator}${fraction}`
+    }
     const formatter = new Intl.NumberFormat(language, {
       style: 'currency',
       currency: price.currency,

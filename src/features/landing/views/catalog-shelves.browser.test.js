@@ -342,6 +342,7 @@ test(
       'keyboard advances the rail',
     )
     const restoredLeft = await evaluate(`document.querySelector("${landing}").scrollLeft`)
+    await evaluate("document.querySelector('.public-header .public-currencies button').click()")
     const firstVisibleCard = await evaluate(`(() => {
       const row = document.querySelector("${landing}");
       const rowBox = row.getBoundingClientRect();

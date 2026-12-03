@@ -8,7 +8,6 @@ import Select from 'primevue/select'
 import MultiSelect from 'primevue/multiselect'
 import Dialog from 'primevue/dialog'
 import Textarea from 'primevue/textarea'
-import InputNumber from 'primevue/inputnumber'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
@@ -21,6 +20,13 @@ import {
   createTemplateCoverContext,
   templateCoverDisplayUrl,
 } from '@/features/admin/services/templateCoverContext.js'
+import PriceSuggestion from '../components/PriceSuggestion.vue'
+import {
+  decimalSeparatorForLocale,
+  formatMinorAmountForInput,
+  parseMajorAmountToMinor,
+} from '../services/adminRuleCatalog.js'
+import { commercialCurrencies } from '@/shared/stores/commercialCurrency.js'
 import { adminService } from '@/features/admin/services/admin.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { formatPrice } from '@/shared/services/catalog.js'
@@ -59,11 +65,6 @@ const defaults = () => ({
   tag_ids: [],
   is_premium: false,
   status: 'draft',
-  price_amount_minor: null,
-  price_currency: 'USD',
-  can_customize: true,
-  can_publish: false,
-  can_download: false,
 })
 const form = reactive(defaults())
 const versions = ref([]),
@@ -103,22 +104,56 @@ const tierOptions = computed(() => [
   { value: 'free', label: t('Free') },
   { value: 'premium', label: t('Premium') },
 ])
-const currencyScale = computed(
-  () =>
-    10 **
-    new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: form.price_currency,
-    }).resolvedOptions().maximumFractionDigits,
-)
-const currencyOptions = computed(() => [...new Set(['USD', 'EUR', 'PEN', form.price_currency])])
-const price = computed({
-  get: () =>
-    form.price_amount_minor === null ? null : form.price_amount_minor / currencyScale.value,
-  set: (value) => {
-    form.price_amount_minor = value === null ? null : Math.round(value * currencyScale.value)
-  },
-})
+const decimalSeparator = computed(() => decimalSeparatorForLocale(locale.value))
+const offerRights = ['can_customize', 'can_publish', 'can_download']
+const commercialPrices = reactive({})
+
+function loadCommercialPrices(item) {
+  for (const currency of commercialCurrencies) {
+    const offer = item?.prices?.find((entry) => entry.currency === currency && entry.is_active)
+    const terms = {
+      amount_minor: offer?.amount_minor ?? null,
+      can_customize: offer?.rights?.customize ?? true,
+      can_publish: offer?.rights?.publish ?? false,
+      can_download: offer?.rights?.download ?? false,
+    }
+    commercialPrices[currency] = {
+      active: Boolean(offer),
+      original: offer ? terms : null,
+      amount: offer ? formatMinorAmountForInput(offer.amount_minor, currency, '.') : '',
+      ...Object.fromEntries(offerRights.map((right) => [right, terms[right]])),
+    }
+  }
+}
+
+function commercialPricePayload() {
+  const prices = {}
+  if (!form.is_premium) return prices
+  for (const currency of commercialCurrencies) {
+    const entry = commercialPrices[currency]
+    if (!entry.active) {
+      if (entry.original) prices[currency] = null
+      continue
+    }
+    const parsed = parseMajorAmountToMinor(entry.amount, currency, decimalSeparator.value)
+    if (!parsed.valid || parsed.amountMinor < 1 || parsed.amountMinor > 999999999) {
+      errors.value['commercial_prices.' + currency + '.amount_minor'] = [t('pricing.invalidAmount')]
+      return null
+    }
+    const terms = {
+      amount_minor: parsed.amountMinor,
+      ...Object.fromEntries(offerRights.map((right) => [right, entry[right]])),
+    }
+    if (
+      !entry.original ||
+      Object.keys(terms).some((field) => terms[field] !== entry.original[field])
+    ) {
+      prices[currency] = terms
+    }
+  }
+  return prices
+}
+
 const schemaSyntaxError = computed(() => {
   try {
     return Array.isArray(JSON.parse(editableSchema.value))
@@ -201,21 +236,16 @@ async function edit(item = null) {
   embeddedSchemaLoaded.value = false
   versionLoading.value = false
   Object.assign(form, defaults())
+  loadCommercialPrices(item)
   if (item) {
     Object.assign(form, { name: item.name, slug: item.slug })
     if (isTemplates.value) {
-      const offer = item.prices.find((price) => price.is_active)
       Object.assign(form, {
         description: item.description,
         category_id: item.category?.id || null,
         tag_ids: item.tags.map((tag) => tag.id),
         is_premium: item.is_premium,
         status: item.status,
-        price_amount_minor: offer?.amount_minor ?? null,
-        price_currency: offer?.currency || 'USD',
-        can_customize: offer?.rights?.customize ?? true,
-        can_publish: offer?.rights?.publish ?? false,
-        can_download: offer?.rights?.download ?? false,
       })
       if (item.category && !categories.value.some((category) => category.id === item.category.id))
         categories.value.push(item.category)
@@ -725,14 +755,19 @@ async function save() {
   formError.value = ''
   errors.value = {}
   try {
+    const prices = isTemplates.value ? commercialPricePayload() : null
+    if (isTemplates.value && prices === null) return
     const result = await adminService.save(
       props.mode,
       editing.value,
-      isTemplates.value ? { ...form } : { name: form.name, slug: form.slug },
+      isTemplates.value
+        ? { ...form, commercial_prices: prices }
+        : { name: form.name, slug: form.slug },
     )
     if (isTemplates.value) {
       const isNewTemplate = !editing.value
       editing.value = result.data.id
+      loadCommercialPrices(result.data)
       if (isNewTemplate) coverContext.activate(result.data.id)
       await loadVersions(result.data.id)
     } else {
@@ -1152,38 +1187,55 @@ onUnmounted(() => {
               <ToggleSwitch v-model="form.is_premium" :aria-label="t('Premium template')" />
             </div>
           </div>
-          <div v-if="form.is_premium" class="pricing-fields">
-            <div class="field-grid">
-              <div class="form-field">
-                <label for="price-currency">{{ t('Currency') }}</label><Select
-                  v-model="form.price_currency"
-                  input-id="price-currency"
-                  :options="currencyOptions"
+          <div v-if="form.is_premium" class="pricing-fields field-grid">
+            <fieldset v-for="currency in commercialCurrencies" :key="currency">
+              <legend>{{ currency }}</legend>
+              <div class="offer-right">
+                <label :for="'offer-active-' + currency">{{ t('pricing.priceActive') }}</label>
+                <ToggleSwitch
+                  v-model="commercialPrices[currency].active"
+                  :input-id="'offer-active-' + currency"
                 />
               </div>
-              <div class="form-field">
-                <label for="price-amount">{{ t('Price') }}</label><InputNumber
-                  v-model="price"
-                  input-id="price-amount"
-                  mode="currency"
-                  :currency="form.price_currency"
-                  :locale="locale === 'es' ? 'es-PE' : 'en-US'"
-                  :min="1 / currencyScale"
-                  :max="999999999 / currencyScale"
-                  :invalid="!!errors.price_amount_minor"
+              <small v-if="!commercialPrices[currency].active">
+                {{ t('pricing.noActivePrice', { currency }) }}
+              </small>
+              <template v-else>
+                <div class="form-field">
+                  <label :for="'offer-amount-' + currency">{{ t('Price') }} {{ currency }}</label>
+                  <InputText
+                    :id="'offer-amount-' + currency"
+                    v-model="commercialPrices[currency].amount"
+                    inputmode="decimal"
+                    :invalid="Boolean(errors['commercial_prices.' + currency + '.amount_minor'])"
+                    :aria-describedby="'offer-amount-help-' + currency"
+                  />
+                  <small :id="'offer-amount-help-' + currency" class="field-help">
+                    {{ t('pricing.amountExample') }}
+                  </small>
+                  <small
+                    v-if="errors['commercial_prices.' + currency + '.amount_minor']"
+                    role="alert"
+                  >
+                    {{ errors['commercial_prices.' + currency + '.amount_minor'][0] }}
+                  </small>
+                </div>
+                <PriceSuggestion
+                  :currency="currency"
+                  :separator="decimalSeparator"
+                  :max="999999999"
+                  :source-amount="commercialPrices[currency === 'PEN' ? 'USD' : 'PEN'].amount"
+                  @apply="commercialPrices[currency].amount = $event"
                 />
-              </div>
-            </div>
-            <div
-              v-for="right in ['can_customize', 'can_publish', 'can_download']"
-              :key="right"
-              class="offer-right"
-            >
-              <label :for="right">{{ t(right) }}</label><ToggleSwitch
-                v-model="form[right]"
-                :input-id="right"
-              />
-            </div>
+                <div v-for="right in offerRights" :key="right" class="offer-right">
+                  <label :for="right + '-' + currency">{{ t(right) }}</label>
+                  <ToggleSwitch
+                    v-model="commercialPrices[currency][right]"
+                    :input-id="right + '-' + currency"
+                  />
+                </div>
+              </template>
+            </fieldset>
           </div>
           <div class="editor-section-heading">
             <span class="step-number">03</span>

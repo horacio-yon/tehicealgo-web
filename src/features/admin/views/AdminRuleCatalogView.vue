@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import Button from 'primevue/button'
+import PriceSuggestion from '../components/PriceSuggestion.vue'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
@@ -85,6 +86,15 @@ const planForm = reactive({
 const packageToAssign = ref(null),
   packageOrder = ref(0),
   overrideDrafts = reactive({})
+const commercialCurrencies = ['PEN', 'USD']
+const missingCommercialCurrencies = computed(() =>
+  commercialCurrencies.filter(
+    (currency) =>
+      !prices.value.some(
+        (price) => price.currency === currency && price.is_active && price.is_confirmed,
+      ),
+  ),
+)
 const prices = ref([]),
   priceDialog = ref(false),
   editingPriceId = ref(null)
@@ -1271,6 +1281,11 @@ onMounted(load)
               @click="editPrice()"
             />
           </div>
+          <p v-if="missingCommercialCurrencies.length" class="field-help">
+            {{
+              t('pricing.missingPlanPrices', { currencies: missingCommercialCurrencies.join(', ') })
+            }}
+          </p>
           <DataTable
             :value="prices"
             data-key="id"
@@ -1545,6 +1560,12 @@ onMounted(load)
             >
           </div>
         </div>
+        <PriceSuggestion
+          v-if="!priceTermsLocked"
+          :currency="priceForm.currency"
+          :separator="priceDecimalSeparator"
+          @apply="priceAmountInput = $event"
+        />
         <div class="field-grid">
           <div class="form-field">
             <label for="price-mode">{{ t('Billing mode') }}</label><Select

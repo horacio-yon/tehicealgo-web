@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
+import { useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
 import {
   templateExperienceRuleState,
   templateExperienceSections,
@@ -215,6 +216,14 @@ test('a stale card offer requires confirmation again and a current QR offer open
         'const HostedCheckout = { render: () => null }',
       )
       .replace(
+        "import MercadoPagoYapeCheckout from './MercadoPagoYapeCheckout.vue'",
+        'const MercadoPagoYapeCheckout = { render: () => null }',
+      )
+      .replace(
+        "import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'",
+        'const AlternateCurrencyButton = { render: () => null }',
+      )
+      .replace(
         "import PurchaseLegalNotice from './PurchaseLegalNotice.vue'",
         'const PurchaseLegalNotice = { render: () => null }',
       )
@@ -368,6 +377,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
     })
     const pinia = createPinia()
     useAuthStore(pinia).user = { id: 4 }
+    useCommercialCurrencyStore(pinia).select('PEN')
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],

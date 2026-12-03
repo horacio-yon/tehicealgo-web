@@ -246,7 +246,7 @@
     box-shadow var(--preference-motion) ease;
 }
 
-.public-preferences .public-languages button[aria-pressed='true'] {
+.public-preferences .public-choice-group button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--public-accent) 24%, transparent);
 }
 
@@ -278,11 +278,11 @@
   scroll-margin-top: var(--public-anchor-offset);
 }
 
-.public-languages {
+.public-choice-group {
   display: flex;
 }
 
-.public-languages button {
+.public-choice-group button {
   padding: 6px 8px;
   border-radius: 8px;
   font-size: 11px;
@@ -292,7 +292,7 @@
     background-color 180ms ease;
 }
 
-.public-languages button[aria-pressed='true'] {
+.public-choice-group button[aria-pressed='true'] {
   background: var(--public-soft);
   color: var(--public-accent);
   font-weight: 700;
@@ -792,7 +792,7 @@
   gap: 6px;
 }
 
-.public-footer-controls .public-languages button,
+.public-footer-controls .public-choice-group button,
 .public-footer-controls .public-theme {
   display: inline-flex;
   align-items: center;
@@ -809,13 +809,13 @@
   font: 600 13px / 1 var(--public-body-font);
 }
 
-.public-footer-controls .public-languages button:hover,
+.public-footer-controls .public-choice-group button:hover,
 .public-footer-controls .public-theme:hover {
   background: var(--public-soft);
   color: var(--public-accent);
 }
 
-.public-footer-controls .public-languages button[aria-pressed='true'] {
+.public-footer-controls .public-choice-group button[aria-pressed='true'] {
   background: var(--public-soft);
   color: var(--public-accent);
 }
@@ -1148,7 +1148,7 @@
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   :root {
     --public-header-height: 94px;
     --public-anchor-offset: 110px;
@@ -1175,7 +1175,9 @@
     min-height: 32px;
     padding-block: 5px;
   }
+}
 
+@media (max-width: 720px) {
   .public-title {
     font-size: clamp(35px, 11.8vw, 55px);
   }
@@ -1200,7 +1202,7 @@
   }
 }
 
-@media (max-width: 375px) {
+@media (max-width: 430px) {
   :root {
     --public-header-height: 122px;
     --public-anchor-offset: 138px;

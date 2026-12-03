@@ -6,12 +6,16 @@ import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import HostedCheckout from './HostedCheckout.vue'
+import MercadoPagoYapeCheckout from './MercadoPagoYapeCheckout.vue'
 import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import { hostedAttemptByIdempotencyKey, hostedOption } from '@/shared/services/hostedCheckout.js'
+import { yapeOption } from '@/shared/services/yapeCheckout.js'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
+import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import {
   checkoutTemplateAttempt,
@@ -59,7 +63,12 @@ const creatingAttempt = ref(false)
 const openingCheckout = ref(false)
 const validatingOffer = ref(false)
 const offersLoading = ref(false)
-const offers = ref([])
+const allOffers = ref([])
+const commercial = useCommercialCurrencyStore()
+const listingPrice = computed(() => commercialPrice(allOffers.value, commercial.currency))
+const offers = computed(() =>
+  allOffers.value.filter((offer) => offer.currency === commercial.currency),
+)
 const checkoutBusy = computed(
   () => creatingAttempt.value || openingCheckout.value || validatingOffer.value,
 )
@@ -75,7 +84,12 @@ const hasTemplateAccess = computed(
 const singleOffer = computed(() => (offers.value.length === 1 ? offers.value[0] : null))
 const purchaseLabel = computed(() => t('gift.detail.continuePurchase'))
 function usePurchaseLabel(offer) {
-  return Boolean(singleOffer.value && !hostedOption(offer) && offerMethods(offer).length === 1)
+  return Boolean(
+    singleOffer.value &&
+    !hostedOption(offer) &&
+    !yapeOption(offer) &&
+    offerMethods(offer).length === 1,
+  )
 }
 
 const purchaseAvailable = computed(
@@ -161,7 +175,7 @@ function invalidateContext() {
   offerNotice.value = ''
   purchaseAttempt.value = null
   activePurchasePriceId.value = null
-  offers.value = []
+  allOffers.value = []
   offersLoading.value = false
   validatingOffer.value = false
   loading.value = false
@@ -247,7 +261,9 @@ function offerMethods(offer) {
 }
 
 function offerHasCheckout(offer) {
-  return offerMethods(offer).length > 0 || Boolean(hostedOption(offer))
+  return (
+    offerMethods(offer).length > 0 || Boolean(hostedOption(offer)) || Boolean(yapeOption(offer))
+  )
 }
 
 function statusBelongsTo(offer) {
@@ -259,7 +275,8 @@ const unlistedPendingAttempt = computed(
   () =>
     purchaseState.value === 'pending' &&
     purchaseAttempt.value?.uuid &&
-    !offers.value.some(statusBelongsTo),
+    (!allOffers.value.some(statusBelongsTo) ||
+      purchaseAttempt.value.currency !== commercial.currency),
 )
 
 function canStartMethod(offer, method) {
@@ -732,8 +749,10 @@ async function refreshPurchaseOffers(context = captureContext()) {
   try {
     const result = await catalogService.purchaseOffers(context.slug)
     if (!isCurrentContext(context) || request !== offerSequence) return null
-    offers.value = Array.isArray(result?.data?.purchase_offers) ? result.data.purchase_offers : []
-    return offers.value
+    allOffers.value = Array.isArray(result?.data?.purchase_offers)
+      ? result.data.purchase_offers
+      : []
+    return allOffers.value
   } finally {
     if (isCurrentContext(context) && request === offerSequence) offersLoading.value = false
   }
@@ -745,7 +764,7 @@ async function handleOfferConflict(context = captureContext()) {
   try {
     await refreshPurchaseOffers(context)
   } catch {
-    if (isCurrentContext(context)) offers.value = []
+    if (isCurrentContext(context)) allOffers.value = []
   }
 }
 
@@ -935,6 +954,10 @@ watch(
               <span>{{ t('gift.detail.priceLabel') }}</span>
               <strong>{{ displayPrice(singleOffer) }}</strong>
             </div>
+            <AlternateCurrencyButton
+              v-if="!hasTemplateAccess && !singleOffer && listingPrice.alternate"
+              :currency="listingPrice.alternate"
+            />
             <Button
               v-if="hasTemplateAccess"
               :label="t('Go to My purchases')"
@@ -1110,6 +1133,12 @@ watch(
           product="template"
           :template-id="Number(template.id)"
         />
+        <MercadoPagoYapeCheckout
+          v-if="auth.user && !offers.length && !hasTemplateAccess"
+          :price="{ template_price_id: 0 }"
+          product="template"
+          :template-id="Number(template.id)"
+        />
         <div
           v-if="
             offers.length > 1 ||
@@ -1136,6 +1165,15 @@ watch(
                 {{ t('No additional permissions') }}
               </p>
               <HostedCheckout
+                v-if="auth.user && !hasTemplateAccess"
+                :price="offer"
+                product="template"
+                :template-id="Number(template.id)"
+                :allowed="!checkoutBusy && !offersLoading"
+                :before-start="confirmCurrentOffer"
+                :on-offer-conflict="handleOfferConflict"
+              />
+              <MercadoPagoYapeCheckout
                 v-if="auth.user && !hasTemplateAccess"
                 :price="offer"
                 product="template"
@@ -1281,7 +1319,9 @@ watch(
           </Card>
         </div>
         <Message
-          v-else-if="!offers.length && !offersLoading && !hasTemplateAccess"
+          v-else-if="
+            !offers.length && !offersLoading && !hasTemplateAccess && !listingPrice.alternate
+          "
           severity="secondary"
           :closable="false"
           >{{ t('Pricing unavailable') }}</Message

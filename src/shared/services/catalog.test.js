@@ -145,7 +145,7 @@ test('validates a deep-linked template by slug independently of the current cata
 })
 
 test('formats integer minor units using the currency exponent', () => {
-  assert.equal(formatPrice({ amount_minor: 4900, currency: 'USD' }), '$49.00')
+  assert.equal(formatPrice({ amount_minor: 4900, currency: 'USD' }), 'US$ 49.00')
   assert.equal(formatPrice({ amount_minor: 4900, currency: 'JPY' }), '¥4,900')
 })
 

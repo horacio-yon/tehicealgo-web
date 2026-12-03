@@ -216,6 +216,57 @@ test(
       () => evaluate("!document.querySelector('.catalog-shelf-loading')"),
       'first catalog shelf response',
     )
+    const premiumCard =
+      'document.querySelector(\'[data-template-detail-trigger="cache-premium-gift"]\').closest("article")'
+    assert.match(await evaluate(`${premiumCard}.innerText`), /Disponible en PEN|Available in PEN/)
+    await evaluate(`${premiumCard}.querySelector('.alternate-currency').focus()`)
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    })
+    await send('Input.dispatchKeyEvent', {
+      type: 'char',
+      key: 'Enter',
+      code: 'Enter',
+      text: '\r',
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    })
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    })
+    await waitFor(
+      () => evaluate(`${premiumCard}.innerText.includes('S/ 19')`),
+      'PEN price after keyboard activation',
+    )
+    const initialLanguage = await evaluate('document.documentElement.lang')
+    await evaluate(
+      `[...document.querySelectorAll('.public-header .public-languages:not(.public-currencies) button')].find(button => button.getAttribute('aria-pressed') === 'false').click()`,
+    )
+    await waitFor(
+      () => evaluate(`document.documentElement.lang !== '${initialLanguage}'`),
+      'independent locale change',
+    )
+    assert.equal(await evaluate(`${premiumCard}.innerText.includes('S/ 19')`), true)
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.public-header .public-currencies [aria-pressed=true]').textContent.trim()",
+      ),
+      'PEN',
+    )
+    await evaluate(
+      `[...document.querySelectorAll('.public-header .public-languages:not(.public-currencies) button')].find(button => button.getAttribute('aria-pressed') === 'false').click()`,
+    )
+    await evaluate(
+      "document.querySelector('.public-header .public-currencies button:last-child').click()",
+    )
     const firstCatalogRequestCount = catalogRequestCount()
 
     await evaluate('document.querySelector(\'.public-brand[href="/"]\').click()')
@@ -247,11 +298,17 @@ test(
       )
       await viewport(390)
       assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false)
+      await evaluate("document.querySelector('.public-header .public-theme').click()")
+      await waitFor(
+        () => evaluate("document.documentElement.dataset.theme === 'dark'"),
+        'dark mobile theme',
+      )
       const mobile = await send('Page.captureScreenshot', { format: 'png' })
       await writeFile(
         join(evidenceDirectory, 'catalog-cache-mobile.png'),
         Buffer.from(mobile.data, 'base64'),
       )
+      await evaluate("document.querySelector('.public-header .public-theme').click()")
       await viewport(1440)
     }
 

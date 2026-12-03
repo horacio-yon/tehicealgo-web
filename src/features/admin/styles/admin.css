@@ -537,6 +537,13 @@ form.admin-editor-form {
   border-radius: 9px;
   margin-bottom: 20px;
 }
+.pricing-fields > fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 8px;
+}
 .offer-right {
   display: flex;
   justify-content: space-between;
@@ -859,11 +866,11 @@ form.admin-editor-form {
     width: 26px;
     height: 26px;
   }
-  .admin-topbar .p-breadcrumb {
-    display: none;
-  }
   .admin-topbar {
     height: 66px;
+  }
+  .admin-topbar .p-breadcrumb {
+    display: none;
   }
   .admin-content {
     padding: 22px 14px !important;
@@ -885,6 +892,9 @@ form.admin-editor-form {
   .field-grid {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+  .pricing-fields.field-grid {
+    gap: 12px;
   }
   .admin-editor-dialog .p-dialog-content {
     padding: 4px 18px 20px;

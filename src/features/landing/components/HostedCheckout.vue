@@ -37,7 +37,10 @@ const savedRecord = ref(null)
 const goldLink = ref(null)
 const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
 const label = computed(() =>
-  option.value?.provider === 'mercadopago' ? 'Continue with card' : 'Continue with PayPal',
+  (attempt.value?.provider || savedRecord.value?.option?.provider || option.value?.provider) ===
+  'mercadopago'
+    ? 'Continue with Mercado Pago'
+    : 'Continue with PayPal',
 )
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const context = computed(
@@ -51,6 +54,20 @@ let disposed = false
 const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
 )
+
+function recoveredRecord(record, value) {
+  const provider = value.provider || record.option?.provider
+  const method = value.payment_method || record.method
+  return {
+    ...record,
+    uuid: value.uuid,
+    key: value.idempotency_key || record.key,
+    priceId: value.price_id || value.template_price_id || record.priceId,
+    method,
+    option: { provider, key: method },
+    postMayHaveStarted: false,
+  }
+}
 
 function confirmed(value) {
   return (
@@ -79,7 +96,7 @@ async function check() {
       )
       if (disposed || generation !== current || originalContext !== context.value) return
       if (result?.found === true && result.attempt?.uuid) {
-        const recovered = { ...record, uuid: result.attempt.uuid, postMayHaveStarted: false }
+        const recovered = recoveredRecord(record, result.attempt)
         sessionStorage.setItem(keyName, JSON.stringify(recovered))
         savedRecord.value = recovered
         attempt.value = result.attempt
@@ -110,7 +127,7 @@ async function recoverByKey(record, keyName, current, originalContext) {
   const result = await hostedAttemptByIdempotencyKey(props.product, props.templateId, record.key)
   if (disposed || generation !== current || originalContext !== context.value) return null
   if (result?.found === true && result.attempt?.uuid) {
-    const recovered = { ...record, uuid: result.attempt.uuid, postMayHaveStarted: false }
+    const recovered = recoveredRecord(record, result.attempt)
     sessionStorage.setItem(keyName, JSON.stringify(recovered))
     savedRecord.value = recovered
     attempt.value = result.attempt
@@ -152,18 +169,20 @@ async function sendPreference(record, keyName, current, originalContext) {
     ) {
       throw new Error('The server returned a different checkout attempt.')
     }
-    const saved = { ...record, uuid: value.uuid, postMayHaveStarted: false }
+    const saved = recoveredRecord(record, value)
     sessionStorage.setItem(keyName, JSON.stringify(saved))
     savedRecord.value = saved
     attempt.value = value
     clearConfirmedHostedAttempt(auth.user.id, props.product, value)
   } catch (failure) {
     if (disposed || generation !== current || originalContext !== context.value) return
-    if (props.product === 'template' && failure.status === 409 && !record.uuid) {
+    if (failure.status === 409 && !record.uuid) {
       sessionStorage.removeItem(keyName)
       savedRecord.value = null
       if (props.onOfferConflict) await props.onOfferConflict()
-      else error.value = 'gift.detail.offerChanged'
+      else
+        error.value =
+          props.product === 'template' ? 'gift.detail.offerChanged' : 'pricing.planOfferChanged'
       return
     }
     try {
@@ -201,6 +220,7 @@ async function start() {
       action: props.action,
       goldLink: goldLink.value,
       option: option.value,
+      offerVersion: props.price.offer_version,
     }
     if (record.uuid) {
       const value = await hostedAttempt(props.product, record.uuid)
@@ -229,6 +249,24 @@ async function start() {
         option: method,
         key: sameQuote || !saved ? record.key : createCheckoutIdempotencyKey(),
         offerVersion: offer.offer_version,
+      }
+    } else if (saved && !record.postMayHaveStarted) {
+      const sameQuote =
+        record.priceId === priceId.value &&
+        record.offerVersion === props.price.offer_version &&
+        record.method === option.value.key &&
+        record.action === props.action &&
+        record.goldLink === goldLink.value
+      if (!sameQuote) {
+        record = {
+          priceId: priceId.value,
+          offerVersion: props.price.offer_version,
+          method: option.value.key,
+          option: option.value,
+          key: createCheckoutIdempotencyKey(),
+          action: props.action,
+          goldLink: goldLink.value,
+        }
       }
     }
     await sendPreference(record, keyName, current, originalContext)

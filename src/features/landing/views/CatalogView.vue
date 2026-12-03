@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Message from 'primevue/message'
+import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { useLocale } from '@/core/i18n.js'
 import {
   catalogService,
@@ -224,6 +226,9 @@ function tagLabel(tag) {
   if (tag?.slug === 'responsive') return t('catalog.tag.mobileFriendly')
   return typeof tag?.public_name === 'string' ? tag.public_name : tag?.name || ''
 }
+
+const commercial = useCommercialCurrencyStore()
+const detailPrice = computed(() => commercialPrice(selected.value?.prices, commercial.currency))
 
 function displayPrice(price) {
   return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US'))
@@ -868,12 +873,16 @@ onUnmounted(() => {
           {{ selected.category?.name || t('Uncategorized') }} ·
           {{ selected.tags.map((tag) => tag.name).join(', ') }}
         </p>
-        <div v-for="price in selected.prices" :key="price.id" class="price-option">
-          <strong>{{ displayPrice(price) }}</strong><span>{{
+        <AlternateCurrencyButton
+          v-if="selected.is_premium && !detailPrice.selected && detailPrice.alternate"
+          :currency="detailPrice.alternate"
+        />
+        <div v-if="selected.is_premium && detailPrice.selected" class="price-option">
+          <strong>{{ displayPrice(detailPrice.selected) }}</strong><span>{{
             [
-              price.rights.customize && t('Customize'),
-              price.rights.publish && t('Publish'),
-              price.rights.download && t('Download'),
+              detailPrice.selected.rights.customize && t('Customize'),
+              detailPrice.selected.rights.publish && t('Publish'),
+              detailPrice.selected.rights.download && t('Download'),
             ]
               .filter(Boolean)
               .join(' · ')

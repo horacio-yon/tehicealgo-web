@@ -36,6 +36,15 @@ export const cookieInventory = Object.freeze([
     consentKey: 'legal.inventory.userInitiated',
   },
   {
+    name: 'sdk.mercadopago.com/js/v2',
+    providerKey: 'Mercado Pago',
+    purposeKey: 'legal.inventory.mercadopagoYape.purpose',
+    categoryKey: 'legal.inventory.payment',
+    durationKey: 'legal.inventory.providerDuration',
+    storageKey: 'legal.inventory.externalScript',
+    consentKey: 'legal.inventory.userInitiated',
+  },
+  {
     name: 'PayPal / Mercado Pago hosted checkout',
     providerKey: 'PayPal / Mercado Pago',
     purposeKey: 'legal.inventory.hostedPayment.purpose',
@@ -68,7 +77,7 @@ export const browserStorageInventory = Object.freeze([
   },
   {
     names:
-      'manage-template.hosted.* · manage-template.checkout.* · manage-template.guest-recovery-notice',
+      'manage-template.hosted.* · manage-template.yape.* · manage-template.checkout.* · manage-template.guest-recovery-notice',
     providerKey: 'legal.inventory.firstParty',
     purposeKey: 'legal.inventory.checkoutStorage.purpose',
     categoryKey: 'legal.inventory.essential',

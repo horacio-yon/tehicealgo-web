@@ -104,7 +104,7 @@ test('admin price input converts exact major-unit text to safe minor-unit intege
     valid: true,
     amountMinor: 1000,
   })
-  assert.equal(parseMajorAmountToMinor('10.00', 'PEN', ',').valid, false)
+  assert.deepEqual(parseMajorAmountToMinor('9.90', 'PEN', ','), { valid: true, amountMinor: 990 })
   assert.equal(parseMajorAmountToMinor('1,000.00', 'PEN', '.').reason, 'format')
   assert.equal(parseMajorAmountToMinor('1.000,00', 'PEN', ',').reason, 'format')
   assert.equal(parseMajorAmountToMinor('10.001', 'PEN', '.').reason, 'precision')

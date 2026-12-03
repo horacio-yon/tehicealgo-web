@@ -3,8 +3,12 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import HostedCheckout from '../components/HostedCheckout.vue'
+import MercadoPagoYapeCheckout from '../components/MercadoPagoYapeCheckout.vue'
 import PurchaseLegalNotice from '../components/PurchaseLegalNotice.vue'
+import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { hostedOption } from '@/shared/services/hostedCheckout.js'
+import { yapeOption } from '@/shared/services/yapeCheckout.js'
 import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
@@ -57,6 +61,11 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const plans = ref([])
+const commercial = useCommercialCurrencyStore()
+const pricesFor = (plan) =>
+  (plan.prices || []).filter((price) => price.currency === commercial.currency)
+const alternativeFor = (plan) => commercialPrice(plan.prices, commercial.currency).alternate
+const planOfferChanged = ref(false)
 const available = ref(null)
 const loading = ref(true)
 const error = ref(false)
@@ -162,6 +171,11 @@ async function load() {
 
 function allPrices() {
   return plans.value.flatMap((plan) => (plan.prices || []).map((price) => ({ plan, price })))
+}
+
+async function refreshAfterOfferConflict() {
+  planOfferChanged.value = true
+  await load()
 }
 
 function directPricingConfirmation(attempt, plan) {
@@ -631,7 +645,11 @@ async function loadSubscriptionOptions() {
     subscriptionOptions.value = { gold_links: [], upgrade_available: false }
     return true
   }
-  if (!allPrices().some(({ price }) => isCardCheckoutAvailable(price))) {
+  if (
+    !allPrices().some(
+      ({ price }) => isCardCheckoutAvailable(price) || hostedOption(price) || yapeOption(price),
+    )
+  ) {
     subscriptionOptionsState.value = 'ready'
     subscriptionOptions.value = { gold_links: [], upgrade_available: false }
     return true
@@ -769,6 +787,21 @@ onUnmounted(() => {
         </Message>
 
         <section v-else class="pricing-grid">
+          <Message v-if="planOfferChanged" severity="warn" :closable="false" role="alert">
+            {{ t('pricing.planOfferChanged') }}
+          </Message>
+          <HostedCheckout
+            v-if="auth.user && !plans.some((plan) => pricesFor(plan).length)"
+            :price="{ id: 0 }"
+            product="pass"
+            :allowed="false"
+          />
+          <MercadoPagoYapeCheckout
+            v-if="auth.user && !plans.some((plan) => pricesFor(plan).length)"
+            :price="{ id: 0 }"
+            product="pass"
+            :allowed="false"
+          />
           <Card
             v-for="plan in plans"
             :key="plan.key"
@@ -799,8 +832,17 @@ onUnmounted(() => {
                 <strong v-else-if="priceState(plan) === 'pending'" class="pricing-price-status">{{
                   t('Price pending')
                 }}</strong>
+                <AlternateCurrencyButton
+                  v-else-if="!pricesFor(plan).length && alternativeFor(plan)"
+                  :currency="alternativeFor(plan)"
+                />
+                <strong v-else-if="!pricesFor(plan).length">{{ t('Pricing unavailable') }}</strong>
                 <div v-else class="pricing-price-list">
-                  <article v-for="price in plan.prices" :key="price.id" class="pricing-price-entry">
+                  <article
+                    v-for="price in pricesFor(plan)"
+                    :key="price.id"
+                    class="pricing-price-entry"
+                  >
                     <strong class="pricing-price-amount">{{ displayPrice(price) }}</strong>
                     <div class="pricing-price-details">
                       <span>{{ billingMode(price.billing_mode) }}</span>
@@ -873,9 +915,22 @@ onUnmounted(() => {
                       :action="pricingAction(plan) || 'purchase'"
                       :allowed="Boolean(pricingAction(plan))"
                       :gold-links="goldLinks"
+                      :on-offer-conflict="refreshAfterOfferConflict"
+                    />
+                    <MercadoPagoYapeCheckout
+                      :price="price"
+                      product="pass"
+                      :action="pricingAction(plan) || 'purchase'"
+                      :allowed="Boolean(pricingAction(plan))"
+                      :gold-links="goldLinks"
+                      :on-offer-conflict="refreshAfterOfferConflict"
                     />
                     <small
-                      v-if="!isCardCheckoutAvailable(price) && !hostedOption(price)"
+                      v-if="
+                        !isCardCheckoutAvailable(price) &&
+                        !hostedOption(price) &&
+                        !yapeOption(price)
+                      "
                       class="pricing-checkout-pending"
                       >{{ t('Card checkout is not available for this price yet.') }}</small
                     >
@@ -923,6 +978,7 @@ onUnmounted(() => {
     </div>
 
     <HostedCheckout v-if="allPrices().length === 0" :price="{ id: 0 }" product="pass" />
+    <MercadoPagoYapeCheckout v-if="allPrices().length === 0" :price="{ id: 0 }" product="pass" />
     <Dialog
       v-model:visible="checkoutVisible"
       modal

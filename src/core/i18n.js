@@ -25,6 +25,7 @@ export function translate(key, languageOrCount = locale.value, count) {
   if (!key) return ''
   const language = typeof languageOrCount === 'string' ? languageOrCount : locale.value
   const pluralCount = typeof languageOrCount === 'number' ? languageOrCount : count
+  const named = languageOrCount && typeof languageOrCount === 'object' ? languageOrCount : {}
   if (language === 'es') {
     const fields = {
       name: 'nombre',
@@ -91,7 +92,7 @@ export function translate(key, languageOrCount = locale.value, count) {
   }
 
   return pluralCount === undefined
-    ? i18n.global.t(key, {}, { locale: language })
+    ? i18n.global.t(key, named, { locale: language })
     : i18n.global.t(key, pluralCount, { locale: language })
 }
 export function setLocale(language) {

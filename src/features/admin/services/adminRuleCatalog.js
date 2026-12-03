@@ -128,6 +128,9 @@ export function parseMajorAmountToMinor(input, currency, decimalSeparator) {
   if (typeof decimalSeparator !== 'string' || decimalSeparator.length === 0)
     return { valid: false, reason: 'format' }
 
+  if (decimalSeparator !== '.' && input.includes('.') && !input.includes(decimalSeparator)) {
+    decimalSeparator = '.'
+  }
   const separatorIndex = input.indexOf(decimalSeparator)
   let integerPart = input
   let fractionPart = ''
@@ -151,6 +154,20 @@ export function parseMajorAmountToMinor(input, currency, decimalSeparator) {
   if (amountMinor > BigInt(Number.MAX_SAFE_INTEGER)) return { valid: false, reason: 'range' }
 
   return { valid: true, amountMinor: Number(amountMinor) }
+}
+
+export function suggestedPriceMinor(amountMinor, rate, targetCurrency) {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) return null
+  if (!/^\d{1,5}(?:[.,]\d{1,6})?$/.test(rate)) return null
+  const [whole, fraction = ''] = rate.split(/[.,]/)
+  const scaledRate = BigInt(whole + fraction)
+  if (scaledRate === 0n) return null
+  const scale = 10n ** BigInt(fraction.length)
+  const amount = BigInt(amountMinor)
+  const numerator = targetCurrency === 'PEN' ? amount * scaledRate : amount * scale
+  const divisor = targetCurrency === 'PEN' ? scale : scaledRate
+  const result = (numerator * 2n + divisor) / (divisor * 2n)
+  return result <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(result) : null
 }
 
 export const adminRuleCatalogService = {

@@ -5,6 +5,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
+import { formatPrice } from '@/shared/services/catalog.js'
 import {
   captureHostedAttempt,
   hostedAttempt,
@@ -13,7 +14,7 @@ import {
 
 const route = useRoute()
 const auth = useAuthStore()
-const { t } = useLocale()
+const { t, locale } = useLocale()
 const busy = ref(false)
 const error = ref('')
 const attempt = ref(null)
@@ -75,6 +76,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section :aria-busy="busy" aria-live="polite">
+    <p v-if="attempt?.amount_minor > 0">
+      {{ t('Price') }}
+      <strong>{{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}</strong>
+    </p>
     <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
     <Message v-else-if="confirmed" severity="success" :closable="false">{{
       t('Your payment is confirmed and your access period is active.')
@@ -89,7 +94,9 @@ onBeforeUnmount(() => {
     <RouterLink
       v-if="confirmed"
       :to="route.query.product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
-      >{{ t('Go to My purchases') }}</RouterLink
+      >{{
+        t(route.query.product === 'template' ? 'Go to My purchases' : 'View subscription')
+      }}</RouterLink
     >
   </section>
 </template>

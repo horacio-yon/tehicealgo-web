@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  clearConfirmedYapeAttempt,
+  startYapeAttempt,
+  yapeOption,
+  yapeStorageKey,
+} from './yapeCheckout.js'
+
+test('yapeOption selects only Mercado Pago Yape offers', () => {
+  assert.deepEqual(
+    yapeOption({
+      checkout_methods: [
+        { key: 'card', provider: 'mercadopago' },
+        { key: 'yape', provider: 'mercadopago' },
+      ],
+    }),
+    { key: 'yape', provider: 'mercadopago' },
+  )
+  assert.equal(yapeOption({ payment_methods: [{ key: 'yape', provider: 'culqi' }] }), null)
+  assert.equal(yapeOption({ checkout_methods: [{ key: 'card', provider: 'mercadopago' }] }), null)
+})
+
+test('startYapeAttempt posts token and offer confirmation and clearConfirmedYapeAttempt only clears confirmed UUID', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const requests = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=test' }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    return new Response(JSON.stringify({ uuid: '00000000-0000-4000-8000-000000000009' }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await startYapeAttempt({
+      product: 'pass',
+      priceId: 4,
+      key: 'yape-key-1',
+      sourceId: 'yape_tok_12345678',
+      offerVersion: 'b'.repeat(64),
+    })
+    await startYapeAttempt({
+      product: 'template',
+      templateId: 12,
+      priceId: 8,
+      key: 'yape-key-2',
+      sourceId: 'yape_tok_87654321',
+      offerVersion: 'c'.repeat(64),
+    })
+    const posts = requests.filter(({ options }) => options.method === 'POST')
+    assert.equal(posts[0].url, '/api/v1/checkout/attempts')
+    assert.deepEqual(JSON.parse(posts[0].options.body), {
+      price_id: 4,
+      idempotency_key: 'yape-key-1',
+      payment_method: 'yape',
+      source_id: 'yape_tok_12345678',
+      offer_version: 'b'.repeat(64),
+      action: 'purchase',
+    })
+    assert.equal(posts[1].url, '/api/v1/templates/12/checkout/attempts')
+    assert.deepEqual(JSON.parse(posts[1].options.body), {
+      template_price_id: 8,
+      idempotency_key: 'yape-key-2',
+      payment_method: 'yape',
+      source_id: 'yape_tok_87654321',
+      offer_version: 'c'.repeat(64),
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.document = originalDocument
+  }
+
+  const removed = []
+  const storage = {
+    getItem: () => JSON.stringify({ uuid: 'orig' }),
+    removeItem: (key) => removed.push(key),
+  }
+  clearConfirmedYapeAttempt(1, 'pass', { uuid: 'orig', status: 'pending' }, storage)
+  assert.equal(removed.length, 0)
+  clearConfirmedYapeAttempt(
+    1,
+    'pass',
+    { uuid: 'orig', status: 'succeeded', terminal_confirmed: true },
+    storage,
+  )
+  assert.deepEqual(removed, [yapeStorageKey(1, 'pass')])
+})

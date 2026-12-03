@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocale } from '@/core/i18n.js'
+import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import { useCollectionCoverflow } from '../composables/useCollectionCoverflow.js'
@@ -32,9 +34,12 @@ function description(item) {
   return copy && !identity.includes(copy.toLocaleLowerCase()) ? copy : t('gifts.productDescription')
 }
 
+const commercial = useCommercialCurrencyStore()
+const offerFor = (item) => commercialPrice(item.prices, commercial.currency)
+
 function price(item) {
   if (!item.is_premium) return t('Free')
-  return t(formatPrice(item.prices?.[0], locale.value === 'es' ? 'es-PE' : 'en-US'))
+  return t(formatPrice(offerFor(item).selected, locale.value === 'es' ? 'es-PE' : 'en-US'))
 }
 </script>
 
@@ -68,6 +73,15 @@ function price(item) {
         :data-cover-index="index"
         :aria-hidden="index !== active ? 'true' : undefined"
       >
+        <RouterLink
+          v-if="index === active"
+          class="gift-product"
+          :draggable="false"
+          :to="{ path: '/catalog', query: { template: item.slug } }"
+          :aria-labelledby="`collection-detail-${item.id} collection-name-${item.id}`"
+          :aria-describedby="`collection-description-${item.id} collection-price-${item.id}`"
+          @click="catalogService.rememberCard(item)"
+        />
         <PublicTemplateArtwork :template="item" variant="home" />
         <div class="gift-product-info">
           <span v-if="item.category?.public_name" class="gift-product-category">
@@ -79,7 +93,16 @@ function price(item) {
           </p>
           <div class="gift-product-footer">
             <span :id="`collection-price-${item.id}`" class="gift-product-price">
-              {{ price(item) }}
+              <AlternateCurrencyButton
+                v-if="
+                  index === active &&
+                  item.is_premium &&
+                  !offerFor(item).selected &&
+                  offerFor(item).alternate
+                "
+                :currency="offerFor(item).alternate"
+              />
+              <template v-else>{{ price(item) }}</template>
             </span>
             <span :id="`collection-detail-${item.id}`" class="gift-discover">
               {{ t('gifts.details') }}
@@ -87,15 +110,6 @@ function price(item) {
             </span>
           </div>
         </div>
-        <RouterLink
-          v-if="index === active"
-          class="gift-product"
-          :draggable="false"
-          :to="{ path: '/catalog', query: { template: item.slug } }"
-          :aria-labelledby="`collection-detail-${item.id} collection-name-${item.id}`"
-          :aria-describedby="`collection-description-${item.id} collection-price-${item.id}`"
-          @click="catalogService.rememberCard(item)"
-        />
       </li>
     </ul>
     <div v-if="count > 1" class="gift-cover-controls">

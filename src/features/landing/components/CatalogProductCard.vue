@@ -3,6 +3,8 @@ import { computed } from 'vue'
 import { useLocale } from '@/core/i18n.js'
 import { formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
+import AlternateCurrencyButton from './AlternateCurrencyButton.vue'
+import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
 
 const props = defineProps({
   template: { type: Object, required: true },
@@ -11,6 +13,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['open', 'remember'])
 const { t, locale } = useLocale()
+const commercial = useCommercialCurrencyStore()
+const offer = computed(() => commercialPrice(props.template.prices, commercial.currency))
 const category = computed(() => props.template.category?.public_name?.trim())
 const detailLinkLabel = computed(() => `${props.template.name}, ${t('catalog.viewDetail')}`)
 const description = computed(() => {
@@ -23,7 +27,7 @@ const description = computed(() => {
 const price = computed(() =>
   props.template.is_premium === false
     ? t('Free')
-    : t(formatPrice(props.template.prices?.[0], locale.value === 'es' ? 'es-PE' : 'en-US')),
+    : t(formatPrice(offer.value.selected, locale.value === 'es' ? 'es-PE' : 'en-US')),
 )
 const tags = computed(() =>
   (props.template.tags ?? [])
@@ -74,7 +78,11 @@ const tags = computed(() =>
         >
       </div>
       <div class="template-card-bottom">
-        <strong class="template-card-price">{{ price }}</strong>
+        <AlternateCurrencyButton
+          v-if="template.is_premium && !offer.selected && offer.alternate"
+          :currency="offer.alternate"
+        />
+        <strong v-else class="template-card-price">{{ price }}</strong>
         <span class="template-card-detail" aria-hidden="true">
           {{ t('catalog.viewDetail') }}
           <span><i class="pi pi-arrow-up-right" aria-hidden="true"></i></span>
