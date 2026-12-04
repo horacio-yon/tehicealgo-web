@@ -4,7 +4,7 @@ import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
 test(
-  'admin pagination, form controls, and guest editor stay usable',
+  'admin templates and guest publication retain their editor contracts',
   { timeout: 45_000 },
   async (context) => {
     const page = await openChromiumPage(context)
@@ -48,6 +48,7 @@ test(
       source: `
       const nativeFetch = window.fetch.bind(window);
       window.paginationFixtureRequests = [];
+      window.guestPublicationBodies = [];
       window.fetch = (request, ...options) => {
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
         window.paginationFixtureRequests.push(path);
@@ -67,6 +68,15 @@ test(
           rights: { customize: true, preview: false, publish: false, download: false, content_ready: true },
         };
         const response = (body) => Promise.resolve(Response.json(body));
+        if (path === '/sanctum/csrf-cookie') {
+          document.cookie = 'XSRF-TOKEN=guest-test-token; path=/';
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        if (path === '/api/v1/guest/projects/123/publication' && options[0]?.method === 'PUT') {
+          const body = typeof options[0].body === 'string' ? JSON.parse(options[0].body) : options[0].body;
+          window.guestPublicationBodies.push(body);
+          return response({ data: { id: 123, publication: { active: true } } });
+        }
         if (path === '/api/v1/auth/me') return response({ data: location.pathname.startsWith('/guest/') ? null : {
           id: 91,
           name: regularUser ? 'Workspace User' : 'Administrator',
@@ -88,7 +98,15 @@ test(
               id: 123,
               name: 'Guest fixture',
               overrides: {},
-              publication: { active: false },
+              publication: {
+                active: true,
+                live: true,
+                is_custom_subdomain: true,
+                subdomain: 'legacy-guest-gift',
+                url: 'https://legacy-guest-gift.sites.example.test',
+                lifetime_mode: 'hours',
+                expires_at: new Date(Date.now() + 3600000).toISOString(),
+              },
               editable_schema: [],
               image_assets: [],
               last_revision: 1,
@@ -198,6 +216,54 @@ test(
     assert.ok(fields.every((field) => field.visible && field.background !== 'rgba(0, 0, 0, 0)'))
     assert.ok(fields.every((field) => field.width > 30 && field.height > 10))
 
+    assert.equal(
+      await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
+      '/catalog?template=navidad-en-familia',
+    )
+    assert.equal(
+      await evaluate(
+        'document.querySelector(\'label[for="item-slug"]\')?.firstChild.textContent.trim()',
+      ),
+      'Identificador del enlace de la plantilla',
+    )
+    await evaluate(`(() => {
+      const input = document.querySelector('#item-slug');
+      input.value = 'navidad11';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#item-slug-preview code')?.textContent === '/catalog?template=navidad11'",
+        ),
+      'template slug preview update',
+    )
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    const mobileSlugLayout = await evaluate(`(() => {
+      const dialog = document.querySelector('.admin-editor-dialog');
+      const preview = document.querySelector('#item-slug-preview');
+      return {
+        viewportWidth: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        dialogWidth: dialog.getBoundingClientRect().width,
+        previewWidth: preview.getBoundingClientRect().width,
+      };
+    })()`)
+    assert.ok(mobileSlugLayout.documentWidth <= mobileSlugLayout.viewportWidth)
+    assert.ok(mobileSlugLayout.dialogWidth <= mobileSlugLayout.viewportWidth)
+    assert.ok(mobileSlugLayout.previewWidth <= mobileSlugLayout.dialogWidth)
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1366,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+
     await click('.p-multiselect-dropdown')
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.p-multiselect-option'))"),
@@ -227,11 +293,53 @@ test(
       'premium toggle change',
     )
     assert.equal(await evaluate("Boolean(document.querySelector('.pricing-fields'))"), true)
+
+    await send('Page.navigate', { url: origin + '/admin/templates' })
+    await waitFor(
+      () =>
+        evaluate('Boolean(document.querySelector(\'[aria-label="Editar: Pagination fixture"]\'))'),
+      'published template edit action',
+    )
+    await evaluate('document.querySelector(\'[aria-label="Editar: Pagination fixture"]\').click()')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
+      'edit template form',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
+      '/catalog?template=pagination-fixture',
+    )
+    await evaluate(`(() => {
+      const input = document.querySelector('#item-slug');
+      input.value = 'new-template-link';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#item-slug-change-warning'))"),
+      'published slug change warning',
+    )
+
     await send('Page.navigate', { url: origin + '/guest/projects/123' })
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.guest-gift-summary'))"),
       'guest editor content',
     )
     assert.equal(await evaluate("Boolean(document.querySelector('.p-paginator'))"), false)
+    await evaluate("document.querySelector('.guest-editor-actions button:last-child')?.click()")
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.publication-form'))"),
+      'legacy guest publication dialog',
+    )
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('[data-use-generated-link]'))"),
+      false,
+    )
+    assert.equal(await evaluate("Boolean(document.querySelector('#project-subdomain'))"), false)
+    await evaluate("document.querySelector('button[form=workspace-publish-form]')?.click()")
+    await waitFor(
+      () => evaluate('window.guestPublicationBodies.length === 1'),
+      'guest republish request without a subdomain field',
+    )
+    assert.deepEqual(await evaluate('window.guestPublicationBodies[0]'), { expected_revision: 1 })
   },
 )

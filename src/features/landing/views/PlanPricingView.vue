@@ -381,12 +381,22 @@ async function sendToken(token) {
     return
   }
   let idempotencyKey
+  let payload
   try {
     idempotencyKey = resolveCheckoutIdempotencyKey({
       priceId: purchase.price.id,
       savedAttempt: stored,
       activeKey: activeIdempotencyKey,
     })
+    payload = checkoutPayload(
+      purchase.price.id,
+      'card',
+      idempotencyKey,
+      token,
+      purchase.action,
+      purchase.goldLink,
+      purchase.price.offer_version,
+    )
   } catch {
     checkoutState.value = 'token_error'
     checkoutMessage.value = t('Secure payment attempt setup is unavailable.')
@@ -399,14 +409,6 @@ async function sendToken(token) {
     idempotency_key: idempotencyKey,
     attempt_uuid: stored?.price_id === purchase.price.id ? stored.attempt_uuid : null,
   }
-  const payload = checkoutPayload(
-    purchase.price.id,
-    'card',
-    idempotencyKey,
-    token,
-    purchase.action,
-    purchase.goldLink,
-  )
   if (!auth.user?.id || !saveCheckoutAttempt(auth.user.id, record)) {
     checkoutState.value = 'token_error'
     checkoutMessage.value = t(
@@ -426,6 +428,31 @@ async function sendToken(token) {
     if (auth.user?.id) saveCheckoutAttempt(auth.user.id, { ...record, attempt_uuid: attempt.uuid })
     applyAttempt(attempt, purchase.plan)
   } catch (failure) {
+    if (failure.status === 409 && !record.attempt_uuid) {
+      const recoveryKeyCleared = clearCheckoutAttempt(auth.user?.id)
+      checkoutInstance?.close?.()
+      checkoutInstance = null
+      checkoutOpen.value = false
+      checkoutAttempt.value = null
+
+      if (!recoveryKeyCleared) {
+        checkoutState.value = 'lookup_error'
+        checkoutMessage.value = t(
+          'A payment attempt is still being verified. Check its status before starting another plan.',
+        )
+        await refreshAfterOfferConflict()
+        return
+      }
+
+      activeIdempotencyKey = null
+      checkoutRequestMayHaveReachedLaravel = false
+      checkoutState.value = 'idle'
+      checkoutMessage.value = ''
+      checkoutVisible.value = false
+      await refreshAfterOfferConflict()
+      return
+    }
+
     checkoutState.value = 'submit_error'
     checkoutMessage.value = t(failure.message)
   } finally {

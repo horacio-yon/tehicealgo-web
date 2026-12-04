@@ -40,6 +40,7 @@ export function checkoutPayload(
   sourceId,
   action = 'purchase',
   goldLink = null,
+  offerVersion = null,
 ) {
   if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
     throw new TypeError('A valid catalog price is required.')
@@ -65,6 +66,9 @@ export function checkoutPayload(
   ) {
     throw new TypeError('Choose a Gold subscription.')
   }
+  if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion)) {
+    throw new TypeError('A current plan offer confirmation is required.')
+  }
 
   return {
     ...(action === 'renew_gold' ? { action, logical_subscription_id: goldLink } : {}),
@@ -75,6 +79,7 @@ export function checkoutPayload(
     payment_method: method,
     idempotency_key: idempotencyKey,
     source_id: sourceId,
+    offer_version: offerVersion,
   }
 }
 

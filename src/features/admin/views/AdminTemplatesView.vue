@@ -67,6 +67,20 @@ const defaults = () => ({
   status: 'draft',
 })
 const form = reactive(defaults())
+const originalTemplateSlug = ref('')
+const editingPublishedTemplate = ref(false)
+const templateLinkPreview = computed(() => {
+  const slug = form.slug.trim() || 'navidad-en-familia'
+
+  return `/catalog?template=${encodeURIComponent(slug)}`
+})
+const showPublishedSlugWarning = computed(
+  () =>
+    isTemplates.value &&
+    editing.value !== null &&
+    editingPublishedTemplate.value &&
+    form.slug !== originalTemplateSlug.value,
+)
 const versions = ref([]),
   archive = ref(null),
   entrypoint = ref('index.html'),
@@ -216,6 +230,8 @@ async function lookup(kind, search = '') {
 async function edit(item = null) {
   coverContext.activate(item?.id ?? null)
   editing.value = item?.id || null
+  originalTemplateSlug.value = isTemplates.value ? item?.slug || '' : ''
+  editingPublishedTemplate.value = isTemplates.value && item?.status === 'published'
   clearCoverSelection()
   coverUrl.value = item?.cover?.url || ''
   coverError.value = ''
@@ -1104,7 +1120,8 @@ onUnmounted(() => {
             >
           </div>
           <div class="form-field">
-            <label for="item-slug">{{ t('Slug') }} <span>*</span></label
+            <label for="item-slug"
+              >{{ t(isTemplates ? 'Template link identifier' : 'Slug') }} <span>*</span></label
             ><InputText
               id="item-slug"
               v-model="form.slug"
@@ -1112,7 +1129,31 @@ onUnmounted(() => {
               maxlength="160"
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
               :invalid="!!errors.slug"
-            /><small class="field-help">{{ t('Lowercase letters, numbers and hyphens.') }}</small
+              :aria-describedby="
+                isTemplates
+                  ? 'item-slug-help item-slug-pattern item-slug-preview'
+                  : 'item-slug-pattern'
+              "
+            /><small v-if="isTemplates" id="item-slug-help" class="field-help template-slug-help">{{
+              t('This value identifies the template in the catalog and is part of its link.')
+            }}</small
+            ><small id="item-slug-pattern" class="field-help">{{
+              t('Lowercase letters, numbers and hyphens.')
+            }}</small
+            ><small
+              v-if="isTemplates"
+              id="item-slug-preview"
+              class="field-help template-slug-help template-link-preview"
+              aria-live="polite"
+              ><span>{{ t('Template link preview') }}</span>
+              <code>{{ templateLinkPreview }}</code></small
+            ><Message
+              v-if="showPublishedSlugWarning"
+              id="item-slug-change-warning"
+              severity="warn"
+              :closable="false"
+              class="template-slug-warning"
+              >{{ t('Changing this identifier may break links already shared.') }}</Message
             ><small v-for="message in errors.slug" :key="message" class="field-error">{{
               t(message)
             }}</small>

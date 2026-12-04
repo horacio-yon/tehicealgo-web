@@ -506,6 +506,22 @@ form.admin-editor-form {
   font-size: 10px;
   color: var(--p-text-muted-color);
 }
+.template-slug-help {
+  font-size: 11px;
+  line-height: 1.45;
+}
+.template-link-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.template-link-preview code {
+  min-width: 0;
+  color: var(--p-text-color);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
 .field-error {
   font-size: 11px;
   color: var(--p-red-500);

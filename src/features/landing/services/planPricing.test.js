@@ -96,6 +96,9 @@ test('pricing and public navigation keep availability and checkout methods serve
   const router = await readFile(new URL('../../../router.js', import.meta.url), 'utf8')
 
   assert.match(view, /v-for="plan in plans"/)
+  assert.match(view, /v-for="benefit in plan\.benefits"/)
+  assert.match(view, /<strong>\{\{ benefit\.label \}\}<\/strong>/)
+  assert.match(view, /v-if="benefit\.description">\{\{ benefit\.description \}\}<\/small>/)
   assert.match(view, /state === 'unavailable'/)
   assert.match(view, /await props\.loadPlanAvailability\(\)/)
   assert.match(view, /:key="price\.id"/)

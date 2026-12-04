@@ -19,27 +19,56 @@ const open = computed({
     set: (value) => emit('update:modelValue', value),
   }),
   subdomain = ref(''),
+  useGeneratedLink = ref(false),
   busy = ref(false),
   error = ref('')
+const canChooseCustomSubdomain = computed(
+  () => !props.guest && Boolean(workspace.overview?.capabilities?.custom_publication_subdomain),
+)
+const publishedCustomSubdomain = computed(() =>
+  props.project?.publication?.is_custom_subdomain ? props.project.publication.subdomain || '' : '',
+)
+const hasPublishedCustomSubdomain = computed(() => Boolean(publishedCustomSubdomain.value))
+const isChangingPublishedSubdomain = computed(
+  () =>
+    hasPublishedCustomSubdomain.value &&
+    !useGeneratedLink.value &&
+    Boolean(subdomain.value.trim()) &&
+    subdomain.value.trim() !== publishedCustomSubdomain.value,
+)
 watch(
   () => props.modelValue,
   (value) => {
     if (value) {
-      subdomain.value = props.project?.publication?.subdomain || ''
+      const publication = props.project?.publication
+      subdomain.value = publication?.is_custom_subdomain ? publication.subdomain || '' : ''
+      useGeneratedLink.value = false
       error.value = ''
     }
   },
 )
+function switchToGeneratedLink() {
+  useGeneratedLink.value = true
+  subdomain.value = ''
+}
+function keepCustomSubdomain() {
+  useGeneratedLink.value = false
+  subdomain.value = publishedCustomSubdomain.value
+}
 async function publish() {
   if (!props.project) return
   busy.value = true
   error.value = ''
   try {
     const publish = props.guest ? guestService.publish : workspaceService.publish
-    const result = await publish(props.project.id, {
-      subdomain: subdomain.value,
+    const payload = {
       expected_revision: props.project.last_revision,
-    })
+    }
+    if (useGeneratedLink.value) payload.subdomain = null
+    else if (canChooseCustomSubdomain.value && subdomain.value.trim()) {
+      payload.subdomain = subdomain.value.trim()
+    }
+    const result = await publish(props.project.id, payload)
     open.value = false
     toast.add({ severity: 'success', summary: t('Project published'), life: 4000 })
     emit('published', result.data)
@@ -77,22 +106,73 @@ async function publish() {
       <Message v-if="guest" severity="info" :closable="false">{{
         t('Guest temporary link countdown begins after its first successful publication.')
       }}</Message>
-      <div class="form-field">
-        <label for="project-subdomain">{{ t('Subdomain') }}</label><InputText
+      <div v-if="canChooseCustomSubdomain && !useGeneratedLink" class="form-field">
+        <label for="project-subdomain">{{ t('Custom subdomain (optional)') }}</label>
+        <InputText
           id="project-subdomain"
           v-model="subdomain"
           pattern="[a-z0-9]+(-[a-z0-9]+)*"
           minlength="3"
           maxlength="40"
-          required
           autocomplete="off"
           :disabled="busy"
-        /><small v-if="!guest" class="field-help"
-          >{{ subdomain || 'your-project' }}.{{
-            workspace.overview?.capabilities.publication_domain
-          }}</small
-        >
+        />
+        <small v-if="subdomain" class="field-help">
+          {{ subdomain }}.{{ workspace.overview?.capabilities.publication_domain }}
+        </small>
+        <small v-else-if="hasPublishedCustomSubdomain" class="field-help">
+          {{ t('Leave empty to keep the current custom link.') }}
+        </small>
+        <small v-else-if="project?.publication" class="field-help">
+          {{ t('Leave empty to keep the current generated link.') }}
+        </small>
+        <small v-else class="field-help">{{
+          t('Leave empty to use a generated private link.')
+        }}</small>
+        <Message v-if="isChangingPublishedSubdomain" severity="warn" :closable="false">
+          {{ t('Changing the published subdomain will make the current URL stop working.') }}
+        </Message>
       </div>
+      <Message
+        v-else-if="useGeneratedLink && hasPublishedCustomSubdomain"
+        severity="warn"
+        :closable="false"
+      >
+        {{
+          t(
+            'Switching to a generated link will replace the custom subdomain, so its current URL will stop working.',
+          )
+        }}
+        <Button
+          type="button"
+          link
+          size="small"
+          data-keep-custom-subdomain
+          :label="t('Keep the current custom subdomain')"
+          :disabled="busy"
+          @click="keepCustomSubdomain"
+        />
+      </Message>
+      <Message v-else-if="hasPublishedCustomSubdomain" severity="info" :closable="false">
+        {{
+          t(
+            'Your current custom link will be kept. Changing its name requires an active subscription.',
+          )
+        }}
+      </Message>
+      <Message v-else severity="info" :closable="false">
+        {{ t('Your link is generated automatically on the isolated publication domain.') }}
+      </Message>
+      <Button
+        v-if="hasPublishedCustomSubdomain && !useGeneratedLink && !guest"
+        type="button"
+        link
+        size="small"
+        data-use-generated-link
+        :label="t('Use a generated link')"
+        :disabled="busy"
+        @click="switchToGeneratedLink"
+      />
     </form>
     <template #footer
       ><Button

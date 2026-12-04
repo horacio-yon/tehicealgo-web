@@ -144,6 +144,7 @@ test('template checkout API uses the authenticated per-template start and owner-
 })
 
 test('pricing offers only backend-enabled eligible Culqi methods and submits the matching test token', () => {
+  const offerVersion = 'a'.repeat(64)
   const price = {
     id: 18,
     currency: 'PEN',
@@ -168,29 +169,55 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
     isCardCheckoutAvailable({ ...price, checkout_methods: [{ key: 'yape', provider: 'culqi' }] }),
     false,
   )
-  assert.deepEqual(checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123'), {
-    price_id: 18,
-    payment_method: 'card',
-    idempotency_key: 'attempt-key',
-    source_id: 'tkn_test_abc123',
-  })
-  assert.deepEqual(checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123'), {
-    price_id: 18,
-    payment_method: 'yape',
-    idempotency_key: 'attempt-key',
-    source_id: 'ype_test_abc123',
-  })
+  assert.deepEqual(
+    checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123', 'purchase', null, offerVersion),
+    {
+      price_id: 18,
+      payment_method: 'card',
+      idempotency_key: 'attempt-key',
+      source_id: 'tkn_test_abc123',
+      offer_version: offerVersion,
+    },
+  )
+  assert.deepEqual(
+    checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123', 'purchase', null, offerVersion),
+    {
+      price_id: 18,
+      payment_method: 'yape',
+      idempotency_key: 'attempt-key',
+      source_id: 'ype_test_abc123',
+      offer_version: offerVersion,
+    },
+  )
   assert.throws(
-    () => checkoutPayload(18, 'yape', 'attempt-key', 'tkn_test_abc123'),
+    () =>
+      checkoutPayload(18, 'yape', 'attempt-key', 'tkn_test_abc123', 'purchase', null, offerVersion),
     /test token for yape/,
   )
-  assert.throws(() => checkoutPayload(18, 'card', 'attempt-key', 'tkn_live_abc123'), /test token/)
+  assert.throws(
+    () =>
+      checkoutPayload(18, 'card', 'attempt-key', 'tkn_live_abc123', 'purchase', null, offerVersion),
+    /test token/,
+  )
+  assert.throws(
+    () => checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123'),
+    /offer confirmation/,
+  )
 })
 
 test('checkout sends the selected Gold link only in the field appropriate to its action', () => {
   const link = 'd75bcc0e-78bf-423d-a030-7c529600d7d4'
-  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew_gold', link)
-  const upgrade = checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade_platinum', link)
+  const offerVersion = 'b'.repeat(64)
+  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew_gold', link, offerVersion)
+  const upgrade = checkoutPayload(
+    19,
+    'card',
+    'upgrade',
+    'tkn_test_b',
+    'upgrade_platinum',
+    link,
+    offerVersion,
+  )
 
   assert.equal(renew.action, 'renew_gold')
   assert.equal(renew.logical_subscription_id, link)
@@ -199,7 +226,8 @@ test('checkout sends the selected Gold link only in the field appropriate to its
   assert.equal(upgrade.upgrade_source_logical_subscription_id, link)
   assert.equal(upgrade.logical_subscription_id, undefined)
   assert.throws(
-    () => checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade_platinum'),
+    () =>
+      checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade_platinum', null, offerVersion),
     /Choose/,
   )
 })
@@ -478,7 +506,15 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
     globalThis.document = previousDocument
   })
 
-  const body = checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123')
+  const body = checkoutPayload(
+    18,
+    'card',
+    'attempt-key',
+    'tkn_test_abc123',
+    'purchase',
+    null,
+    'a'.repeat(64),
+  )
   const started = await checkoutServiceStart(body)
   await checkoutServiceAttempt(started.uuid)
   const recovered = await checkoutServiceAttemptByIdempotencyKey('response-lost-gold-key')

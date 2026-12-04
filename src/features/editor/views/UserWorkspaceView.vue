@@ -493,7 +493,11 @@ onUnmounted(() => {
                 rel="noopener noreferrer"
                 class="publication-link"
               >
-                {{ item.publication.subdomain }}
+                {{
+                  item.publication.is_custom_subdomain
+                    ? item.publication.subdomain
+                    : t('Generated share link')
+                }}
                 <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
               </a>
             </div>
