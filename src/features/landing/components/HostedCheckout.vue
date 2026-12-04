@@ -143,7 +143,7 @@ async function recoverByKey(record, keyName, current, originalContext) {
   throw new Error('The checkout status could not be verified.')
 }
 
-async function sendPreference(record, keyName, current, originalContext) {
+async function sendHostedStart(record, keyName, current, originalContext) {
   const sending = { ...record, postMayHaveStarted: true }
   try {
     sessionStorage.setItem(keyName, JSON.stringify(sending))
@@ -269,7 +269,7 @@ async function start() {
         }
       }
     }
-    await sendPreference(record, keyName, current, originalContext)
+    await sendHostedStart(record, keyName, current, originalContext)
   } catch (failure) {
     if (!disposed && generation === current && originalContext === context.value)
       error.value = failure.message
@@ -278,7 +278,7 @@ async function start() {
   }
 }
 
-async function retryPreference() {
+async function retryHostedStart() {
   if (!attempt.value?.uuid || attempt.value.preference_retry_available !== true || busy.value)
     return
   const record = savedRecord.value
@@ -289,7 +289,7 @@ async function retryPreference() {
   busy.value = true
   error.value = ''
   try {
-    await sendPreference(record, keyName, current, originalContext)
+    await sendHostedStart(record, keyName, current, originalContext)
   } finally {
     if (!disposed && generation === current && originalContext === context.value) busy.value = false
   }
@@ -373,7 +373,7 @@ onBeforeUnmount(() => {
         :label="t('Retry the same attempt')"
         :loading="busy"
         :disabled="busy"
-        @click="retryPreference"
+        @click="retryHostedStart"
       />
     </template>
     <template v-else-if="recoveryPending">

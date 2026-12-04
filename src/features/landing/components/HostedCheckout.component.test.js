@@ -136,7 +136,7 @@ test('reload recovers the saved pending UUID after the active catalog price chan
   }
 })
 
-test('status check stays GET-only and a safe preference retry reuses the saved UUID and key', async () => {
+test('status check stays GET-only and a safe hosted checkout retry reuses the saved UUID and key', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
@@ -218,7 +218,7 @@ test('status check stays GET-only and a safe preference retry reuses the saved U
     const check = mounted
       .nodes()
       .find((n) => n.type === 'button' && /Check|Consultar/.test(n.props['data-label'] || ''))
-    assert.ok(retry, 'Laravel confirmed the preference POST did not start')
+    assert.ok(retry, 'Laravel confirmed the order POST did not start')
     assert.ok(check)
     check.props.onClick()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -236,7 +236,7 @@ test('status check stays GET-only and a safe preference retry reuses the saved U
   }
 })
 
-test('reload after an uncertain POST only permits GET status recovery, never another preference POST', async () => {
+test('reload after an uncertain POST only permits GET status recovery, never another order POST', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
@@ -312,7 +312,7 @@ test('reload after an uncertain POST only permits GET status recovery, never ano
   }
 })
 
-test('a lost preference response is recovered by the original key and survives reload without reposting', async () => {
+test('a lost order response is recovered by the original key and survives reload without reposting', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,

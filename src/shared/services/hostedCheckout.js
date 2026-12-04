@@ -31,12 +31,22 @@ export function hostedOption(price) {
 export function safeHostedUrl(value, provider) {
   try {
     const url = new URL(value)
-    const host = { paypal: 'www.sandbox.paypal.com', mercadopago: 'sandbox.mercadopago.com' }[
-      provider
-    ]
-    return host &&
+    if (provider === 'mercadopago' && url.hostname === 'www.mercadopago.com.pe') {
+      const orderIds = url.searchParams.getAll('order_id')
+      return url.protocol === 'https:' &&
+        url.pathname === '/checkout/v1/redirect' &&
+        !url.port &&
+        !url.hash &&
+        !url.username &&
+        !url.password &&
+        orderIds.length === 1 &&
+        /^ORDTST[A-Z0-9]{26}$/.test(orderIds[0])
+        ? url.href
+        : null
+    }
+    return provider === 'paypal' &&
       url.protocol === 'https:' &&
-      url.hostname === host &&
+      url.hostname === 'www.sandbox.paypal.com' &&
       !url.username &&
       !url.password
       ? url.href
