@@ -70,7 +70,7 @@ async function openPublicationDialog(context, plan, { guest = false } = {}) {
               subdomain: 'old-gift', is_custom_subdomain: true, active: true, live: true,
               url: 'https://old-gift.sites.example.test',
             } : null,
-            editable_schema: [], image_assets: [], overrides: {},
+            editable_schema: [], image_assets: ['uploads/11111111-1111-4111-8111-111111111111.png'], overrides: {},
             thumbnail: { status: 'missing', url: null },
           },
           preview: {
@@ -120,6 +120,35 @@ async function saveScreenshot(page, filename) {
   const { data } = await page.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
   await writeFile(join(page.screenshotDir, filename), Buffer.from(data, 'base64'))
 }
+
+test('subscribers can select a project image with a visible preview', async (context) => {
+  const page = await openPublicationDialog(context, 'gold')
+  if (!page) return
+  const { evaluate, send } = page
+  await waitFor(
+    () => evaluate("document.querySelector('#publication-share-image')?.options.length === 2"),
+    'share image options',
+  )
+  await evaluate(`(() => {
+    const select = document.querySelector('#publication-share-image');
+    select.value = select.options[1].value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+  assert.equal(
+    await evaluate(
+      'Boolean(document.querySelector(\'img[alt="Imagen seleccionada para compartir"]\'))',
+    ),
+    true,
+  )
+  await saveScreenshot(page, 'publication-share-image-desktop.png')
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  })
+  await saveScreenshot(page, 'publication-share-image-mobile.png')
+})
 
 test(
   'free account gets an automatic isolated link without subdomain input',

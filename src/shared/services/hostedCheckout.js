@@ -17,6 +17,10 @@ export function clearConfirmedHostedAttempt(userId, product, attempt) {
   }
 }
 
+export function hostedStorageKey(userId, product, templateId = null) {
+  return `manage-template.hosted.${userId}.${product}.${templateId || 'pass'}`
+}
+
 export function hostedOption(price) {
   const methods = price?.checkout_methods || price?.payment_methods || []
   return (

@@ -463,6 +463,11 @@ onUnmounted(() => {
                   :value="t(item.is_premium ? 'Premium' : 'Free')"
                   :severity="item.is_premium ? 'warn' : 'secondary'"
                 />
+                <Tag
+                  v-if="item.access_sources?.includes('admin_grant')"
+                  :value="t('Administrative grant')"
+                  severity="info"
+                />
               </div>
               <h2>{{ item.name }}</h2>
               <p class="workspace-card-description">{{ item.description }}</p>
@@ -522,6 +527,11 @@ onUnmounted(() => {
                       class="workspace-category-tag"
                       :value="data.category?.name || t('Uncategorized')"
                       severity="secondary"
+                    />
+                    <Tag
+                      v-if="data.access_sources?.includes('admin_grant')"
+                      :value="t('Administrative grant')"
+                      severity="info"
                     />
                   </div>
                 </div>

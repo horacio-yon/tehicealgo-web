@@ -6,6 +6,34 @@ import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 
 const token = 'a'.repeat(64)
+test('purchase activity accepts a target template filter', async (context) => {
+  let requestPath
+  context.mock.method(globalThis, 'fetch', async (path) => {
+    requestPath = path
+    return Response.json({ data: [] })
+  })
+
+  await workspaceService.activity('purchases', 1, '27')
+
+  assert.equal(requestPath, '/api/v1/workspace/purchases?page=1&template_id=27')
+})
+
+test('loads persistent payment attempts through a read-only workspace request', async (context) => {
+  let requestPath
+  let requestOptions
+  context.mock.method(globalThis, 'fetch', async (path, options) => {
+    requestPath = path
+    requestOptions = options
+    return Response.json({ data: [] })
+  })
+
+  await workspaceService.paymentAttempts()
+
+  assert.equal(requestPath, '/api/v1/workspace/payment-attempts')
+  assert.equal(requestOptions.method, 'GET')
+  assert.equal(requestOptions.body, undefined)
+})
+
 test('accepts only capability URLs on the configured isolated preview origin', () => {
   const url = 'http://127.0.0.1:8001/preview/' + token + '/index.html'
   assert.equal(isolatedPreviewUrl(url, 'http://127.0.0.1:8001', 'http://localhost:5173'), url)

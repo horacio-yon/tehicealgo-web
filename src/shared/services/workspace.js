@@ -25,9 +25,19 @@ export const workspaceService = {
   previewTemplate: (id) => api(prefix + '/templates/' + id + '/preview', { method: 'POST' }),
   previewProject: (id, body) =>
     api(prefix + '/projects/' + id + '/preview', { method: 'POST', body }),
+  upgradeProjectVersion: (id) =>
+    api(prefix + '/projects/' + id + '/upgrade-version', { method: 'POST' }),
   publish: (id, body) => api(prefix + '/projects/' + id + '/publication', { method: 'PUT', body }),
   unpublish: (id) => api(prefix + '/projects/' + id + '/publication', { method: 'DELETE' }),
-  activity: (kind, page) => api(prefix + '/' + kind + '?' + query({ page })),
+  activity: (kind, page, templateId = null) =>
+    api(
+      prefix +
+        '/' +
+        kind +
+        '?' +
+        query({ page, template_id: kind === 'purchases' ? templateId : null }),
+    ),
+  paymentAttempts: () => api(prefix + '/payment-attempts'),
   download: (kind, id) => downloadFile(prefix + '/' + kind + '/' + id + '/download'),
 }
 export function isolatedPreviewUrl(value, expectedOrigin, appOrigin = globalThis.location?.origin) {

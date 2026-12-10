@@ -7,7 +7,7 @@ import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
 import { useLocale } from '@/core/i18n.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
-import { workspaceService } from '@/shared/services/workspace.js'
+import { isolatedPreviewUrl, workspaceService } from '@/shared/services/workspace.js'
 import { guestService } from '@/shared/services/guest.js'
 const props = defineProps({ modelValue: Boolean, project: Object, guest: Boolean })
 const emit = defineEmits(['update:modelValue', 'published'])
@@ -20,6 +20,11 @@ const open = computed({
   }),
   subdomain = ref(''),
   useGeneratedLink = ref(false),
+  shareImage = ref(''),
+  uploadedImages = ref([]),
+  previewRoot = ref(''),
+  imagesLoading = ref(false),
+  imagesError = ref(false),
   busy = ref(false),
   error = ref('')
 const canChooseCustomSubdomain = computed(
@@ -29,6 +34,11 @@ const publishedCustomSubdomain = computed(() =>
   props.project?.publication?.is_custom_subdomain ? props.project.publication.subdomain || '' : '',
 )
 const hasPublishedCustomSubdomain = computed(() => Boolean(publishedCustomSubdomain.value))
+const selectedImageUrl = computed(() =>
+  previewRoot.value && shareImage.value
+    ? previewRoot.value + shareImage.value.split('/').map(encodeURIComponent).join('/')
+    : '',
+)
 const isChangingPublishedSubdomain = computed(
   () =>
     hasPublishedCustomSubdomain.value &&
@@ -38,12 +48,41 @@ const isChangingPublishedSubdomain = computed(
 )
 watch(
   () => props.modelValue,
-  (value) => {
+  async (value) => {
     if (value) {
       const publication = props.project?.publication
       subdomain.value = publication?.is_custom_subdomain ? publication.subdomain || '' : ''
       useGeneratedLink.value = false
       error.value = ''
+      shareImage.value = publication?.share_image || ''
+      uploadedImages.value = []
+      previewRoot.value = ''
+      imagesError.value = false
+      if (canChooseCustomSubdomain.value) {
+        imagesLoading.value = true
+        try {
+          const response = await workspaceService.project(props.project.id)
+          const project = response.data
+          uploadedImages.value = (project.image_assets || []).filter((path) =>
+            path.startsWith('uploads/'),
+          )
+          shareImage.value = project.publication?.share_image || ''
+          if (response.preview?.url) {
+            const url = new URL(
+              isolatedPreviewUrl(
+                response.preview.url,
+                workspace.overview?.capabilities?.preview_origin,
+              ),
+            )
+            const prefix = url.pathname.match(/^\/preview\/[a-zA-Z0-9]{64}\//)?.[0]
+            if (prefix) previewRoot.value = url.origin + prefix
+          }
+        } catch {
+          imagesError.value = true
+        } finally {
+          imagesLoading.value = false
+        }
+      }
     }
   },
 )
@@ -64,6 +103,7 @@ async function publish() {
     const payload = {
       expected_revision: props.project.last_revision,
     }
+    if (canChooseCustomSubdomain.value) payload.share_image = shareImage.value || null
     if (useGeneratedLink.value) payload.subdomain = null
     else if (canChooseCustomSubdomain.value && subdomain.value.trim()) {
       payload.subdomain = subdomain.value.trim()
@@ -75,7 +115,9 @@ async function publish() {
     if (!props.guest) workspace.refresh().catch(() => {})
   } catch (failure) {
     error.value =
-      failure.errors?.subdomain?.map((message) => t(message)).join(' ') || failure.message
+      (failure.errors?.share_image || failure.errors?.subdomain)
+        ?.map((message) => t(message))
+        .join(' ') || failure.message
   } finally {
     busy.value = false
   }
@@ -106,6 +148,32 @@ async function publish() {
       <Message v-if="guest" severity="info" :closable="false">{{
         t('Guest temporary link countdown begins after its first successful publication.')
       }}</Message>
+      <div v-if="canChooseCustomSubdomain" class="form-field">
+        <label for="publication-share-image">{{ t('Share preview image') }}</label>
+        <select
+          id="publication-share-image"
+          v-model="shareImage"
+          :disabled="busy || imagesLoading || imagesError"
+          aria-describedby="share-image-help"
+        >
+          <option value="">{{ t('Original template cover') }}</option>
+          <option v-for="(path, index) in uploadedImages" :key="path" :value="path">
+            {{ t('Uploaded image') }} {{ index + 1 }}
+          </option>
+        </select>
+        <small id="share-image-help" class="field-help">{{
+          t('Upload images in the editor. The selection takes effect when you publish.')
+        }}</small>
+        <img
+          v-if="selectedImageUrl"
+          :src="selectedImageUrl"
+          :alt="t('Selected share preview image')"
+          style="max-width: 100%; max-height: 180px; object-fit: contain"
+        />
+        <Message v-if="imagesError" severity="error" :closable="false">{{
+          t('Could not load project images. Close and reopen this dialog.')
+        }}</Message>
+      </div>
       <div v-if="canChooseCustomSubdomain && !useGeneratedLink" class="form-field">
         <label for="project-subdomain">{{ t('Custom subdomain (optional)') }}</label>
         <InputText
@@ -185,6 +253,7 @@ async function publish() {
         form="workspace-publish-form"
         icon="pi pi-globe"
         :label="t('Publish')"
-        :loading="busy" /></template
+        :loading="busy"
+        :disabled="imagesLoading || imagesError" /></template
   ></Dialog>
 </template>

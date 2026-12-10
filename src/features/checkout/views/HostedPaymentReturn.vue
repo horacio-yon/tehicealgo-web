@@ -18,16 +18,45 @@ const { t, locale } = useLocale()
 const busy = ref(false)
 const error = ref('')
 const attempt = ref(null)
+const needsReview = computed(
+  () => attempt.value?.manual_review_required || attempt.value?.status === 'review',
+)
 const confirmed = computed(
   () =>
+    !needsReview.value &&
     attempt.value?.status === 'succeeded' &&
     (route.query.product === 'template'
       ? attempt.value.purchase_confirmed === true
       : attempt.value.terminal_confirmed === true),
 )
-const needsReview = computed(
-  () => attempt.value?.manual_review_required || attempt.value?.status === 'review',
+const notCompleted = computed(
+  () =>
+    attempt.value?.manual_review_required !== true &&
+    attempt.value?.terminal_confirmed === true &&
+    ['failed', 'expired'].includes(attempt.value.status),
 )
+const notCompletedMessage = computed(() =>
+  attempt.value?.status === 'expired'
+    ? 'The payment attempt expired. You can start a new payment.'
+    : 'The payment failed. You can try again.',
+)
+const templateSlug = computed(() => {
+  const slug = attempt.value?.template_slug
+  return typeof slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : null
+})
+const pendingTemplateReturn = computed(
+  () =>
+    route.query.product === 'template' &&
+    attempt.value?.status === 'pending' &&
+    !needsReview.value &&
+    templateSlug.value !== null,
+)
+const returnPath = computed(() => {
+  if (route.query.product !== 'template') return '/pricing'
+  return templateSlug.value
+    ? { path: '/catalog', query: { template: templateSlug.value } }
+    : '/catalog'
+})
 let generation = 0
 let timer
 let disposed = false
@@ -57,13 +86,13 @@ async function refresh(capture = false) {
   }
 }
 watch(
-  () => [auth.user?.id, route.query.product, route.query.attempt],
+  () => [auth.user?.id, route.query.product, route.query.attempt, route.query.inspect],
   () => {
     generation++
     clearTimeout(timer)
     busy.value = false
     attempt.value = null
-    void refresh(true)
+    void refresh(route.query.inspect !== '1')
   },
   { immediate: true },
 )
@@ -85,12 +114,23 @@ onBeforeUnmount(() => {
       t('Your payment is confirmed and your access period is active.')
     }}</Message>
     <Message v-else-if="needsReview" severity="warn" :closable="false">{{
-      t('This payment needs manual review before access can be granted.')
+      t("We couldn't confirm the result. Please don't pay again while we review it.")
+    }}</Message>
+    <Message v-else-if="notCompleted" severity="error" :closable="false">{{
+      t(notCompletedMessage)
     }}</Message>
     <Message v-else severity="info" :closable="false">{{
       t('Checking payment status...')
     }}</Message>
-    <Button :label="t('Check payment status')" :loading="busy" @click="refresh()" />
+    <Button
+      v-if="!confirmed && !notCompleted"
+      :label="t('Check payment status')"
+      :loading="busy"
+      @click="refresh()"
+    />
+    <RouterLink v-if="pendingTemplateReturn" :to="returnPath">
+      {{ t('Back to this template') }}
+    </RouterLink>
     <RouterLink
       v-if="confirmed"
       :to="route.query.product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
@@ -98,5 +138,8 @@ onBeforeUnmount(() => {
         t(route.query.product === 'template' ? 'Go to My purchases' : 'View subscription')
       }}</RouterLink
     >
+    <RouterLink v-else-if="notCompleted" :to="returnPath">
+      {{ t(route.query.product === 'template' ? 'Back to this template' : 'Back to plans') }}
+    </RouterLink>
   </section>
 </template>

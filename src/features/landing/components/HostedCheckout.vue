@@ -12,6 +12,7 @@ import {
   hostedAttempt,
   hostedAttemptByIdempotencyKey,
   hostedOption,
+  hostedStorageKey,
   safeHostedUrl,
   startHostedAttempt,
   clearConfirmedHostedAttempt,
@@ -36,6 +37,9 @@ const attempt = ref(null)
 const savedRecord = ref(null)
 const goldLink = ref(null)
 const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
+const approvalUrl = computed(() =>
+  safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider),
+)
 const label = computed(() =>
   (attempt.value?.provider || savedRecord.value?.option?.provider || option.value?.provider) ===
   'mercadopago'
@@ -46,9 +50,7 @@ const priceId = computed(() => Number(props.price.id || props.price.template_pri
 const context = computed(
   () => `${auth.user?.id}:${props.product}:${props.templateId}:${priceId.value}:${props.action}`,
 )
-const storageKey = computed(
-  () => `manage-template.hosted.${auth.user?.id}.${props.product}.${props.templateId || 'pass'}`,
-)
+const storageKey = computed(() => hostedStorageKey(auth.user?.id, props.product, props.templateId))
 let generation = 0
 let disposed = false
 const recoveryPending = computed(
@@ -353,7 +355,10 @@ onBeforeUnmount(() => {
       >{{ t(product === 'template' ? 'Go to My purchases' : 'View subscription') }}</RouterLink
     >
     <template v-else-if="attempt?.uuid">
-      <Message severity="info" :closable="false">{{
+      <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
+        {{ t('Your checkout is ready. Complete your payment on the next page.') }}
+      </p>
+      <Message v-else severity="info" :closable="false">{{
         t(
           attempt.manual_review_required || attempt.status === 'review'
             ? 'This payment needs manual review before access can be granted.'
@@ -362,12 +367,21 @@ onBeforeUnmount(() => {
               : 'Payment is pending confirmation from the provider.',
         )
       }}</Message>
-      <a
-        v-if="safeHostedUrl(attempt.approval_url, attempt.provider)"
-        :href="safeHostedUrl(attempt.approval_url, attempt.provider)"
-        >{{ t(label) }}</a
-      >
-      <Button :label="t('Check payment status')" :loading="busy" @click="check" />
+      <Button
+        v-if="approvalUrl"
+        as="a"
+        :href="approvalUrl"
+        :label="t(label)"
+        icon="pi pi-arrow-up-right"
+        icon-pos="right"
+        class="hosted-checkout__continue"
+      />
+      <Button
+        :label="t('Check payment status')"
+        :text="!!approvalUrl"
+        :loading="busy"
+        @click="check"
+      />
       <Button
         v-if="attempt.preference_retry_available === true"
         :label="t('Retry the same attempt')"
@@ -408,5 +422,13 @@ onBeforeUnmount(() => {
 }
 .hosted-checkout select {
   max-width: 100%;
+}
+.hosted-checkout__next-step {
+  margin: 0;
+}
+.hosted-checkout__continue {
+  width: 100%;
+  min-height: 44px;
+  text-align: center;
 }
 </style>

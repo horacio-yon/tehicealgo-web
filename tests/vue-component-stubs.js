@@ -3,12 +3,17 @@ import { defineComponent, h } from 'vue'
 
 export const Button = defineComponent({
   inheritAttrs: false,
-  props: { disabled: Boolean, icon: String, label: String },
+  props: {
+    as: { type: [String, Object], default: 'button' },
+    disabled: Boolean,
+    icon: String,
+    label: String,
+  },
   emits: ['click'],
   setup(props, { attrs, emit, slots }) {
     return () =>
       h(
-        'button',
+        props.as,
         {
           ...attrs,
           'data-icon': props.icon,

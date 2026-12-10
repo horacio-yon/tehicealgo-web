@@ -33,6 +33,8 @@ const project = ref(null),
   validationErrors = ref({}),
   previewError = ref(''),
   previewUrl = ref(''),
+  hasNewerVersion = ref(false),
+  upgradingVersion = ref(false),
   previewLoading = ref(false),
   frameLoading = ref(false),
   iframe = ref(),
@@ -66,12 +68,17 @@ const payload = () => ({
 })
 async function hydrate(record) {
   hydrating = true
+  const fallbackSchema = Array.isArray(project.value?.editable_schema)
+    ? project.value.editable_schema
+    : []
   project.value = {
     ...record,
-    editable_schema: Array.isArray(record.editable_schema) ? record.editable_schema : [],
+    editable_schema: Array.isArray(record.editable_schema)
+      ? record.editable_schema
+      : fallbackSchema,
   }
   form.name = record.name
-  form.overrides = { ...record.overrides }
+  form.overrides = { ...(record.overrides ?? project.value.overrides ?? {}) }
   baseline.value = JSON.stringify(form)
   await nextTick()
   hydrating = false
@@ -87,6 +94,7 @@ async function load() {
   loading.value = true
   error.value = ''
   previewError.value = ''
+  hasNewerVersion.value = false
   conflict.value = false
   validationErrors.value = {}
   try {
@@ -94,16 +102,52 @@ async function load() {
     const response = await workspaceService.project(id)
     console.log('[ProjectEditor] editable_schema:', response.data?.editable_schema)
     if (closed || sequence !== loadSequence) return
+    hasNewerVersion.value = Boolean(response.has_newer_version)
     await hydrate(response.data)
     try {
       applyPreview(response.preview)
     } catch (failure) {
-      previewError.value = failure.message
+      previewError.value = response.preview_error || failure.message
     }
   } catch (failure) {
     if (sequence === loadSequence) error.value = failure.message
   } finally {
     if (sequence === loadSequence) loading.value = false
+  }
+}
+async function upgradeVersion() {
+  if (!project.value || !project.value.rights?.customize || upgradingVersion.value || busy.value)
+    return
+  upgradingVersion.value = true
+  error.value = ''
+  previewError.value = ''
+  try {
+    const response = await workspaceService.upgradeProjectVersion(project.value.id)
+    let upgradedProject = response?.data || response?.project || response
+    if (
+      !Array.isArray(upgradedProject?.editable_schema) ||
+      upgradedProject.editable_schema.length === 0
+    ) {
+      const fullProject = await workspaceService.project(project.value.id)
+      upgradedProject = fullProject?.data || upgradedProject
+    }
+    await hydrate(upgradedProject)
+    hasNewerVersion.value = false
+    toast.add({
+      severity: 'success',
+      summary: t('Project updated to the latest version.'),
+      life: 3000,
+    })
+    await refreshPreview()
+  } catch (failure) {
+    error.value = failure.message
+    toast.add({
+      severity: 'error',
+      summary: t(failure.message),
+      life: 4000,
+    })
+  } finally {
+    upgradingVersion.value = false
   }
 }
 async function refreshPreview() {
@@ -417,9 +461,19 @@ onUnmounted(() => {
             ><p v-for="(messages, key) in validationErrors" :key="key">
               {{ messages.map((message) => t(message)).join(' ') }}
             </p></Message
-          ><Message v-if="previewError" severity="warn" :closable="false">{{
-            t(previewError)
-          }}</Message
+          ><Message
+            v-if="previewError || (hasNewerVersion && !previewUrl)"
+            severity="warn"
+            :closable="false"
+            >{{ t(previewError || 'Preview is not available.') }}
+            <Button
+              v-if="hasNewerVersion && project?.rights?.customize"
+              :label="t('Actualizar a la última versión')"
+              :loading="upgradingVersion"
+              :disabled="busy || upgradingVersion"
+              size="small"
+              text
+              @click="upgradeVersion" /></Message
           ><a
             v-if="project.publication?.live"
             :href="project.publication.url"
