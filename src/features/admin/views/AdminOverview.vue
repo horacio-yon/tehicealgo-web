@@ -6,6 +6,7 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
+import AdminPaymentProviderSettings from '../components/AdminPaymentProviderSettings.vue'
 import { adminService } from '@/features/admin/services/admin.js'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
@@ -81,6 +82,7 @@ onMounted(load)
         ><small>{{ t(metric.note) }}</small>
       </article>
     </div>
+    <AdminPaymentProviderSettings compact />
     <div class="overview-grid">
       <div class="admin-surface">
         <div class="surface-heading">

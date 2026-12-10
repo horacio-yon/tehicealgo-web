@@ -12,6 +12,7 @@ import {
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/shared/stores/auth.js'
+import { useEmailVerificationStore } from '@/shared/stores/emailVerification.js'
 import { useLocale } from '@/core/i18n.js'
 import { authService } from '@/shared/services/auth.js'
 import CatalogView from '@/features/landing/views/CatalogView.vue'
@@ -34,6 +35,7 @@ const { isChristmas } = useSeason()
 const router = useRouter(),
   route = useRoute(),
   auth = useAuthStore()
+const emailVerification = useEmailVerificationStore()
 const { user } = storeToRefs(auth)
 const screen = computed(() => route.meta.screen || 'home')
 const authArrival = ref(false)
@@ -132,15 +134,22 @@ async function submit() {
     } else {
       const payload =
         screen.value === 'register' ? { ...form } : { email: form.email, password: form.password }
-      auth.user = (await authService[screen.value](payload)).data
-      const redirect =
+      const result = await authService[screen.value](payload)
+      auth.user = result.data
+      if (screen.value === 'register') {
+        emailVerification.initializeFromRegistration(result.verification_delivery)
+      }
+      const requestedRedirect =
         typeof route.query.redirect === 'string' &&
         route.query.redirect.startsWith('/') &&
         !route.query.redirect.startsWith('//')
           ? route.query.redirect
-          : auth.canManageTemplates
-            ? '/admin'
-            : '/dashboard'
+          : null
+      const redirect = auth.user.email_verified
+        ? requestedRedirect || (auth.canManageTemplates ? '/admin' : '/dashboard')
+        : requestedRedirect
+          ? { path: '/verify-email', query: { returnTo: requestedRedirect } }
+          : '/verify-email'
       authArrival.value = true
       try {
         await router.replace(redirect)
@@ -171,8 +180,33 @@ async function logout() {
     busy.value = false
   }
 }
-onMounted(() => document.addEventListener('click', onDocumentClick))
-onUnmounted(() => document.removeEventListener('click', onDocumentClick))
+function onEmailVerificationRequired(event) {
+  const action = event.detail
+  if (!action?.path || route.path === '/verify-email') return
+  const isPurchase =
+    /\/(?:templates\/\d+\/)?checkout\/attempts(?:\/|$)/.test(action.path) ||
+    action.path.includes('/hosted-checkout/')
+  auth.setPendingSensitiveAction({
+    ...action,
+    kind: isPurchase ? 'purchase' : action.transport === 'download' ? 'download' : 'mutation',
+    returnTo: route.fullPath,
+  })
+  router.push('/verify-email')
+}
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  window.addEventListener(
+    'manage-template:email-verification-required',
+    onEmailVerificationRequired,
+  )
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onDocumentClick)
+  window.removeEventListener(
+    'manage-template:email-verification-required',
+    onEmailVerificationRequired,
+  )
+})
 </script>
 
 <template>
@@ -206,6 +240,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     </Transition>
   </RouterView>
   <RouterView v-else-if="['editor', 'guest-editor'].includes(screen)" />
+  <RouterView v-else-if="screen === 'verify-email'" />
   <div v-else class="auth-layout">
     <header class="auth-header">
       <a class="auth-wordmark" href="/login" :aria-label="t('brand.name')">

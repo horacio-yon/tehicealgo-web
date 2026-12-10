@@ -6,6 +6,7 @@ import {
   catalogQuery,
   catalogService,
   formatPrice,
+  setCatalogIdentity,
   templateForCheckoutReturn,
 } from '@/shared/services/catalog.js'
 
@@ -91,6 +92,38 @@ test('returns expired catalog data immediately and updates it after background r
 
   resolveRefresh(Response.json({ data: [{ version: 'fresh' }] }))
   assert.equal((await revalidated).data[0].version, 'fresh')
+})
+
+test('separates personalized catalog responses and remembered cards by user', async (context) => {
+  context.after(() => setCatalogIdentity(null))
+  const marker = randomUUID()
+  const requestedUsers = []
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    const userId = requestedUsers.length < 2 ? 'buyer-a' : 'buyer-b'
+    requestedUsers.push(userId)
+    const template = { slug: marker, catalog_access: userId }
+    const isList = new URL(url, 'http://local').pathname === '/api/v1/templates'
+    return Response.json({ data: isList ? [template] : template })
+  })
+  const filters = { q: 'identity-' + marker, page: 1, per_page: 6 }
+
+  setCatalogIdentity('buyer-a')
+  assert.equal((await catalogService.list(filters)).data[0].catalog_access, 'buyer-a')
+  assert.equal((await catalogService.detail(marker)).data.catalog_access, 'buyer-a')
+  catalogService.rememberCard({ slug: marker, catalog_access: 'purchased' })
+
+  setCatalogIdentity('buyer-b')
+  assert.equal((await catalogService.list(filters)).data[0].catalog_access, 'buyer-b')
+  assert.equal((await catalogService.detail(marker)).data.catalog_access, 'buyer-b')
+  assert.equal(catalogService.peekCard(marker), null)
+  catalogService.rememberCard({ slug: marker, catalog_access: 'included' })
+
+  setCatalogIdentity('buyer-a')
+  assert.equal((await catalogService.list(filters)).data[0].catalog_access, 'buyer-a')
+  assert.equal((await catalogService.detail(marker)).data.catalog_access, 'buyer-a')
+  assert.equal(catalogService.peekCard(marker).catalog_access, 'purchased')
+  assert.deepEqual(requestedUsers, ['buyer-a', 'buyer-a', 'buyer-b', 'buyer-b'])
+  setCatalogIdentity(null)
 })
 
 test('keeps experience responses separate by language', async (context) => {

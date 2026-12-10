@@ -1,11 +1,12 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
+import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
@@ -24,6 +25,7 @@ const userRows = ref(20)
 const query = ref('')
 const loadingUsers = ref(false)
 const userError = ref('')
+const emailVerificationUpdates = ref({})
 const projectsVisible = ref(false)
 const selectedUser = ref(null)
 const projects = ref([])
@@ -33,8 +35,55 @@ const projectRows = ref(10)
 const loadingProjects = ref(false)
 const projectError = ref('')
 const deletingProjectId = ref(null)
+const grantsVisible = ref(false)
+const grantUser = ref(null)
+const grants = ref([])
+const grantTemplates = ref([])
+const grantTemplateId = ref(null)
+const grantPriceId = ref(null)
+const grantTemplateError = ref('')
+const grantsError = ref('')
+const grantsLoading = ref(false)
+const grantTemplatesLoading = ref(false)
+const grantSaving = ref(false)
+const grantRevokingId = ref(null)
+const selectedGrantTemplate = computed(
+  () => grantTemplates.value.find((template) => template.id === grantTemplateId.value) || null,
+)
+const grantPriceOptions = computed(() =>
+  (selectedGrantTemplate.value?.prices || [])
+    .filter((price) => price.is_active)
+    .map((price) => ({
+      ...price,
+      label: `${price.currency} ${formatPrice(price)} · ${grantRightsLabel(price.rights)}`,
+    })),
+)
+const canSubmitGrant = computed(
+  () =>
+    Boolean(grantUser.value && selectedGrantTemplate.value) &&
+    (!selectedGrantTemplate.value.is_premium || Boolean(grantPriceId.value)),
+)
 let usersRequest = 0
 let projectsRequest = 0
+let grantsRequest = 0
+let grantTemplatesRequest = 0
+
+function formatPrice(price) {
+  return new Intl.NumberFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
+    style: 'currency',
+    currency: price.currency,
+  }).format(price.amount_minor / 100)
+}
+
+function grantRightsLabel(rights = {}) {
+  const values = [
+    rights.customize ? t('Customize') : null,
+    rights.publish ? t('Publish') : null,
+    rights.download ? t('Download') : null,
+  ].filter(Boolean)
+
+  return values.length ? values.join(', ') : t('No additional actions')
+}
 
 async function loadUsers(resetPage = false) {
   if (!auth.canManageTemplates) return
@@ -59,6 +108,30 @@ async function loadUsers(resetPage = false) {
     if (currentRequest === usersRequest) userError.value = failure.message
   } finally {
     if (currentRequest === usersRequest) loadingUsers.value = false
+  }
+}
+
+async function updateEmailVerification(user, event) {
+  const checkbox = event.currentTarget
+  const verifiedByAdmin = checkbox.checked
+  emailVerificationUpdates.value = { ...emailVerificationUpdates.value, [user.id]: true }
+
+  try {
+    const response = await adminService.updateUserEmailVerification(user.id, {
+      email_verified_by_admin: verifiedByAdmin,
+    })
+    Object.assign(user, response.data)
+    toast.add({ severity: 'success', summary: t('Email verification updated'), life: 3500 })
+  } catch (failure) {
+    checkbox.checked = Boolean(user.email_verified_by_admin)
+    toast.add({
+      severity: 'error',
+      summary: t('Could not update email verification'),
+      detail: t(failure.message),
+      life: 6000,
+    })
+  } finally {
+    emailVerificationUpdates.value = { ...emailVerificationUpdates.value, [user.id]: false }
   }
 }
 
@@ -96,6 +169,135 @@ function showProjects(user) {
   projectError.value = ''
   projectsVisible.value = true
   loadProjects(1)
+}
+
+async function loadUserTemplateGrants() {
+  if (!grantUser.value) return
+  const currentRequest = ++grantsRequest
+  grantsLoading.value = true
+  grantsError.value = ''
+
+  try {
+    const response = await adminService.userTemplateGrants(grantUser.value.id, {
+      page: 1,
+      per_page: 50,
+    })
+    if (currentRequest === grantsRequest) grants.value = response.data
+  } catch (failure) {
+    if (currentRequest === grantsRequest) grantsError.value = failure.message
+  } finally {
+    if (currentRequest === grantsRequest) grantsLoading.value = false
+  }
+}
+
+async function loadGrantTemplates(query = '') {
+  const currentRequest = ++grantTemplatesRequest
+  grantTemplatesLoading.value = true
+  grantTemplateError.value = ''
+
+  try {
+    const response = await adminService.list('templates', {
+      q: query,
+      grantable: 1,
+      page: 1,
+      per_page: 50,
+    })
+    if (currentRequest === grantTemplatesRequest) grantTemplates.value = response.data
+  } catch (failure) {
+    if (currentRequest === grantTemplatesRequest) grantTemplateError.value = failure.message
+  } finally {
+    if (currentRequest === grantTemplatesRequest) grantTemplatesLoading.value = false
+  }
+}
+
+function showTemplateGrants(user) {
+  grantUser.value = user
+  grantTemplateId.value = null
+  grantPriceId.value = null
+  grantTemplates.value = []
+  grants.value = []
+  grantsVisible.value = true
+  loadUserTemplateGrants()
+  loadGrantTemplates()
+}
+
+function selectGrantTemplate() {
+  grantPriceId.value = null
+}
+
+function filterGrantTemplates(event) {
+  loadGrantTemplates(event.value)
+}
+
+async function submitTemplateGrant() {
+  if (!canSubmitGrant.value || grantSaving.value) return
+  grantSaving.value = true
+
+  try {
+    const body = {
+      template_id: grantTemplateId.value,
+      idempotency_key: crypto.randomUUID(),
+    }
+    if (selectedGrantTemplate.value.is_premium) body.template_price_id = grantPriceId.value
+    const response = await adminService.grantUserTemplate(grantUser.value.id, body)
+    toast.add({
+      severity: response.created ? 'success' : 'info',
+      summary: t(
+        response.created ? 'Template access granted' : 'An active template grant already exists',
+      ),
+      life: 4500,
+    })
+    await loadUserTemplateGrants()
+  } catch (failure) {
+    toast.add({
+      severity: 'error',
+      summary: t('Could not grant template access'),
+      detail: t(failure.message),
+      life: 6000,
+    })
+  } finally {
+    grantSaving.value = false
+  }
+}
+
+function confirmRevokeGrant(grant) {
+  if (!grantUser.value || grant.status !== 'active') return
+  confirm.require({
+    header: t('Revoke template access'),
+    message: `${t('Revoke template access for')} ${grant.template?.name || t('Template')}?`,
+    icon: 'pi pi-exclamation-triangle',
+    rejectLabel: t('Cancel'),
+    acceptLabel: t('Revoke access'),
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: () => revokeGrant(grant),
+  })
+}
+
+async function revokeGrant(grant) {
+  grantRevokingId.value = grant.id
+  try {
+    await adminService.revokeUserTemplateGrant(grantUser.value.id, grant.id)
+    toast.add({ severity: 'success', summary: t('Template access revoked'), life: 3500 })
+    await loadUserTemplateGrants()
+  } catch (failure) {
+    toast.add({
+      severity: 'error',
+      summary: t('Could not revoke template access'),
+      detail: t(failure.message),
+      life: 6000,
+    })
+  } finally {
+    grantRevokingId.value = null
+  }
+}
+
+function formatGrantDate(date) {
+  return new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(date))
 }
 
 function paginateUsers(event) {
@@ -172,6 +374,8 @@ onMounted(() => loadUsers())
 onUnmounted(() => {
   usersRequest++
   projectsRequest++
+  grantsRequest++
+  grantTemplatesRequest++
 })
 </script>
 
@@ -245,14 +449,27 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <Column :header="t('User')">
+        <Column :header="t('User')" :style="{ minWidth: '280px' }">
           <template #body="{ data }">
             <div class="table-name">
               <span class="item-monogram">{{ data.name.slice(0, 1).toUpperCase() }}</span>
               <span
-                ><strong>{{ data.name }}</strong
-                ><small>{{ data.email }}</small></span
-              >
+                ><strong>{{ data.name }}</strong>
+                <small>{{ data.email }}</small>
+                <small class="email-verification-state">
+                  {{ data.email_verified ? t('Email verified') : t('Email verification required') }}
+                </small>
+                <label class="admin-email-verification">
+                  <input
+                    type="checkbox"
+                    :checked="data.email_verified_by_admin"
+                    :disabled="emailVerificationUpdates[data.id] || !auth.canManageTemplates"
+                    :aria-label="`${t('Email verified by admin')}: ${data.email}`"
+                    @change="updateEmailVerification(data, $event)"
+                  />
+                  <span>{{ t('Email verified by admin') }}</span>
+                </label>
+              </span>
             </div>
           </template>
         </Column>
@@ -269,15 +486,27 @@ onUnmounted(() => {
         </Column>
         <Column :header="t('Actions')" align-frozen="right" frozen>
           <template #body="{ data }">
-            <Button
-              icon="pi pi-folder-open"
-              :label="t('View projects')"
-              size="small"
-              severity="secondary"
-              outlined
-              :disabled="!auth.canManageTemplates"
-              @click="showProjects(data)"
-            />
+            <div class="user-actions">
+              <Button
+                v-if="!data.is_anonymous_guest"
+                icon="pi pi-gift"
+                :label="t('Grant template')"
+                size="small"
+                severity="primary"
+                outlined
+                :disabled="!auth.canManageTemplates"
+                @click="showTemplateGrants(data)"
+              />
+              <Button
+                icon="pi pi-folder-open"
+                :label="t('View projects')"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="!auth.canManageTemplates"
+                @click="showProjects(data)"
+              />
+            </div>
           </template>
         </Column>
       </DataTable>
@@ -388,5 +617,340 @@ onUnmounted(() => {
         </Column>
       </DataTable>
     </Dialog>
+
+    <Dialog
+      v-model:visible="grantsVisible"
+      modal
+      :header="t('Template access grants')"
+      class="admin-editor-dialog template-grants-dialog"
+      :style="{ width: '920px' }"
+      :breakpoints="{ '900px': '96vw' }"
+      :dismissable-mask="!grantSaving && !grantRevokingId"
+      :closable="!grantSaving && !grantRevokingId"
+    >
+      <div v-if="grantUser" class="linked-projects-heading grant-user-heading">
+        <div>
+          <strong>{{ t('Grant for') }} {{ grantUser.name }}</strong>
+          <span>{{ grantUser.email }}</span>
+        </div>
+      </div>
+
+      <form class="template-grant-form" @submit.prevent="submitTemplateGrant">
+        <Message severity="secondary" :closable="false">
+          {{ t('Only published templates with an available version can be granted.') }}
+        </Message>
+        <label class="grant-field">
+          <span>{{ t('Template') }}</span>
+          <Select
+            v-model="grantTemplateId"
+            :options="grantTemplates"
+            option-label="name"
+            option-value="id"
+            :placeholder="t('Select a template')"
+            :loading="grantTemplatesLoading"
+            :disabled="grantSaving"
+            filter
+            class="grant-select"
+            @filter="filterGrantTemplates"
+            @update:model-value="selectGrantTemplate"
+          >
+            <template #option="{ option }">
+              <span>{{ option.name }}</span>
+              <small class="grant-template-tier">{{
+                t(option.is_premium ? 'Premium' : 'Free')
+              }}</small>
+            </template>
+          </Select>
+        </label>
+
+        <label v-if="selectedGrantTemplate?.is_premium" class="grant-field">
+          <span>{{ t('Active offer') }}</span>
+          <Select
+            v-model="grantPriceId"
+            :options="grantPriceOptions"
+            option-label="label"
+            option-value="id"
+            :placeholder="t('Choose the offer rights to grant')"
+            :disabled="grantSaving || grantPriceOptions.length === 0"
+            class="grant-select"
+          >
+            <template #option="{ option }">
+              <div class="grant-offer-option">
+                <strong>{{ option.currency }} · {{ formatPrice(option) }}</strong>
+                <small>{{ grantRightsLabel(option.rights) }}</small>
+              </div>
+            </template>
+          </Select>
+        </label>
+
+        <Message v-else-if="selectedGrantTemplate" severity="info" :closable="false">
+          {{
+            t(
+              'Free template rights are resolved by the current access rules and saved as a snapshot.',
+            )
+          }}
+        </Message>
+        <Message
+          v-if="selectedGrantTemplate?.is_premium && grantPriceOptions.length"
+          severity="info"
+          :closable="false"
+        >
+          {{
+            t(
+              'The selected offer rights will be saved for 15 days. Later offer changes will not alter this grant.',
+            )
+          }}
+        </Message>
+        <Message v-if="grantTemplateError" severity="error" :closable="false">{{
+          t(grantTemplateError)
+        }}</Message>
+        <Button
+          type="submit"
+          icon="pi pi-gift"
+          :label="t('Grant access for 15 days')"
+          :loading="grantSaving"
+          :disabled="!canSubmitGrant"
+        />
+      </form>
+
+      <Message v-if="grantsError" severity="error" :closable="false">{{ t(grantsError) }}</Message>
+      <div
+        v-if="grants.length"
+        class="grant-mobile-list"
+        role="list"
+        :aria-label="t('Template access grants')"
+      >
+        <article v-for="grant in grants" :key="grant.id" class="grant-mobile-card" role="listitem">
+          <div class="grant-mobile-card-heading">
+            <strong>{{ grant.template?.name || t('Template unavailable') }}</strong>
+            <Tag
+              :value="t('templateGrant.status.' + grant.status)"
+              :severity="grant.status === 'active' ? 'success' : 'secondary'"
+            />
+          </div>
+          <small v-if="grant.source_offer">
+            {{ grant.source_offer.currency }} · {{ formatPrice(grant.source_offer) }}
+          </small>
+          <small v-else>{{ t('Free access rights') }}</small>
+          <p>{{ grantRightsLabel(grant.rights) }}</p>
+          <small>{{ t('Expires') }} {{ formatGrantDate(grant.expires_at) }} UTC</small>
+          <Button
+            v-if="grant.status === 'active'"
+            icon="pi pi-ban"
+            :label="t('Revoke access')"
+            severity="danger"
+            text
+            :loading="grantRevokingId === grant.id"
+            :disabled="!!grantRevokingId"
+            @click="confirmRevokeGrant(grant)"
+          />
+        </article>
+      </div>
+      <div v-else-if="!grantsLoading" class="grant-mobile-empty">
+        {{ t('No template grants for this user.') }}
+      </div>
+      <DataTable
+        class="grant-desktop-table"
+        :value="grants"
+        data-key="id"
+        :loading="grantsLoading"
+        scrollable
+        :table-style="{ minWidth: '760px' }"
+      >
+        <template #empty>
+          <div class="table-empty">
+            <p>{{ t('No template grants for this user.') }}</p>
+          </div>
+        </template>
+        <Column :header="t('Template')">
+          <template #body="{ data }">
+            <div class="grant-template-cell">
+              <strong>{{ data.template?.name || t('Template unavailable') }}</strong>
+              <small v-if="data.source_offer">
+                {{ data.source_offer.currency }} · {{ formatPrice(data.source_offer) }}
+              </small>
+              <small v-else>{{ t('Free access rights') }}</small>
+            </div>
+          </template>
+        </Column>
+        <Column :header="t('Granted rights')">
+          <template #body="{ data }">{{ grantRightsLabel(data.rights) }}</template>
+        </Column>
+        <Column :header="t('Status')">
+          <template #body="{ data }">
+            <div class="grant-status-cell">
+              <Tag
+                :value="t('templateGrant.status.' + data.status)"
+                :severity="data.status === 'active' ? 'success' : 'secondary'"
+              />
+              <small>{{ t('Expires') }} {{ formatGrantDate(data.expires_at) }} UTC</small>
+            </div>
+          </template>
+        </Column>
+        <Column :header="t('Actions')">
+          <template #body="{ data }">
+            <Button
+              v-if="data.status === 'active'"
+              icon="pi pi-ban"
+              :label="t('Revoke access')"
+              severity="danger"
+              text
+              :loading="grantRevokingId === data.id"
+              :disabled="!!grantRevokingId"
+              @click="confirmRevokeGrant(data)"
+            />
+          </template>
+        </Column>
+      </DataTable>
+    </Dialog>
   </section>
 </template>
+
+<style scoped>
+.admin-email-verification {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--p-text-color, #27213b);
+  cursor: pointer;
+}
+
+.table-name > span:last-child {
+  min-width: 0;
+}
+
+.admin-email-verification input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary-color, #7c3aed);
+}
+
+.admin-email-verification > span {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.admin-email-verification input:disabled {
+  cursor: not-allowed;
+}
+
+.email-verification-state {
+  color: var(--p-text-muted-color, #625b70);
+}
+
+.user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.template-grant-form {
+  display: grid;
+  gap: 1rem;
+  padding: 0.25rem 0 1.25rem;
+}
+
+.grant-field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--p-text-color, #27213b);
+  font-weight: 600;
+}
+
+.grant-select {
+  width: 100%;
+  min-height: 44px;
+}
+
+.grant-template-tier {
+  float: right;
+  margin-left: 0.75rem;
+  color: var(--p-text-muted-color, #625b70);
+}
+
+.grant-offer-option,
+.grant-template-cell,
+.grant-status-cell {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.grant-offer-option small,
+.grant-template-cell small,
+.grant-status-cell small {
+  color: var(--p-text-muted-color, #625b70);
+  font-weight: 400;
+}
+
+.grant-user-heading {
+  margin: 0 0 1rem;
+}
+
+.grant-mobile-list,
+.grant-mobile-empty {
+  display: none;
+}
+
+.grant-mobile-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 0.75rem;
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+}
+
+.grant-mobile-card > small {
+  color: var(--p-text-muted-color);
+}
+
+.grant-mobile-card p {
+  margin: 0;
+}
+
+.grant-mobile-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.grant-mobile-card-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .grant-desktop-table {
+    display: none;
+  }
+
+  .grant-mobile-list {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .grant-mobile-empty {
+    display: block;
+    padding: 1rem 0;
+    color: var(--p-text-muted-color);
+    text-align: center;
+  }
+
+  .table-name > .item-monogram {
+    display: none;
+  }
+
+  .admin-email-verification > span {
+    flex-basis: 100px;
+    max-width: 140px;
+  }
+}
+</style>

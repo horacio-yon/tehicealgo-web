@@ -16,11 +16,29 @@ export const adminService = {
       method: 'DELETE',
     }),
   users: (query) => api('/api/v1/admin/users?' + new URLSearchParams(query)),
+  updateUserEmailVerification: (userId, body) =>
+    api('/api/v1/admin/users/' + userId + '/email-verification', { method: 'PUT', body }),
+  paymentAttempt: (uuid, productType) => {
+    const query = new URLSearchParams()
+    if (productType) query.set('product_type', productType)
+    const suffix = query.size > 0 ? '?' + query.toString() : ''
+
+    return api('/api/v1/admin/payment-attempts/' + encodeURIComponent(uuid) + suffix)
+  },
   userProjects: (userId, query) =>
     api('/api/v1/admin/users/' + userId + '/projects?' + new URLSearchParams(query)),
+  userTemplateGrants: (userId, query = {}) =>
+    api('/api/v1/admin/users/' + userId + '/template-grants?' + new URLSearchParams(query)),
+  grantUserTemplate: (userId, body) =>
+    api('/api/v1/admin/users/' + userId + '/template-grants', { method: 'POST', body }),
+  revokeUserTemplateGrant: (userId, grantId) =>
+    api('/api/v1/admin/users/' + userId + '/template-grants/' + grantId, { method: 'DELETE' }),
   deleteUserProject: (userId, projectId) =>
     api('/api/v1/admin/users/' + userId + '/projects/' + projectId, { method: 'DELETE' }),
   overview: () => api('/api/v1/admin/overview'),
+  paymentProviderSettings: () => api('/api/v1/admin/payment-provider-settings'),
+  updatePaymentProviderSettings: (body) =>
+    api('/api/v1/admin/payment-provider-settings', { method: 'PUT', body }),
   versions: (id) => api('/api/v1/admin/templates/' + id + '/versions'),
   previewVersion: (id, body) =>
     api('/api/v1/admin/templates/' + id + '/versions/preview', { method: 'POST', body }),

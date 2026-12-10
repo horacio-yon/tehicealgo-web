@@ -8,4 +8,8 @@ export const authService = {
   logout: () => api(`${prefix}/logout`, { method: 'POST' }),
   forgotPassword: (body) => api(`${prefix}/forgot-password`, { method: 'POST', body }),
   resetPassword: (body) => api(`${prefix}/reset-password`, { method: 'POST', body }),
+  emailVerificationStatus: () => api(`${prefix}/email/verification/status`),
+  sendEmailVerificationCode: () => api(`${prefix}/email/verification/send`, { method: 'POST' }),
+  verifyEmailCode: (body) => api(`${prefix}/email/verification/verify`, { method: 'POST', body }),
+  changeEmail: (body) => api(`${prefix}/email/change`, { method: 'POST', body }),
 }

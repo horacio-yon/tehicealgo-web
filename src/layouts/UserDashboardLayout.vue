@@ -14,6 +14,7 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import UserNavigation from '@/features/editor/components/UserNavigation.vue'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
+import PaymentNotificationBell from '@/shared/components/PaymentNotificationBell.vue'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useLocale, readPreference } from '@/core/i18n.js'
@@ -173,6 +174,7 @@ onMounted(() => {
           >
             <template #option="{ option }">{{ option.toUpperCase() }}</template>
           </SelectButton>
+          <PaymentNotificationBell :admin="false" />
           <Button
             :icon="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"
             text
@@ -199,6 +201,26 @@ onMounted(() => {
         </div>
       </header>
       <main class="admin-content">
+        <section
+          v-if="auth.user && auth.user.email_verified === false"
+          class="email-verification-banner"
+          role="status"
+          aria-live="polite"
+        >
+          <i class="pi pi-envelope" aria-hidden="true"></i>
+          <div>
+            <strong>{{ t('emailVerification.bannerTitle') }}</strong>
+            <p>{{ t('emailVerification.bannerDescription') }}</p>
+          </div>
+          <Button
+            :label="t('emailVerification.verifyNow')"
+            icon="pi pi-arrow-right"
+            icon-pos="right"
+            severity="help"
+            outlined
+            @click="router.push('/verify-email')"
+          />
+        </section>
         <Message v-if="workspace.error" severity="error" :closable="false"
           ><span>{{ t(workspace.error) }}</span
           ><Button
@@ -216,3 +238,51 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.email-verification-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 20px;
+  padding: 15px 17px;
+  border: 1px solid color-mix(in srgb, var(--p-primary-color) 38%, var(--app-surface-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--p-primary-color) 10%, var(--app-surface-card));
+  color: var(--p-text-color);
+}
+
+.email-verification-banner > i {
+  color: var(--p-primary-color);
+  font-size: 21px;
+}
+
+.email-verification-banner strong {
+  font-size: 14px;
+}
+
+.email-verification-banner p {
+  margin: 4px 0 0;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.email-verification-banner :deep(button) {
+  min-height: 44px;
+}
+
+@media (max-width: 680px) {
+  .email-verification-banner {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .email-verification-banner :deep(button) {
+    grid-column: 1 / -1;
+    justify-content: center;
+    width: 100%;
+  }
+}
+</style>

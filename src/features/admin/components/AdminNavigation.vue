@@ -20,6 +20,7 @@ const groups = [
       ['Roles', 'pi-shield', '/admin/roles'],
       ['Purchases', 'pi-shopping-bag', '/admin/purchases'],
       ['Payments', 'pi-credit-card', '/admin/payments'],
+      ['Notifications', 'pi-bell', '/admin/notifications'],
       ['Plans', 'pi-sparkles', '/admin/plans'],
     ],
   },

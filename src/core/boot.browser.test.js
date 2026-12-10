@@ -87,6 +87,10 @@ test(
         () => page.evaluate("window.__bootRequests?.includes('/api/v1/auth/me')"),
         'the private session check while the pre-Vue splash remains visible',
       )
+      assert.equal(
+        await page.evaluate("document.querySelector('#app-boot')?.dataset.state"),
+        'loading',
+      )
       await waitForBootStyles(page)
       await waitFor(
         () =>
@@ -100,7 +104,6 @@ test(
         const screen = document.querySelector('#app-boot');
         const envelope = document.querySelector('.boot-envelope');
         return {
-          state: screen?.dataset.state,
           theme: document.documentElement.dataset.theme,
           locale: document.documentElement.lang,
           season: document.documentElement.dataset.season,
@@ -111,7 +114,6 @@ test(
           animation: getComputedStyle(envelope).animationName,
         };
       })()`)
-      assert.equal(firstFrame.state, 'loading')
       assert.equal(firstFrame.theme, theme)
       assert.equal(firstFrame.locale, theme === 'dark' ? 'en' : 'es')
       assert.equal(firstFrame.season, 'default')

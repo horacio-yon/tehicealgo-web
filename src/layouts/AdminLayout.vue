@@ -11,6 +11,7 @@ import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import AdminNavigation from '@/features/admin/components/AdminNavigation.vue'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
+import PaymentNotificationBell from '@/shared/components/PaymentNotificationBell.vue'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale, readPreference } from '@/core/i18n.js'
 import { useTheme } from '@/core/theme.js'
@@ -116,7 +117,7 @@ const accountItems = computed(() => [
             :aria-label="t('Language')"
             @update:model-value="setLocale"
             ><template #option="{ option }">{{ option.toUpperCase() }}</template></SelectButton
-          ><Button
+          ><PaymentNotificationBell :admin="true" /><Button
             :icon="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"
             text
             severity="secondary"

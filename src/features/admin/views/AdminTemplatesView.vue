@@ -16,6 +16,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
+import { resolveTemplateLinkPreview } from '@/features/admin/services/templateLinkPreview.js'
 import {
   createTemplateCoverContext,
   templateCoverDisplayUrl,
@@ -32,6 +33,7 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { formatPrice } from '@/shared/services/catalog.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { workspaceService, isolatedPreviewUrl } from '@/shared/services/workspace.js'
+import { publicPlatformConfigService } from '@/shared/services/publicPlatformConfig.js'
 const props = defineProps({ mode: { type: String, default: 'templates' } })
 const { t, locale } = useLocale(),
   confirm = useConfirm(),
@@ -69,10 +71,28 @@ const defaults = () => ({
 const form = reactive(defaults())
 const originalTemplateSlug = ref('')
 const editingPublishedTemplate = ref(false)
+const frontendConfigState = ref('loading')
+const frontendUrl = ref(null)
 const templateLinkPreview = computed(() => {
-  const slug = form.slug.trim() || 'navidad-en-familia'
+  if (frontendConfigState.value !== 'ready') {
+    return { status: frontendConfigState.value, url: null }
+  }
 
-  return `/catalog?template=${encodeURIComponent(slug)}`
+  return resolveTemplateLinkPreview(frontendUrl.value, form.slug)
+})
+const templateLinkPreviewMessage = computed(() => {
+  switch (templateLinkPreview.value.status) {
+    case 'loading':
+      return 'Loading frontend URL configuration.'
+    case 'unavailable':
+      return 'The frontend URL configuration could not be loaded.'
+    case 'missing':
+      return 'FRONTEND_URL is not configured in Laravel.'
+    case 'invalid':
+      return 'FRONTEND_URL is missing or invalid in Laravel.'
+    default:
+      return ''
+  }
 })
 const showPublishedSlugWarning = computed(
   () =>
@@ -108,6 +128,8 @@ const testProjects = ref([]),
 const originalSchema = ref('[]')
 const workspace = useWorkspaceStore()
 let request = 0
+let isViewMounted = false
+let frontendConfigRequest = 0
 const heading = computed(() =>
   t(isTemplates.value ? 'Manage templates' : props.mode === 'categories' ? 'Categories' : 'Tags'),
 )
@@ -863,14 +885,44 @@ function sort(event) {
   sortOrder.value = event.sortOrder || -1
   load(true)
 }
+async function loadFrontendUrl() {
+  const configRequest = ++frontendConfigRequest
+  try {
+    const response = await publicPlatformConfigService.get()
+    if (!isViewMounted || !isTemplates.value || configRequest !== frontendConfigRequest) return
+
+    frontendUrl.value = response?.data?.frontend_url
+    frontendConfigState.value = 'ready'
+  } catch (failure) {
+    if (!isViewMounted || !isTemplates.value || configRequest !== frontendConfigRequest) return
+
+    frontendConfigState.value = failure?.status === 503 ? 'invalid' : 'unavailable'
+  }
+}
+watch(isTemplates, (templatesMode) => {
+  if (!templatesMode) {
+    frontendConfigRequest++
+    return
+  }
+
+  if (!isViewMounted) return
+
+  frontendConfigState.value = 'loading'
+  frontendUrl.value = null
+  loadFrontendUrl()
+})
 onMounted(() => {
+  isViewMounted = true
   load()
   if (isTemplates.value) {
+    loadFrontendUrl()
     lookup('categories')
     lookup('tags')
   }
 })
 onUnmounted(() => {
+  isViewMounted = false
+  frontendConfigRequest++
   request++
   invalidateCoverContext()
   if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl)
@@ -1139,24 +1191,31 @@ onUnmounted(() => {
             }}</small
             ><small id="item-slug-pattern" class="field-help">{{
               t('Lowercase letters, numbers and hyphens.')
-            }}</small
-            ><small
+            }}</small>
+            <div
               v-if="isTemplates"
               id="item-slug-preview"
               class="field-help template-slug-help template-link-preview"
               aria-live="polite"
-              ><span>{{ t('Template link preview') }}</span>
-              <code>{{ templateLinkPreview }}</code></small
-            ><Message
+            >
+              <span>{{ t('Template link preview') }}</span>
+              <code v-if="templateLinkPreview.status === 'valid'">{{
+                templateLinkPreview.url
+              }}</code>
+              <small v-else>{{ t(templateLinkPreviewMessage) }}</small>
+            </div>
+            <Message
               v-if="showPublishedSlugWarning"
               id="item-slug-change-warning"
               severity="warn"
               :closable="false"
               class="template-slug-warning"
-              >{{ t('Changing this identifier may break links already shared.') }}</Message
-            ><small v-for="message in errors.slug" :key="message" class="field-error">{{
-              t(message)
-            }}</small>
+              >{{ t('Changing this identifier may break links already shared.') }}</Message><small
+              v-for="message in errors.slug"
+              :key="message"
+              class="field-error"
+              >{{ t(message) }}</small
+            >
           </div>
         </div>
         <template v-if="isTemplates"

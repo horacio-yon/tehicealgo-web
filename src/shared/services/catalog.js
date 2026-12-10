@@ -6,9 +6,15 @@ const MAX_CACHE_ENTRIES = 120
 const publicCache = new Map()
 const inFlight = new Map()
 const cardPreviews = new Map()
+let catalogIdentity = 'public'
 
 function cacheKey(kind, value) {
-  return `${kind}:${value}`
+  const scope = ['list', 'detail'].includes(kind) ? catalogIdentity : 'public'
+  return `${kind}:${scope}:${value}`
+}
+
+export function setCatalogIdentity(userId) {
+  catalogIdentity = userId === null || userId === undefined ? 'public' : `user:${userId}`
 }
 
 function readCache(key) {
@@ -61,8 +67,9 @@ function peekPublicData(key) {
 
 function rememberPreview(template) {
   if (!template || typeof template.slug !== 'string') return
-  cardPreviews.delete(template.slug)
-  cardPreviews.set(template.slug, template)
+  const key = `${catalogIdentity}:${template.slug}`
+  cardPreviews.delete(key)
+  cardPreviews.set(key, template)
   while (cardPreviews.size > MAX_CACHE_ENTRIES)
     cardPreviews.delete(cardPreviews.keys().next().value)
 }
@@ -110,7 +117,7 @@ export const catalogService = {
   },
   peekDetail: (slug) => peekPublicData(cacheKey('detail', slug)),
   rememberCard: rememberPreview,
-  peekCard: (slug) => cardPreviews.get(slug) ?? null,
+  peekCard: (slug) => cardPreviews.get(`${catalogIdentity}:${slug}`) ?? null,
   experience: (slug, locale = 'es', options) => {
     const selectedLocale = locale === 'en' ? 'en' : 'es'
     const key = cacheKey('experience', JSON.stringify([slug, selectedLocale]))

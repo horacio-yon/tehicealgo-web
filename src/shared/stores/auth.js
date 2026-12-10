@@ -1,13 +1,20 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { authService } from '../services/auth.js'
+import { setCatalogIdentity } from '../services/catalog.js'
 import { useWorkspaceStore } from './workspace.js'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const initialized = ref(false)
   const bootstrapError = ref('')
+  const pendingSensitiveAction = ref(null)
   const canManageTemplates = computed(() => !!user.value?.permissions?.manage_templates)
+  watch(
+    () => user.value?.id,
+    (userId) => setCatalogIdentity(userId),
+    { immediate: true, flush: 'sync' },
+  )
   let pending
   async function bootstrap() {
     if (initialized.value) return
@@ -32,9 +39,33 @@ export const useAuthStore = defineStore('auth', () => {
     }
     expire()
   }
+  async function refreshUser() {
+    const response = await authService.me()
+    user.value = response.data
+    return user.value
+  }
+  function setPendingSensitiveAction(action) {
+    pendingSensitiveAction.value = action
+  }
+  function clearPendingSensitiveAction() {
+    pendingSensitiveAction.value = null
+  }
   function expire() {
     user.value = null
+    pendingSensitiveAction.value = null
     useWorkspaceStore().reset()
   }
-  return { user, initialized, bootstrapError, canManageTemplates, bootstrap, logout, expire }
+  return {
+    user,
+    initialized,
+    bootstrapError,
+    pendingSensitiveAction,
+    canManageTemplates,
+    bootstrap,
+    refreshUser,
+    setPendingSensitiveAction,
+    clearPendingSensitiveAction,
+    logout,
+    expire,
+  }
 })

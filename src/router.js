@@ -11,9 +11,12 @@ const UserWorkspaceView = () => import('@/features/editor/views/UserWorkspaceVie
 const UserActivityView = () => import('@/features/editor/views/UserActivityView.vue')
 const UserSubscriptionView = () => import('@/features/editor/views/UserSubscriptionView.vue')
 const UserSettingsView = () => import('@/features/editor/views/UserSettingsView.vue')
+const PaymentNotificationHistory = () =>
+  import('@/features/editor/views/PaymentNotificationHistory.vue')
 const ProjectEditor = () => import('@/features/editor/views/ProjectEditor.vue')
 const GuestProjectEditor = () => import('@/features/editor/views/GuestProjectEditor.vue')
 const PlanPricingView = () => import('@/features/landing/views/PlanPricingView.vue')
+const VerifyEmailView = () => import('@/features/auth/views/VerifyEmailView.vue')
 
 const empty = { render: () => null }
 export const router = createRouter({
@@ -34,6 +37,11 @@ export const router = createRouter({
       component: empty,
       meta: { screen, guestOnly: ['login', 'register'].includes(screen) },
     })),
+    {
+      path: '/verify-email',
+      component: VerifyEmailView,
+      meta: { screen: 'verify-email', requiresAuth: true, title: 'Verify your email' },
+    },
     {
       path: '/dashboard',
       component: UserDashboardLayout,
@@ -80,6 +88,12 @@ export const router = createRouter({
           props: { kind: 'downloads' },
           meta: { title: 'Downloads' },
         },
+        {
+          path: 'notifications',
+          component: PaymentNotificationHistory,
+          props: { admin: false },
+          meta: { title: 'notifications.historyTitle' },
+        },
         { path: 'subscription', component: UserSubscriptionView, meta: { title: 'Subscription' } },
         { path: 'settings', component: UserSettingsView, meta: { title: 'Settings' } },
       ],
@@ -119,6 +133,12 @@ export const router = createRouter({
           meta: { title: 'Tags' },
         },
         { path: 'users', component: AdminUsersView, meta: { title: 'Users' } },
+        {
+          path: 'notifications',
+          component: PaymentNotificationHistory,
+          props: { admin: true },
+          meta: { title: 'notifications.historyTitle' },
+        },
         ...['roles', 'purchases', 'payments', 'plans', 'settings'].map((section) => ({
           path: section,
           component: AdminModuleView,

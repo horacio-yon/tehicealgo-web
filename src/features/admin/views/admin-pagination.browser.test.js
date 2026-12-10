@@ -5,7 +5,7 @@ import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
 test(
   'admin templates and guest publication retain their editor contracts',
-  { timeout: 45_000 },
+  { timeout: 60_000 },
   async (context) => {
     const page = await openChromiumPage(context)
     if (!page) return
@@ -49,10 +49,12 @@ test(
       const nativeFetch = window.fetch.bind(window);
       window.paginationFixtureRequests = [];
       window.guestPublicationBodies = [];
+      window.platformConfigRequests = 0;
       window.fetch = (request, ...options) => {
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
         window.paginationFixtureRequests.push(path);
         const regularUser = location.pathname.startsWith('/dashboard');
+        const previewConfig = new URL(location.href).searchParams.get('previewConfig');
         const data = {
           id: 901,
           name: 'Pagination fixture',
@@ -67,7 +69,16 @@ test(
           projects_count: 0,
           rights: { customize: true, preview: false, publish: false, download: false, content_ready: true },
         };
-        const response = (body) => Promise.resolve(Response.json(body));
+        const response = (body, status = 200) => Promise.resolve(Response.json(body, { status }));
+        if (path === '/api/v1/platform-config') {
+          window.platformConfigRequests++;
+          if (previewConfig === 'missing' || previewConfig === 'invalid') {
+            return response({ message: 'The public frontend URL is unavailable.' }, 503);
+          }
+
+          const frontendUrl = 'https://tehicealgo.test/';
+          return response({ data: { frontend_url: frontendUrl } });
+        }
         if (path === '/sanctum/csrf-cookie') {
           document.cookie = 'XSRF-TOKEN=guest-test-token; path=/';
           return Promise.resolve(new Response(null, { status: 204 }));
@@ -177,6 +188,10 @@ test(
     assert.ok(createButtonWidth < 400, 'admin create button keeps its content width')
     await evaluate("document.querySelector('.page-heading > .p-button').click()")
     await waitFor(() => evaluate("Boolean(document.querySelector('#item-name'))"), 'template form')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
+      'configured template link preview',
+    )
     await evaluate("document.documentElement.dataset.theme = 'dark'")
     assert.deepEqual(
       await evaluate(`['.p-datatable-paginator-bottom', '.p-datatable-paginator-bottom .p-paginator'].map(selector => {
@@ -218,7 +233,7 @@ test(
 
     assert.equal(
       await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
-      '/catalog?template=navidad-en-familia',
+      'https://tehicealgo.test/catalog?template=navidad-en-familia',
     )
     assert.equal(
       await evaluate(
@@ -234,7 +249,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.querySelector('#item-slug-preview code')?.textContent === '/catalog?template=navidad11'",
+          "document.querySelector('#item-slug-preview code')?.textContent === 'https://tehicealgo.test/catalog?template=navidad11'",
         ),
       'template slug preview update',
     )
@@ -300,6 +315,39 @@ test(
         evaluate('Boolean(document.querySelector(\'[aria-label="Editar: Pagination fixture"]\'))'),
       'published template edit action',
     )
+    const initialConfigRequests = await evaluate('window.platformConfigRequests')
+    await evaluate('document.querySelector(\'a[href="/admin/categories"]\')?.click()')
+    await waitFor(
+      () =>
+        evaluate("document.querySelector('.page-heading h1')?.textContent.includes('Categorías')"),
+      'navigate to admin categories without reloading the app',
+    )
+    await evaluate('document.querySelector(\'a[href="/admin/templates"]\')?.click()')
+    await waitFor(
+      () =>
+        evaluate("document.querySelector('.page-heading h1')?.textContent.includes('plantillas')"),
+      'navigate back to admin templates',
+    )
+    await waitFor(
+      () => evaluate('window.platformConfigRequests === ' + (initialConfigRequests + 1)),
+      'reload public frontend config after entering template mode',
+    )
+    await click('.page-heading > .p-button')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
+      'template preview after categories navigation',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
+      'https://tehicealgo.test/catalog?template=navidad-en-familia',
+    )
+
+    await send('Page.navigate', { url: origin + '/admin/templates' })
+    await waitFor(
+      () =>
+        evaluate('Boolean(document.querySelector(\'[aria-label="Editar: Pagination fixture"]\'))'),
+      'published template edit action after preview navigation',
+    )
     await evaluate('document.querySelector(\'[aria-label="Editar: Pagination fixture"]\').click()')
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
@@ -307,7 +355,7 @@ test(
     )
     assert.equal(
       await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
-      '/catalog?template=pagination-fixture',
+      'https://tehicealgo.test/catalog?template=pagination-fixture',
     )
     await evaluate(`(() => {
       const input = document.querySelector('#item-slug');
@@ -318,6 +366,29 @@ test(
       () => evaluate("Boolean(document.querySelector('#item-slug-change-warning'))"),
       'published slug change warning',
     )
+
+    for (const configuration of ['missing', 'invalid']) {
+      await send('Page.navigate', {
+        url: origin + '/admin/templates?previewConfig=' + configuration,
+      })
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('.page-heading > .p-button'))"),
+        configuration + ' config template list',
+      )
+      await click('.page-heading > .p-button')
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('#item-slug-preview small'))"),
+        configuration + ' frontend url warning',
+      )
+      assert.equal(
+        await evaluate("document.querySelector('#item-slug-preview small')?.textContent.trim()"),
+        'La vista previa no está disponible porque FRONTEND_URL falta o no es válido en Laravel.',
+      )
+      assert.equal(
+        await evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
+        false,
+      )
+    }
 
     await send('Page.navigate', { url: origin + '/guest/projects/123' })
     await waitFor(
