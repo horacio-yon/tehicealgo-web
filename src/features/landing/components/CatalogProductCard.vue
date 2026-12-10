@@ -15,6 +15,27 @@ const emit = defineEmits(['open', 'remember'])
 const { t, locale } = useLocale()
 const commercial = useCommercialCurrencyStore()
 const offer = computed(() => commercialPrice(props.template.prices, commercial.currency))
+const accessState = computed(() => {
+  const state = props.template.catalog_access
+  if (['premium', 'purchased', 'included', 'administrative_grant'].includes(state)) return state
+  if (Object.prototype.hasOwnProperty.call(props.template, 'catalog_access')) return null
+  return props.template.is_premium ? 'premium' : null
+})
+const accessLabel = computed(() =>
+  accessState.value ? t(`catalog.access.${accessState.value}.label`) : '',
+)
+const accessDescription = computed(() =>
+  accessState.value ? t(`catalog.access.${accessState.value}.description`) : '',
+)
+const accessIcon = computed(
+  () =>
+    ({
+      premium: 'pi-star-fill',
+      purchased: 'pi-check',
+      included: 'pi-crown',
+      administrative_grant: 'pi-gift',
+    })[accessState.value] || '',
+)
 const category = computed(() => props.template.category?.public_name?.trim())
 const detailLinkLabel = computed(() => `${props.template.name}, ${t('catalog.viewDetail')}`)
 const description = computed(() => {
@@ -42,7 +63,11 @@ const tags = computed(() =>
 </script>
 
 <template>
-  <article class="template-card catalog-product" :class="{ 'catalog-product--shelf': shelf }">
+  <article
+    class="template-card catalog-product"
+    :class="{ 'catalog-product--shelf': shelf }"
+    :data-catalog-access="accessState || 'free'"
+  >
     <RouterLink
       :to="{ path: '/catalog', query: { template: template.slug } }"
       custom
@@ -60,9 +85,23 @@ const tags = computed(() =>
     </RouterLink>
     <div class="catalog-product-art">
       <PublicTemplateArtwork :template="template" />
-      <span v-if="template.is_premium" class="catalog-product-badge">
-        <i class="pi pi-star-fill" aria-hidden="true"></i>{{ t('Premium') }}
+      <span
+        v-if="accessState && accessState !== 'included'"
+        class="catalog-product-badge"
+        :class="`catalog-product-badge--${accessState}`"
+        :aria-label="`${accessLabel}. ${accessDescription}`"
+      >
+        <i class="pi" :class="accessIcon" aria-hidden="true"></i>{{ accessLabel }}
       </span>
+    </div>
+    <div v-if="accessState === 'included'" class="catalog-product-included-strip">
+      <span
+        class="catalog-product-badge catalog-product-badge--included"
+        :aria-label="`${accessLabel}. ${accessDescription}`"
+      >
+        <i class="pi" :class="accessIcon" aria-hidden="true"></i>{{ accessLabel }}
+      </span>
+      <span>{{ accessDescription }}</span>
     </div>
     <div class="template-card-body">
       <span v-if="!shelf && category" class="template-category-label">{{ category }}</span>
@@ -72,6 +111,9 @@ const tags = computed(() =>
         </component>
       </div>
       <p>{{ description }}</p>
+      <p v-if="accessState && accessState !== 'included'" class="catalog-product-access-copy">
+        {{ accessDescription }}
+      </p>
       <div v-if="tags.length" class="catalog-product-tags">
         <span v-for="(tag, index) in tags" :key="index"
           ><i class="pi" :class="tag.icon" aria-hidden="true"></i>{{ tag.label }}</span

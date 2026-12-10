@@ -34,14 +34,19 @@ const accountLabel = computed(() => t(auth.user ? 'public.mySpace' : 'Sign in'))
       <RouterLink v-if="plansAvailable" to="/pricing">{{ t('Plans') }}</RouterLink>
     </nav>
     <div class="public-controls">
-      <PublicPreferences />
-      <RouterLink class="public-login" :to="accountPath">
-        <span v-if="christmasActive" class="public-login-icon" aria-hidden="true">
+      <PublicPreferences :mobile-language="true" />
+      <RouterLink
+        class="public-login"
+        :class="{ 'public-login--seasonal': christmasActive }"
+        :to="accountPath"
+        :aria-label="accountLabel"
+      >
+        <span class="public-login-icon" aria-hidden="true">
           <svg viewBox="0 0 28 28" focusable="false">
             <circle cx="14" cy="10" r="4.1" />
             <path d="M5.5 24c.8-5 3.7-7.5 8.5-7.5s7.7 2.5 8.5 7.5" />
           </svg>
-          <ChristmasHat />
+          <ChristmasHat v-if="christmasActive" />
         </span>
         {{ accountLabel }} <span aria-hidden="true">↗</span>
       </RouterLink>

@@ -14,7 +14,8 @@ const viewerVisible = ref(false)
 const openButton = ref(null)
 const artworkRoot = ref(null)
 const viewerImage = ref(null)
-const imageSources = computed(() => {
+const failedSources = ref(new Set())
+const availableSources = computed(() => {
   const sources = []
   if (typeof props.template.cover?.url === 'string' && props.template.cover.url) {
     sources.push({ kind: 'cover', url: apiUrl(props.template.cover.url) })
@@ -23,15 +24,21 @@ const imageSources = computed(() => {
   if (thumbnail?.status === 'ready' && typeof thumbnail.url === 'string' && thumbnail.url) {
     sources.push({ kind: 'thumbnail', url: apiUrl(thumbnail.url) })
   }
-  return sources
+  return sources.filter(
+    (source, index) => sources.findIndex(({ url }) => url === source.url) === index,
+  )
 })
+const imageSources = computed(() =>
+  availableSources.value.filter(({ url }) => !failedSources.value.has(url)),
+)
 const activeSource = computed(() => imageSources.value[sourceIndex.value] || null)
 const generating = computed(() =>
   ['queued', 'rendering'].includes(props.template.thumbnail?.status),
 )
 const busy = computed(() => Boolean(generating.value && !activeSource.value))
 
-watch(imageSources, () => {
+watch(availableSources, () => {
+  failedSources.value = new Set()
   sourceIndex.value = 0
   viewerVisible.value = false
 })
@@ -64,8 +71,15 @@ watch(
 )
 
 function handleImageError(event) {
-  if (event.target.getAttribute('src') !== activeSource.value?.url) return
-  sourceIndex.value += 1
+  const url = event.target.getAttribute('src')
+  if (!url || failedSources.value.has(url)) return
+  const activeUrl = activeSource.value?.url
+  failedSources.value = new Set([...failedSources.value, url])
+  const activeIndex = imageSources.value.findIndex((source) => source.url === activeUrl)
+  sourceIndex.value =
+    activeIndex < 0
+      ? Math.min(sourceIndex.value, Math.max(0, imageSources.value.length - 1))
+      : activeIndex
   if (!activeSource.value) viewerVisible.value = false
 }
 
@@ -131,6 +145,25 @@ async function restoreFocus() {
         <strong>{{ template.name }}</strong>
       </div>
     </div>
+    <slot name="badge" />
+  </div>
+
+  <div
+    v-if="variant === 'detail' && imageSources.length > 1"
+    class="public-template-artwork-gallery"
+    role="group"
+    :aria-label="t('gift.detail.gallery')"
+  >
+    <button
+      v-for="(source, index) in imageSources"
+      :key="source.url"
+      type="button"
+      :aria-label="t('gift.detail.gallery.' + source.kind)"
+      :aria-pressed="index === sourceIndex"
+      @click="sourceIndex = index"
+    >
+      <img :src="source.url" alt="" loading="lazy" decoding="async" @error="handleImageError" />
+    </button>
   </div>
 
   <Dialog

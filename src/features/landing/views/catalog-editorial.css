@@ -389,6 +389,85 @@
   font-size: 9px;
 }
 
+.catalog-product-badge--purchased {
+  border-color: #71c998;
+  background: #e4f7ec;
+  color: #155f3a;
+  box-shadow: 0 2px 8px #10291c40;
+}
+
+.catalog-product-badge--purchased i {
+  color: currentcolor;
+  font-size: 10px;
+}
+
+.catalog-product-badge--included {
+  border-color: #aa8ad2;
+  background: #efe7f9;
+  color: #55377b;
+  box-shadow: none;
+}
+
+.catalog-product-badge--included i {
+  color: currentcolor;
+  font-size: 10px;
+}
+
+.catalog-product-badge--administrative-grant {
+  border-color: #9f74cc;
+  background: #efe3fb;
+  color: #4c2775;
+}
+
+.catalog-product-badge--administrative-grant i {
+  color: currentcolor;
+  font-size: 10px;
+}
+
+.catalog-product-included-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 9px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--catalog-card-border);
+  background: var(--public-soft);
+  color: var(--public-text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.catalog-product-included-strip .catalog-product-badge {
+  position: static;
+  flex: none;
+}
+
+.catalog-product-access-copy {
+  min-height: 0 !important;
+  margin: -4px 0 9px !important;
+  color: var(--public-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+[data-theme='dark'] .catalog-product-badge--purchased {
+  border-color: #4b9f71;
+  background: #183c2b;
+  color: #c6efd4;
+}
+
+[data-theme='dark'] .catalog-product-badge--included {
+  border-color: #8462a9;
+  background: #342447;
+  color: #e4d6f6;
+}
+
+[data-theme='dark'] .catalog-product-badge--administrative-grant {
+  border-color: #a77bd0;
+  background: #3c2852;
+  color: #ead9fb;
+}
+
 .catalog-product .template-card-body {
   padding: 13px 14px;
 }
@@ -407,12 +486,27 @@
   -webkit-line-clamp: 2;
 }
 
+.catalog-product .template-card-body > .catalog-product-access-copy {
+  min-height: 0;
+}
+
 .catalog-product-tags {
   display: flex;
   gap: 6px;
   margin-bottom: 8px;
   color: var(--public-muted);
   font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .catalog-product-included-strip {
+    align-items: flex-start;
+  }
+
+  .catalog-product-badge {
+    max-width: calc(100% - 18px);
+    white-space: nowrap;
+  }
 }
 
 .catalog-product-tags span {

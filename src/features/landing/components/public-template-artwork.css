@@ -214,3 +214,31 @@
     transform: scale(1.025);
   }
 }
+
+.public-template-artwork-gallery {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.public-template-artwork-gallery button {
+  flex: 0 0 clamp(56px, 19%, 84px);
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--public-border);
+  border-radius: 9px;
+  background: var(--public-soft);
+  cursor: pointer;
+}
+.public-template-artwork-gallery button[aria-pressed='true'] {
+  border-color: var(--public-accent);
+}
+.public-template-artwork-gallery img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

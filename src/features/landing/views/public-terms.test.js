@@ -97,14 +97,19 @@ test('privacy inventory and preferences panel do not collect consent for absent 
   assert.match(en['legal.cookies.noOptional'], /No optional analytics or advertising cookies/)
 })
 
-test('purchase disclosures link to the contract and refund policy without changing checkout acceptance', async () => {
+test('purchase disclosures stay in checkout and do not repeat on the gift detail card', async () => {
   const notice = await source('../components/PurchaseLegalNotice.vue')
   const template = await source('../components/TemplateExperienceDetail.vue')
   const checkout = await source('../components/HostedCheckout.vue')
+  const yapeCheckout = await source('../components/MercadoPagoYapeCheckout.vue')
   const pricing = await source('./PlanPricingView.vue')
 
-  assert.match(template, /PurchaseLegalNotice[\s\S]*kind="template"/)
+  assert.doesNotMatch(template, /PurchaseLegalNotice|experience-legal/)
   assert.match(checkout, /PurchaseLegalNotice v-if="product === 'pass'" kind="plan"/)
+  assert.match(
+    yapeCheckout,
+    /PurchaseLegalNotice :kind="product === 'pass' \? 'plan' : 'template'"/,
+  )
   assert.match(pricing, /PurchaseLegalNotice v-if="selectedPurchase" kind="plan"/)
   assert.match(notice, /RouterLink to="\/terms"/)
   assert.match(notice, /RouterLink to="\/refunds"/)

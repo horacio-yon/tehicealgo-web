@@ -16,6 +16,7 @@ import {
   consumeCheckoutConfirmation,
 } from '@/shared/services/checkout.js'
 import { guestService } from '@/shared/services/guest.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
 import TemplateExperienceDetail from '@/features/landing/components/TemplateExperienceDetail.vue'
 import CatalogHero from '../components/CatalogHero.vue'
 import CatalogRail from '../components/CatalogRail.vue'
@@ -34,6 +35,7 @@ const { t, locale } = useLocale()
 const { t: translateNamed } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const route = useRoute()
+const auth = useAuthStore()
 const collectionStatePrefix = 'te-hice.catalog-collection.'
 const pageSizes = [6, 12, 24]
 
@@ -562,6 +564,41 @@ watch(
     }
   },
   { immediate: true },
+)
+
+watch(
+  () => auth.user?.id,
+  (userId, previousId) => {
+    if (userId === previousId) return
+
+    if (detailSlug.value) {
+      const slug = detailSlug.value
+      const request = ++detailRequest
+      selected.value = null
+      detailError.value = ''
+      detailLoading.value = true
+      void catalogService
+        .detail(slug)
+        .then((result) => {
+          if (request === detailRequest && detailSlug.value === slug) selected.value = result.data
+        })
+        .catch((failure) => {
+          if (request === detailRequest && detailSlug.value === slug)
+            detailError.value = failure.message
+        })
+        .finally(() => {
+          if (request === detailRequest && detailSlug.value === slug) detailLoading.value = false
+        })
+      return
+    }
+
+    templates.value = []
+    shelves.value = []
+    hasLoadedList = false
+    lastLoadedFiltersKey = ''
+    lastLoadedPage = 0
+    void load(page.value)
+  },
 )
 
 onMounted(() => {

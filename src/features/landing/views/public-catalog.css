@@ -66,6 +66,10 @@
 }
 
 .catalog--detail.public-section {
+  box-sizing: border-box;
+  width: min(calc(100% - 32px), 1320px);
+  max-width: none;
+  padding-inline: 0;
   padding-top: 10px;
 }
 

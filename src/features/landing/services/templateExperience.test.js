@@ -86,20 +86,14 @@ test('template-native capabilities remain available without public plans', () =>
   assert.deepEqual(sections.planBenefits, [])
 })
 
-test('the includes section renders native capabilities independently of the plan selector', async () => {
+test('the gift detail links to pricing without rendering an inline comparison', async () => {
   const component = await readFile(
     new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
     'utf8',
   )
 
-  assert.match(
-    component,
-    /v-if="sections\.templateFeatures\.length" class="template-native-section"/,
-  )
-  assert.match(component, /v-for="feature in sections\.templateFeatures"/)
-  assert.match(component, /v-for="rule in sections\.planBenefits"/)
-  assert.match(component, /v-if="sections\.hasPublicPlans" class="plan-benefits-section"/)
-  assert.match(component, /selectedPlan\.type === null/)
+  assert.doesNotMatch(component, /plan-picker|plan-benefits-section/)
+  assert.match(component, /router.push\(pricingPath\(/)
 })
 
 test('changing the selected plan changes plan benefits without changing template capabilities', () => {
@@ -125,8 +119,8 @@ test('template detail adapts to narrow screens and reduced-motion preferences', 
     new URL('../components/template-experience.css', import.meta.url),
     'utf8',
   )
-  assert.match(styles, /@media \(max-width: 650px\)/)
-  assert.match(styles, /\.experience-rule-grid\s*\{\s*grid-template-columns: 1fr;/)
+  assert.match(styles, /@media \(max-width: 700px\)/)
+  assert.match(styles, /\.experience-hero,[\s\S]*?grid-template-columns: minmax\(0, 1fr\);/)
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/)
 })
 
@@ -135,7 +129,7 @@ test('template detail retry invokes load without the click event and can restore
     new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
     'utf8',
   )
-  const load = component.match(/async function load\([\s\S]*?\n}\n\nasync function createGift/)
+  const load = component.match(/async function load\([\s\S]*?\n}\n\nfunction applyExperience/)
 
   assert.match(
     component,
@@ -144,7 +138,7 @@ test('template detail retry invokes load without the click event and can restore
   assert.doesNotMatch(component, /@click="load"/)
   assert.ok(load, 'the detail loader is present')
   assert.match(load[0], /error\.value = ''/)
-  assert.match(load[0], /experience\.value = result\.data/)
+  assert.match(load[0], /applyExperience\(result\)/)
   assert.match(load[0], /error\.value = failure\.message/)
   assert.match(load[0], /loading\.value = false/)
 })
@@ -232,8 +226,12 @@ test('a stale card offer requires confirmation again and a current QR offer open
         'const PublicTemplateArtwork = { render: () => null }',
       )
       .replace(
-        /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Select from 'primevue\/select'\r?\nimport Tag from 'primevue\/tag'/m,
-        "import { Button, Card, Message, Select, Tag } from '../../../../tests/vue-component-stubs.js'",
+        "import PurchasedGiftIllustration from './PurchasedGiftIllustration.vue'",
+        'const PurchasedGiftIllustration = { render: () => null }',
+      )
+      .replace(
+        /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Tag from 'primevue\/tag'/m,
+        "import { Button, Card, Message, Tag } from '../../../../tests/vue-component-stubs.js'",
       )
       .replace("import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''", "'pk_test_component_test'")
     assert.doesNotMatch(componentSource, /primevue\/(?:button|card|message|select|tag)/)
@@ -366,6 +364,12 @@ test('a stale card offer requires confirmation again and a current QR offer open
         if (anchor) parent.children.splice(parent.children.indexOf(anchor), 0, node)
         else parent.children.push(node)
       },
+      insertStaticContent: (content, parent, anchor) => {
+        const node = { type: '#static', text: content, children: [], parent }
+        if (anchor) parent.children.splice(parent.children.indexOf(anchor), 0, node)
+        else parent.children.push(node)
+        return [node, node]
+      },
       remove: (node) => {
         if (!node.parent) return
         const index = node.parent.children.indexOf(node)
@@ -472,7 +476,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
       allNodes().some(
         (node) =>
           node.type === 'button' &&
-          node.props['data-icon'] === 'pi pi-arrow-down' &&
+          node.props['data-icon'] === 'pi pi-shopping-cart' &&
           node.props['data-label'] === i18n.global.t('gift.detail.buy') &&
           typeof node.props.onClick === 'function',
       ),
@@ -530,27 +534,14 @@ test('a stale card offer requires confirmation again and a current QR offer open
     )
     assert.ok(
       allNodes().some((node) =>
-        String(node.text || '').includes(i18n.global.t('gift.detail.accessConfirmed')),
+        String(node.text || '').includes(i18n.global.t('gift.detail.purchasedTitle')),
       ),
-      'Laravel confirmation has a distinct confirmed-access state',
+      'Laravel confirmation shows the dedicated purchased access state',
     )
     const offerCards = allNodes().filter((node) =>
       String(node.props?.class || '').includes('individual-license-card'),
     )
-    assert.equal(offerCards.length, 2)
-    for (const card of offerCards) {
-      const descendants = []
-      const visit = (node) => {
-        descendants.push(node)
-        for (const child of node.children || []) visit(child)
-      }
-      visit(card)
-      assert.equal(
-        descendants.filter((node) => node.type === 'li').length,
-        2,
-        'each offer keeps its rights visible after purchase confirmation',
-      )
-    }
+    assert.equal(offerCards.length, 0, 'confirmed access replaces the full checkout')
 
     app.unmount()
     rejectAsAlreadyPurchased = true
@@ -571,12 +562,12 @@ test('a stale card offer requires confirmation again and a current QR offer open
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
       alreadyAccessShown = allNodes().some((node) =>
-        String(node.text || '').includes(i18n.global.t('gift.detail.alreadyAccess')),
+        String(node.text || '').includes(i18n.global.t('gift.detail.purchasedTitle')),
       )
       if (alreadyAccessShown) break
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
-    assert.ok(alreadyAccessShown, 'Laravel duplicate-purchase rejection explains existing access')
+    assert.ok(alreadyAccessShown, 'Laravel duplicate-purchase rejection shows the purchased state')
     assert.equal(
       checkoutMethodCount('qr') + checkoutMethodCount('card'),
       0,

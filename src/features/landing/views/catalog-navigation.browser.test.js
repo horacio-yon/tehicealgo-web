@@ -287,10 +287,10 @@ test(
       'home keyboard navigation focuses the detail title',
     )
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.individual-license-action .p-button'))"),
+      () => evaluate("Boolean(document.querySelector('.experience-purchase-callout .p-button'))"),
       'fresh checkout offer',
     )
-    await tabAndEnter('.individual-license-action .p-button')
+    await tabAndEnter('.experience-purchase-callout .p-button')
     await waitFor(
       () =>
         evaluate(
@@ -614,78 +614,50 @@ test(
     )
 
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.individual-license-action .p-button'))"),
+      () => evaluate("Boolean(document.querySelector('.experience-purchase-callout .p-button'))"),
       'fresh checkout offer after opening from the catalog',
     )
     const purchaseSummary = await evaluate(`(() => {
-      const section = document.querySelector('.individual-license');
-      const comparison = document.querySelector('.experience-includes');
       const button = document.querySelector('.experience-purchase-callout .p-button');
       return {
         price: document.querySelector('.experience-purchase-price strong')?.textContent.trim() || '',
         button: button?.textContent.trim() || '',
-        paymentButton: document.querySelector('.individual-license-action .p-button')?.textContent.trim() || '',
-        priceLabel: document.querySelector('.individual-license-action .individual-license-price-label')?.textContent.trim() || '',
-        methods: [...document.querySelectorAll('.template-purchase-methods .p-button')]
-          .map((item) => item.textContent.trim()),
-        heroRights: [...document.querySelectorAll('.experience-gift-includes li strong')]
+        checkoutPresent: Boolean(document.querySelector('#individual-license')),
+        legal: Boolean(document.querySelector('.experience-legal a[href="/refunds"]')),
+        heroRights: [...document.querySelectorAll('.experience-gift-includes li:not(:first-child) strong')]
           .map((item) => item.textContent.trim()),
         includesTitle: document.querySelector('#gift-includes-title')?.textContent.trim(),
-        signInNote: document.querySelector('.template-purchase-signin')?.textContent.trim() || '',
-        rights: [...document.querySelectorAll('.individual-license-rights li span')]
-          .map((item) => item.textContent.trim()),
-        paymentBeforeComparison: Boolean(section && comparison &&
-          (section.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        hasInlineComparison: Boolean(document.querySelector('.experience-includes, .plan-picker')),
       };
     })()`)
     const normalizedPrice = (value) => value.replace(/[\s\u00a0]/g, '')
     assert.equal(normalizedPrice(purchaseSummary.price), normalizedPrice(expectedOfferPrice))
     assert.equal(purchaseSummary.button, 'Comprar este detalle')
-    assert.equal(purchaseSummary.paymentButton, 'Inicia sesión para comprar')
-    assert.equal(purchaseSummary.priceLabel, 'Precio')
-    assert.deepEqual(purchaseSummary.methods, [purchaseSummary.paymentButton])
-    assert.equal(purchaseSummary.includesTitle, 'Qué incluye este detalle')
-    assert.ok(purchaseSummary.signInNote.includes('volverás a este detalle'))
+    assert.equal(purchaseSummary.checkoutPresent, false)
+    assert.equal(purchaseSummary.legal, true)
+    assert.equal(purchaseSummary.includesTitle, '\u00bfQu\u00e9 incluye?')
     assert.deepEqual(
       purchaseSummary.heroRights.sort(),
       Object.entries(offer.rights)
-        .filter(([, included]) => included)
+        .filter(
+          ([key, included]) =>
+            included &&
+            offers
+              .filter(({ currency }) => currency === offer.currency)
+              .every((entry) => entry.rights?.[key]),
+        )
         .map(
           ([right]) =>
             ({
-              customize: 'Personalízalo',
-              publish: 'Comparte la emoción',
-              download: 'Conserva el recuerdo',
+              customize: 'Personalización del mensaje.',
+              publish: 'Enlace único para compartir.',
+              download: 'Descarga de una copia digital.',
             })[right],
         )
         .sort(),
     )
-    assert.deepEqual(
-      purchaseSummary.rights.sort(),
-      offers.length > 1
-        ? Object.entries(offer.rights)
-            .filter(([, included]) => included)
-            .map(
-              ([right]) =>
-                ({ customize: 'Personalizar', publish: 'Publicar', download: 'Descargar' })[right],
-            )
-            .sort()
-        : [],
-      'single-offer permissions appear once in the hero; distinct offers retain their permissions',
-    )
-    assert.equal(purchaseSummary.paymentBeforeComparison, true)
+    assert.equal(purchaseSummary.hasInlineComparison, false)
     await evaluate("document.querySelector('.experience-purchase-callout .p-button').click()")
-    await waitFor(
-      () =>
-        evaluate(`(() => {
-        const section = document.querySelector('#individual-license');
-        const header = document.querySelector('.public-header-shell');
-        return section && document.activeElement === section &&
-          section.getBoundingClientRect().top >= (header?.getBoundingClientRect().height || 0) - 1;
-      })()`),
-      'the hero CTA scrolls to checkout and moves focus below the sticky header',
-    )
-    await evaluate("document.querySelector('.individual-license-action .p-button').click()")
     await waitFor(
       () =>
         evaluate(
@@ -907,12 +879,13 @@ test(
       () => evaluate("Boolean(document.querySelector('.template-experience #experience-title'))"),
       'detail for payment contrast check',
     )
-    await evaluate(
-      "document.querySelector('#individual-license')?.scrollIntoView({ block: 'center', behavior: 'instant' })",
+    await waitFor(
+      () => evaluate("!!document.querySelector('.experience-purchase-callout .p-button')"),
+      'purchase action for contrast check',
     )
     const readPaymentContrast = () =>
       evaluate(`(() => {
-        const button = document.querySelector('.template-purchase-methods .p-button');
+        const button = document.querySelector('.experience-purchase-callout .p-button');
         if (!button) return null;
         const icon = button.querySelector('.p-button-icon');
         const luminance = (color) => {
@@ -925,9 +898,12 @@ test(
         const read = () => {
           const styles = getComputedStyle(button);
           const foregroundLuminance = luminance(styles.color);
-          const backgroundLuminance = luminance(styles.backgroundColor);
-          const ratio = (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
-            (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+          const colors = styles.backgroundImage.match(/rgba?\\([^)]+\\)/g) || [styles.backgroundColor];
+          const ratio = Math.min(...colors.map((color) => {
+            const backgroundLuminance = luminance(color);
+            return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+              (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+          }));
           const iconColor = icon ? getComputedStyle(icon).color : styles.color;
           return { foreground: styles.color, background: styles.backgroundColor, iconColor, contrast: ratio };
         };
@@ -938,7 +914,7 @@ test(
         return { active, inactive };
       })()`)
     const lightContrast = await readPaymentContrast()
-    assert.ok(lightContrast, 'Laravel payment methods should render for the light theme check')
+    assert.ok(lightContrast, 'the purchase action should render for the light theme check')
     await evaluate("document.querySelector('.public-theme')?.click()")
     await waitFor(() => evaluate("document.documentElement.dataset.theme === 'dark'"), 'dark theme')
     const darkContrast = await readPaymentContrast()

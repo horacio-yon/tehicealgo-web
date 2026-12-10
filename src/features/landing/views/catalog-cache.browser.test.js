@@ -257,15 +257,23 @@ test(
     assert.equal(await evaluate(`${premiumCard}.innerText.includes('S/ 19')`), true)
     assert.equal(
       await evaluate(
-        "document.querySelector('.public-header .public-currencies [aria-pressed=true]').textContent.trim()",
+        "document.querySelector('.public-header .public-currency-select [role=combobox]').textContent.trim()",
       ),
       'PEN',
     )
     await evaluate(
       `[...document.querySelectorAll('.public-header .public-languages:not(.public-currencies) button')].find(button => button.getAttribute('aria-pressed') === 'false').click()`,
     )
+    await evaluate("document.querySelector('.public-header .public-currency-select').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelectorAll('.public-currency-overlay [role=option]').length === 2",
+        ),
+      'currency options',
+    )
     await evaluate(
-      "document.querySelector('.public-header .public-currencies button:last-child').click()",
+      "document.querySelector('.public-currency-overlay [role=option]:last-child').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))",
     )
     const firstCatalogRequestCount = catalogRequestCount()
 
@@ -479,6 +487,7 @@ test(
       'cached premium detail',
     )
     await waitFor(() => offerPrice('20'), 'fresh quote after reopening')
+    await evaluate("document.querySelector('.experience-purchase-callout .p-button').click()")
     offerRevision = 2
     await evaluate(`document.querySelector('${hostedButton}').click()`)
     await waitFor(() => offerPrice('21'), 'the changed offer')

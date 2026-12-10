@@ -342,7 +342,17 @@ test(
       'keyboard advances the rail',
     )
     const restoredLeft = await evaluate(`document.querySelector("${landing}").scrollLeft`)
-    await evaluate("document.querySelector('.public-header .public-currencies button').click()")
+    await evaluate("document.querySelector('.public-header .public-currency-select').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelectorAll('.public-currency-overlay [role=option]').length === 2",
+        ),
+      'currency options',
+    )
+    await evaluate(
+      "document.querySelector('.public-currency-overlay [role=option]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))",
+    )
     const firstVisibleCard = await evaluate(`(() => {
       const row = document.querySelector("${landing}");
       const rowBox = row.getBoundingClientRect();

@@ -3,6 +3,7 @@ import { defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { catalogService } from '@/shared/services/catalog.js'
+import { useAuthStore } from '@/shared/stores/auth.js'
 import HomeCollectionCoverflow from '@/features/landing/components/HomeCollectionCoverflow.vue'
 import HowItWorksSection from '@/features/landing/components/HowItWorksSection.vue'
 import HomePlansPromo from '@/features/landing/components/HomePlansPromo.vue'
@@ -19,6 +20,7 @@ defineProps({
 })
 const { t } = useLocale()
 const route = useRoute()
+const auth = useAuthStore()
 const templates = ref([])
 const howSection = ref(null)
 const loading = ref(true)
@@ -70,6 +72,14 @@ async function load() {
   }
 }
 onMounted(load)
+watch(
+  () => auth.user?.id,
+  (userId, previousId) => {
+    if (userId === previousId) return
+    templates.value = []
+    void load()
+  },
+)
 onUnmounted(() => {
   disposed = true
   requestSequence++

@@ -1,9 +1,17 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
+import { useTheme } from '@/core/theme.js'
 import ChristmasSnowflakes from './ChristmasSnowflakes.vue'
 import './christmas.css'
 
 const { t } = useLocale()
+const { theme } = useTheme()
+const lightArtwork = import.meta.env.VITE_CHRISTMAS_LIGHT_HERO_URL?.trim()
+const lightArtworkFailed = ref(false)
+const activeImage = computed(() =>
+  theme.value === 'light' && !lightArtworkFailed.value ? lightArtwork : null,
+)
 </script>
 
 <template>
@@ -11,7 +19,15 @@ const { t } = useLocale()
     <div class="christmas-artwork__aura" data-parallax-layer="far" aria-hidden="true"></div>
     <ChristmasSnowflakes />
 
-    <div class="christmas-paper-scene" data-parallax-layer="mid">
+    <img
+      v-if="activeImage"
+      class="christmas-artwork__image"
+      :src="activeImage"
+      alt=""
+      fetchpriority="high"
+      @error="lightArtworkFailed = true"
+    />
+    <div v-show="!activeImage" class="christmas-paper-scene" data-parallax-layer="mid">
       <div class="christmas-envelope" data-hero-envelope aria-hidden="true">
         <div class="christmas-envelope__back"></div>
         <svg class="christmas-envelope__body" viewBox="0 0 640 260" preserveAspectRatio="none">

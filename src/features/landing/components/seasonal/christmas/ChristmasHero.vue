@@ -175,7 +175,7 @@ onUnmounted(() => {
     <div class="christmas-hero__inner public-container">
       <div class="christmas-hero__copy">
         <span class="gift-kicker christmas-hero__kicker">
-          <i aria-hidden="true"></i>{{ t('seasonal.christmas.heroEyebrow') }}
+          <span aria-hidden="true">✦</span>{{ t('seasonal.christmas.heroEyebrow') }}
         </span>
         <h1 id="christmas-hero-title" class="public-title christmas-hero__title">
           {{ t('seasonal.christmas.heroTitle') }}
@@ -184,13 +184,12 @@ onUnmounted(() => {
         <p>{{ t('seasonal.christmas.heroIntro') }}</p>
         <div class="gift-actions christmas-hero__actions">
           <a class="gift-button christmas-hero__primary" href="/catalog">
-            {{ t('gifts.explore') }} <span aria-hidden="true">↗</span>
+            {{ t('seasonal.christmas.heroExplore') }} <span aria-hidden="true">→</span>
           </a>
           <a class="gift-text-link christmas-hero__secondary" href="#how">
             {{ t('gifts.how') }} <span aria-hidden="true">↓</span>
           </a>
         </div>
-        <small>{{ t('seasonal.christmas.heroNote') }}</small>
       </div>
       <ChristmasHeroArtwork />
     </div>
