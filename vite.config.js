@@ -12,9 +12,29 @@ export default defineConfig({
   },
   plugins: [vue()],
   server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+
+    allowedHosts: ['tehicealgo.test', '.trycloudflare.com'],
+
+    hmr: {
+      protocol: 'wss',
+      clientPort: 443,
+    },
+
     proxy: {
-      '/api': 'http://localhost:8000',
-      '/sanctum': 'http://localhost:8000',
+      '/api': {
+        target: 'https://api.tehicealgo.test',
+        changeOrigin: true,
+        secure: false,
+      },
+
+      '/sanctum': {
+        target: 'https://api.tehicealgo.test',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 })
