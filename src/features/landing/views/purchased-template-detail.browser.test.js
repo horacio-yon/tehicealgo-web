@@ -1,0 +1,620 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createBrowserViteServer } from '../../../../tests/vite.js'
+import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
+
+test(
+  'gift detail adapts the purchase, access and gallery states across viewport sizes',
+  { timeout: 90_000 },
+  async (context) => {
+    const browser = await openChromiumPage(context)
+    if (!browser) return
+    const { send, evaluate } = browser
+    const vite = await createBrowserViteServer(context, {
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+    })
+    await vite.listen()
+    const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
+    const template = {
+      id: 91,
+      name: 'Purchased gift',
+      slug: 'purchased-gift',
+      description: 'A gift already acquired by this user.',
+      is_premium: true,
+      catalog_access: 'purchased',
+      rights: {
+        preview: true,
+        customize: true,
+        publish: true,
+        download: true,
+        purchased: true,
+        content_ready: true,
+      },
+      prices: [{ id: 501, amount_minor: 1000, currency: 'PEN', rights: { customize: true } }],
+      category: null,
+      tags: [],
+      capabilities: { product_details: true, anonymous_guest_create: false },
+      thumbnail: { status: 'missing', url: null },
+      cover: null,
+    }
+    await send('Page.enable')
+    await send('Runtime.enable')
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `
+        const fixture = new URLSearchParams(location.search);
+        const scenario = fixture.get('scenario') || 'purchased';
+        const currency = fixture.get('currency') || 'PEN';
+        localStorage.setItem('manage-template.locale', fixture.get('locale') || 'es');
+        localStorage.setItem('manage-template.theme', fixture.get('theme') || 'light');
+        localStorage.setItem('manage-template.commercial-currency', currency);
+        const gift = ${JSON.stringify(template)};
+        if (scenario === 'purchased-limited') {
+          gift.rights = {
+            preview: true,
+            customize: false,
+            publish: false,
+            download: true,
+            purchased: true,
+            content_ready: true,
+          };
+        }
+        if (scenario !== 'purchased' && scenario !== 'purchased-limited') {
+          gift.catalog_access = scenario === 'included' ? 'included' : 'premium';
+          gift.name = 'A very long personalized gift for someone special';
+          gift.description = 'A special gift to share with your favorite person, wherever they are.';
+          gift.cover = { url: location.origin + '/codea-con-horacio.jpg' };
+          if (scenario === 'gallery') gift.thumbnail = { status: 'ready', url: location.origin + '/email-brand-gift.png' };
+        }
+        const nativeFetch = window.fetch.bind(window);
+        window.__checkoutPostCount = 0;
+        window.fetch = (request, ...options) => {
+          const url = new URL(typeof request === 'string' ? request : request.url, location.href);
+          const path = url.pathname;
+          const method = options[0]?.method || 'GET';
+          const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }));
+          if (path === '/api/v1/auth/me' && fixture.has('guest')) return reply({ message: 'Unauthenticated' }, 401);
+          if (path === '/api/v1/auth/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
+          if (path === '/api/v1/workspace/overview') return reply({ data: {
+            profile: { plan: 'free', roles: [] }, metrics: {}, capabilities: {},
+          }});
+          if (path === '/api/v1/categories') return reply({ data: [] });
+          if (path === '/api/v1/tags') return reply({ data: [] });
+          if (path === '/api/v1/plans/availability') return reply({ available: false });
+          if (path === '/api/v1/templates/purchased-gift') return reply({ data: gift });
+          if (path === '/api/v1/templates/purchased-gift/experience' && scenario === 'error')
+            return reply({ message: 'Fixture unavailable' }, 503);
+          if (path === '/api/v1/templates/purchased-gift/experience') return reply({ data: {
+            template: gift,
+            template_features: [], plans: [],
+          }});
+          if (path === '/api/v1/templates/purchased-gift/purchase-offers') return reply({ data: {
+            purchase_offers: [{
+              template_price_id: 501,
+              amount_minor: 1000,
+              currency,
+              offer_version: '${'a'.repeat(64)}',
+              rights: { customize: true, publish: true, download: true },
+              payment_methods: scenario === 'unavailable'
+                ? []
+                : scenario === 'hosted-mercadopago-paypal'
+                  ? [
+                      { key: 'card', provider: 'mercadopago' },
+                      { key: 'paypal', provider: 'paypal' },
+                    ]
+                  : ['hosted-mercadopago', 'hosted-mercadopago-usd'].includes(scenario)
+                  ? [{ key: 'card', provider: 'mercadopago' }]
+                  : scenario === 'yape-direct'
+                    ? [{ key: 'yape', provider: 'mercadopago' }]
+                    : currency === 'USD'
+                      ? [{ key: 'paypal', provider: 'paypal' }]
+                      : [{ key: 'card', provider: 'culqi' }],
+            }],
+          }});
+          if (path.endsWith('/attempts') && method === 'POST') {
+            window.__checkoutPostCount++;
+            return reply({ message: 'The purchased template must not start another payment.' }, 422);
+          }
+          return path.startsWith('/api/v1/') ? reply({ data: [] }) : nativeFetch(request, ...options);
+        };
+      `,
+    })
+    await send('Page.navigate', { url: origin + '/catalog?template=purchased-gift' })
+
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.experience-hero h1')?.textContent.includes('Purchased gift')",
+        ),
+      'purchased template details',
+    )
+    const illustrationWidths = await evaluate(`Promise.all(
+      [...document.querySelectorAll('.experience-gift-decoration, .experience-enjoy-box')].map((image) => {
+        image.loading = 'eager'
+        return image.decode().then(() => image.naturalWidth)
+      }),
+    )`)
+    assert.deepEqual(illustrationWidths, [1312, 1536])
+
+    const details = await evaluate(`(() => ({
+      seal: document.querySelector('.template-experience-access-badge')?.innerText.trim(),
+      calloutButtons: [...document.querySelectorAll('.experience-purchased-copy button')].map((button) => button.innerText.trim()),
+      title: document.querySelector('.experience-purchased-copy h2')?.textContent.trim(),
+      enabled: document.querySelector('.experience-purchased-enabled')?.textContent.trim(),
+      methods: document.querySelectorAll('.template-purchase-methods, .individual-license-list').length,
+      includesIllustration: document.querySelector('.experience-gift-decoration')?.getAttribute('src'),
+      includesObjectFit: getComputedStyle(document.querySelector('.experience-gift-decoration')).objectFit,
+      giftIllustration: document.querySelector('.experience-purchased-visual img')?.getAttribute('src'),
+      purchasedBadgeIsFirst: document.querySelector('.experience-purchased-card')?.firstElementChild
+        ?.classList.contains('template-experience-access-badge'),
+      giftWidth: document.querySelector('.experience-purchased-visual img')
+        ? Number.parseFloat(getComputedStyle(document.querySelector('.experience-purchased-visual img')).width)
+        : null,
+      accessCardHeight: document.querySelector('.experience-purchased-card')
+        ? document.querySelector('.experience-purchased-card').getBoundingClientRect().height
+        : null,
+      accessCardMinHeight: document.querySelector('.experience-purchased-card')
+        ? getComputedStyle(document.querySelector('.experience-purchased-card')).minHeight
+        : null,
+      giftAnimation: document.querySelector('.experience-purchased-visual img')
+        ? getComputedStyle(document.querySelector('.experience-purchased-visual img')).animationName
+        : null,
+      enjoyArtAnimation: document.querySelector('.experience-enjoy-box')
+        ? getComputedStyle(document.querySelector('.experience-enjoy-box')).animationName
+        : null,
+      enjoyIllustration: document.querySelector('.experience-enjoy-box')?.getAttribute('src'),
+      enjoyObjectFit: getComputedStyle(document.querySelector('.experience-enjoy-box')).objectFit,
+      legacyEnjoyDecorations: document.querySelectorAll('.experience-enjoy-ribbon, .experience-enjoy-sparkle').length,
+      enjoyNumberCount: document.querySelectorAll('.experience-enjoy-step .experience-step-icon > span').length,
+      connectors: document.querySelectorAll('.experience-enjoy-connector').length,
+      connectorWidth: document.querySelector('.experience-enjoy-connector')
+        ? document.querySelector('.experience-enjoy-connector').getBoundingClientRect().width
+        : 0,
+      stepLabels: [...document.querySelectorAll('.experience-steps--purchased .experience-enjoy-step strong')].map((node) => node.textContent.trim()),
+      features: [...document.querySelectorAll('.experience-highlights strong')].map((node) => node.textContent.trim()),
+      purchasePostCount: window.__checkoutPostCount,
+    }))()`)
+    assert.equal(details.seal, 'Comprado')
+    assert.deepEqual(details.calloutButtons, ['Ir a Mis compras'])
+    assert.equal(details.title, '¡Ya tienes acceso!')
+    assert.equal(details.enabled, 'Acceso habilitado')
+    assert.equal(details.includesIllustration, '/gift-detail/gift-box-includes.webp')
+    assert.equal(details.includesObjectFit, 'contain')
+    assert.equal(details.giftIllustration, '/gift-detail/open-gift-box.webp')
+    assert.equal(details.purchasedBadgeIsFirst, true)
+    assert.ok(details.giftWidth <= 180)
+    assert.equal(details.accessCardMinHeight, '0px')
+    assert.ok(details.accessCardHeight < 450)
+    assert.equal(details.giftAnimation, 'none')
+    assert.equal(details.enjoyArtAnimation, 'none')
+    assert.equal(details.enjoyIllustration, '/gift-detail/gift-enjoy-composition.webp')
+    assert.equal(details.enjoyObjectFit, 'contain')
+    assert.equal(details.legacyEnjoyDecorations, 0)
+    assert.equal(details.enjoyNumberCount, 0)
+    assert.equal(details.connectors, 2)
+    assert.ok(details.connectorWidth >= 20)
+    assert.deepEqual(details.stepLabels, ['Abre', 'Personaliza', 'Comparte'])
+    assert.equal(details.features.length, 3)
+    assert.equal(details.methods, 0)
+    assert.equal(details.purchasePostCount, 0)
+
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=purchased-limited',
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.experience-purchased-card') && document.querySelector('.experience-steps--purchased'))",
+        ),
+      'purchased rights are rendered from the authenticated catalog payload',
+    )
+    const limitedAccess = await evaluate(`(() => ({
+      features: document.querySelectorAll('.experience-highlights li').length,
+      steps: [...document.querySelectorAll('.experience-steps--purchased .experience-enjoy-step strong')].map((node) => node.textContent.trim()),
+    }))()`)
+    assert.equal(limitedAccess.features, 1)
+    assert.deepEqual(limitedAccess.steps, ['Abre'])
+
+    await evaluate("document.querySelector('.experience-purchased-copy button').click()")
+    await waitFor(
+      () => evaluate("location.pathname === '/dashboard/purchases'"),
+      'purchased gift action opens My purchases',
+    )
+
+    const captures = process.env.GIFT_DETAIL_CAPTURES
+    if (captures) await mkdir(captures, { recursive: true })
+    for (const [width, theme, locale] of [
+      [1440, 'light', 'es'],
+      [1024, 'dark', 'en'],
+      [768, 'light', 'es'],
+      [430, 'dark', 'en'],
+      [390, 'light', 'es'],
+      [375, 'dark', 'en'],
+      [320, 'light', 'es'],
+    ]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 1050,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      })
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario: 'purchased', theme, locale }),
+      })
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('.experience-purchased-card'))"),
+        'purchased access state at ' + width,
+      )
+      const enjoymentImageLoaded = await evaluate(`(() => {
+        const image = document.querySelector('.experience-enjoy-box')
+        image.loading = 'eager'
+        image.scrollIntoView({ block: 'center' })
+        return image.decode().then(() => image.naturalWidth > 0)
+      })()`)
+      assert.equal(enjoymentImageLoaded, true)
+      const purchasedLayout = await evaluate(`(() => ({
+        viewport: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        hasPurchase: Boolean(document.querySelector('.experience-purchase-price, .experience-payment-labels, #individual-license')),
+        accessCard: (() => {
+          const card = document.querySelector('.experience-purchased-card');
+          const style = getComputedStyle(card);
+          const children = [...card.children];
+          const naturalHeight = children.reduce((sum, child) => sum + child.getBoundingClientRect().height, 0)
+            + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+            + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth)
+            + Number.parseFloat(style.rowGap) * Math.max(0, children.length - 1);
+          return {
+            height: card.getBoundingClientRect().height,
+            minHeight: style.minHeight,
+            naturalHeight,
+          };
+        })(),
+        theme: document.documentElement.getAttribute('data-theme'),
+        hasEnjoySteps: document.querySelectorAll('.experience-steps--purchased .experience-enjoy-step').length,
+        sectionColumns: getComputedStyle(document.querySelector('.experience-steps--purchased')).gridTemplateColumns.split(' ').length,
+        introDisplay: getComputedStyle(document.querySelector('.experience-enjoy-intro')).display,
+        introColumns: getComputedStyle(document.querySelector('.experience-enjoy-intro')).gridTemplateColumns.split(' ').length,
+        introChildren: [...document.querySelector('.experience-enjoy-intro').children].map((node) => node.className),
+        decorativeSparkle: Boolean(document.querySelector('.experience-enjoy-heading-sparkle')),
+        illustrationObjectFit: getComputedStyle(document.querySelector('.experience-enjoy-box')).objectFit,
+        artCentered: (() => {
+          const intro = document.querySelector('.experience-enjoy-intro').getBoundingClientRect();
+          const art = document.querySelector('.experience-enjoy-art').getBoundingClientRect();
+          return Math.abs((intro.left + intro.right) / 2 - (art.left + art.right) / 2) < 2;
+        })(),
+        verticalDivider: getComputedStyle(document.querySelector('.experience-enjoy-intro')).borderInlineEndStyle !== 'none',
+        horizontalDivider: getComputedStyle(document.querySelector('.experience-enjoy-intro')).borderBottomStyle !== 'none',
+        stepColumns: getComputedStyle(document.querySelector('.experience-enjoy-steps')).gridTemplateColumns.split(' ').length,
+        stepTextFits: [...document.querySelectorAll('.experience-enjoy-step > div')].every((node) => node.scrollWidth <= node.clientWidth + 1),
+        firstStep: (() => {
+          const step = document.querySelector('.experience-enjoy-step');
+          const icon = step.querySelector('.experience-step-icon').getBoundingClientRect();
+          const copy = step.querySelector(':scope > div').getBoundingClientRect();
+          return {
+            display: getComputedStyle(step).display,
+            textAlign: getComputedStyle(step).textAlign,
+            iconLeft: icon.left,
+            copyLeft: copy.left,
+            iconRight: icon.right,
+          };
+        })(),
+      }))()`)
+      assert.ok(purchasedLayout.documentWidth <= purchasedLayout.viewport)
+      assert.equal(purchasedLayout.hasPurchase, false)
+      assert.equal(purchasedLayout.accessCard.minHeight, '0px')
+      assert.ok(
+        Math.abs(purchasedLayout.accessCard.height - purchasedLayout.accessCard.naturalHeight) <= 1,
+      )
+      if (width === 1440 || width === 390) assert.ok(purchasedLayout.accessCard.height < 450)
+      assert.equal(purchasedLayout.hasEnjoySteps, 3)
+      assert.equal(purchasedLayout.sectionColumns, width > 1080 ? 2 : 1)
+      assert.equal(purchasedLayout.stepColumns, width >= 390 ? 3 : 1)
+      assert.equal(purchasedLayout.stepTextFits, true)
+      assert.equal(purchasedLayout.decorativeSparkle, true)
+      assert.equal(purchasedLayout.illustrationObjectFit, 'contain')
+      if (width <= 700) {
+        assert.equal(purchasedLayout.introDisplay, 'flex')
+        assert.deepEqual(purchasedLayout.introChildren, [
+          'experience-enjoy-art',
+          'experience-enjoy-copy',
+        ])
+        assert.equal(purchasedLayout.artCentered, true)
+        assert.equal(purchasedLayout.verticalDivider, false)
+        assert.equal(purchasedLayout.horizontalDivider, true)
+      } else if (width <= 1080) {
+        assert.equal(purchasedLayout.introColumns, 2)
+        assert.equal(purchasedLayout.verticalDivider, false)
+        assert.equal(purchasedLayout.horizontalDivider, true)
+      } else {
+        assert.equal(purchasedLayout.introColumns, 2)
+        assert.equal(purchasedLayout.verticalDivider, true)
+        assert.equal(purchasedLayout.horizontalDivider, false)
+      }
+      if (width < 390) {
+        assert.equal(purchasedLayout.firstStep.display, 'grid')
+        assert.equal(purchasedLayout.firstStep.textAlign, 'start')
+        assert.ok(purchasedLayout.firstStep.copyLeft >= purchasedLayout.firstStep.iconRight)
+      }
+      if (captures) {
+        if (width === 1440 || width === 390) {
+          const cardClip = await evaluate(`(() => {
+            const card = document.querySelector('.experience-purchased-card');
+            card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+            const { x, top, width, height } = card.getBoundingClientRect();
+            return { x, y: top + scrollY, width, height, scale: 1 }
+          })()`)
+          const { data: cardData } = await send('Page.captureScreenshot', {
+            format: 'png',
+            captureBeyondViewport: true,
+            clip: cardClip,
+          })
+          await writeFile(
+            join(
+              captures,
+              width === 1440 ? 'purchased-card-desktop.png' : 'purchased-card-mobile.png',
+            ),
+            Buffer.from(cardData, 'base64'),
+          )
+        }
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.experience-steps--purchased').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(captures, 'enjoy-' + theme + '-' + locale + '-' + width + '.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
+    }
+
+    for (const [index, width] of [1920, 1440, 1280, 1024, 768, 430, 390, 375, 320].entries()) {
+      const theme = index % 2 ? 'dark' : 'light'
+      const currency = index % 2 ? 'USD' : 'PEN'
+      const locale = index % 2 ? 'en' : 'es'
+      const scenario = index % 3 === 0 || width === 1440 ? 'gallery' : 'single'
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 1050,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      })
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario, theme, currency, locale }) +
+          (index % 2 ? '&guest' : ''),
+      })
+      await waitFor(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('.experience-safe-payment') && document.querySelector('.experience-art img')?.naturalWidth)",
+          ),
+        'purchase summary at ' + width,
+      )
+      const layout = await evaluate(`(() => ({
+        viewport: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        columns: getComputedStyle(document.querySelector('.experience-hero')).gridTemplateColumns.split(' ').length,
+        images: document.querySelectorAll('.public-template-artwork-gallery button').length,
+        providers: [...document.querySelectorAll('.experience-payment-labels li')].map(item => item.dataset.brand),
+        cardsAccepted: document.querySelector('.experience-cards-accepted')?.textContent.trim() || null,
+        compareInline: Boolean(document.querySelector('.plan-picker, .plan-benefits-section')),
+        steps: document.querySelectorAll('.experience-steps li').length,
+      }))()`)
+      assert.ok(layout.documentWidth <= layout.viewport, 'overflow at ' + width)
+      assert.equal(layout.columns, width > 1080 ? 3 : width > 700 ? 2 : 1)
+      assert.equal(layout.images, scenario === 'gallery' ? 2 : 0)
+      assert.deepEqual(layout.providers, currency === 'USD' ? ['paypal'] : [])
+      assert.equal(layout.cardsAccepted, currency === 'PEN' ? 'Tarjetas de crédito y débito' : null)
+      assert.equal(layout.compareInline, false)
+      assert.equal(layout.steps, 3)
+      assert.equal(
+        await evaluate("document.querySelectorAll('.experience-purchase-price').length"),
+        1,
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelector('.experience-commerce > .experience-legal') !== null",
+        ),
+        false,
+      )
+      if (width === 1920 || width === 390) {
+        assert.equal(
+          await evaluate("getComputedStyle(document.querySelector('#individual-license')).display"),
+          'none',
+        )
+        const button =
+          width === 390 ? '.experience-mobile-buy' : '.experience-purchase-callout button'
+        await evaluate('document.querySelector(' + JSON.stringify(button) + ').click()')
+        await waitFor(
+          () => evaluate("document.activeElement?.id === 'individual-license'"),
+          'focused checkout',
+        )
+        assert.equal(
+          await evaluate(
+            "document.querySelector('.experience-commerce #individual-license') !== null",
+          ),
+          true,
+        )
+        assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+        await evaluate("scrollTo({ top: 0, behavior: 'instant' })")
+      }
+
+      if (scenario === 'gallery') {
+        await evaluate(
+          "document.querySelectorAll('.public-template-artwork-gallery button')[1].click()",
+        )
+        assert.equal(
+          await evaluate(
+            "document.querySelector('.experience-art .public-template-artwork-trigger img').src.endsWith('/email-brand-gift.png')",
+          ),
+          true,
+        )
+        await evaluate(
+          "document.querySelector('.experience-art .public-template-artwork-trigger').click()",
+        )
+        await waitFor(
+          () => evaluate("!!document.querySelector('.public-template-artwork-viewer-image')"),
+          'image viewer',
+        )
+        await send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'Escape',
+          code: 'Escape',
+          windowsVirtualKeyCode: 27,
+        })
+        await waitFor(
+          () => evaluate("!document.querySelector('.public-template-artwork-viewer-image')"),
+          'viewer closed',
+        )
+        await evaluate("document.querySelector('.public-template-artwork-gallery button').click()")
+      }
+      if (captures && [1920, 1440, 1024, 768, 430, 390, 375, 320].includes(width)) {
+        await evaluate('document.fonts.ready.then(() => true)')
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.template-experience').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(captures, 'detail-' + theme + '-' + width + '.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
+    }
+
+    for (const [scenario, currency, expectedBrands, cardsAccepted, locale = 'es'] of [
+      ['hosted-mercadopago', 'PEN', ['mercadopago', 'yape'], 'Tarjetas de crédito y débito'],
+      [
+        'hosted-mercadopago-paypal',
+        'PEN',
+        ['mercadopago', 'yape', 'paypal'],
+        'Tarjetas de crédito y débito',
+      ],
+      ['hosted-mercadopago-usd', 'USD', ['mercadopago'], 'Credit and debit cards', 'en'],
+      ['yape-direct', 'PEN', ['mercadopago', 'yape'], null],
+      ['single', 'USD', ['paypal'], null],
+      ['single', 'PEN', [], 'Tarjetas de crédito y débito'],
+    ]) {
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario, currency, locale }),
+      })
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+        'payment brands for ' + scenario + ' in ' + currency,
+      )
+      const paymentMethods = await evaluate(`(() => ({
+        brands: [...document.querySelectorAll('.experience-payment-labels li')].map(item => item.dataset.brand),
+        cardsAccepted: document.querySelector('.experience-cards-accepted')?.textContent.trim() || null,
+      }))()`)
+      assert.deepEqual(paymentMethods.brands, expectedBrands)
+      assert.equal(paymentMethods.cardsAccepted, cardsAccepted)
+      if (captures && scenario === 'hosted-mercadopago') {
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(captures, 'payment-methods-mercadopago-pen.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
+    }
+
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=single&guest',
+    })
+    await waitFor(
+      () => evaluate("!!document.querySelector('.experience-safe-payment')"),
+      'guest purchase summary',
+    )
+    assert.equal(await evaluate("!!document.querySelector('#individual-license')"), false)
+    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          "location.pathname === '/login' && new URLSearchParams(location.search).get('redirect') === '/catalog?template=purchased-gift'",
+        ),
+      'sign-in with return path',
+    )
+
+    for (const scenario of ['included', 'unavailable', 'error']) {
+      await send('Page.navigate', {
+        url: origin + '/catalog?template=purchased-gift&scenario=' + scenario,
+      })
+      const selector =
+        scenario === 'included'
+          ? '.experience-commerce [role=status]'
+          : scenario === 'unavailable'
+            ? '.experience-offer-note'
+            : '.experience-message'
+      await waitFor(
+        () => evaluate('Boolean(document.querySelector(' + JSON.stringify(selector) + '))'),
+        scenario,
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.template-experience')?.getAttribute('aria-busy') === 'false'",
+          ),
+        'loaded ' + scenario,
+      )
+      assert.equal(
+        await evaluate(
+          "!!document.querySelector('.experience-safe-payment, .experience-payment-labels')",
+        ),
+        false,
+      )
+      if (scenario === 'included') {
+        assert.equal(await evaluate("!!document.querySelector('#individual-license')"), false)
+        assert.equal(
+          await evaluate("!!document.querySelector('.experience-purchased-card')"),
+          false,
+        )
+        assert.equal(
+          await evaluate(
+            "document.querySelector('.experience-purchase-callout .experience-gift-badge')?.textContent.includes('Incluido')",
+          ),
+          true,
+        )
+        assert.equal(
+          await evaluate("document.querySelector('.experience-purchase-callout button').innerText"),
+          'Mis plantillas',
+        )
+      }
+    }
+  },
+)
