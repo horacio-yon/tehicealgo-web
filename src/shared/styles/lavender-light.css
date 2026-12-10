@@ -1,0 +1,537 @@
+/* C2 Lavanda Suave. PrimeVue and the public shell share the same light surfaces. */
+html[data-theme='light'] {
+  --public-bg: #f8f3fc;
+  --public-surface: #fff;
+  --public-soft: #f0e4fc;
+  --public-border: #e4d3f0;
+  --public-control-border: #9b7eb2;
+  --public-text: #301545;
+  --public-body-ink: #493653;
+  --public-muted: #6f5f7b;
+  --public-accent: #8535b5;
+  --public-accent-hover: #63268d;
+  --public-lavender: #a66cd4;
+  --public-lavender-wash: #f5ebfc;
+  --public-nav-surface: #e9d5fa;
+  --public-rose-glow: #f3c4e2;
+  --public-gold: #805112;
+  --public-gold-detail: #e4b85f;
+  --public-christmas-champagne: #fff0d5;
+  --public-platinum: #664c89;
+  --public-art-lilac: var(--public-soft);
+  --public-art-lilac-ink: var(--public-accent-hover);
+  --public-action-start: #943fbe;
+  --public-action: linear-gradient(135deg, var(--public-action-start), var(--public-accent));
+  --public-action-hover: linear-gradient(135deg, var(--public-accent), var(--public-accent-hover));
+  --public-halo: color-mix(in srgb, var(--public-lavender) 24%, transparent);
+  --public-glow: color-mix(in srgb, var(--public-rose-glow) 34%, transparent);
+  --public-shadow-ink: color-mix(in srgb, var(--public-accent-hover) 17%, transparent);
+  --public-card-shadow: 0 5px 16px -8px var(--public-shadow-ink);
+  --public-float-shadow:
+    0 10px 26px -10px var(--public-shadow-ink), 0 2px 5px var(--public-shadow-ink);
+  --public-action-shadow: 0 8px 16px -9px var(--public-accent-hover);
+  --public-wash:
+    radial-gradient(ellipse at 78% 35%, var(--public-halo), transparent 55%),
+    radial-gradient(ellipse at 24% 24%, var(--public-glow), transparent 48%),
+    linear-gradient(155deg, var(--public-lavender-wash), var(--public-bg) 88%);
+
+  --p-surface-0: var(--public-surface);
+  --p-surface-50: var(--public-lavender-wash);
+  --p-surface-100: var(--public-soft);
+  --p-surface-200: var(--public-border);
+  --p-surface-300: color-mix(in srgb, var(--public-control-border) 38%, var(--public-border));
+  --p-surface-400: var(--public-control-border);
+  --p-surface-500: #84699a;
+  --p-surface-600: var(--public-muted);
+  --p-surface-700: #5e496e;
+  --p-surface-800: var(--public-body-ink);
+  --p-surface-900: var(--public-text);
+  --p-surface-950: #241033;
+  --p-primary-50: var(--public-lavender-wash);
+  --p-primary-100: var(--public-soft);
+  --p-primary-200: var(--public-nav-surface);
+  --p-primary-300: color-mix(in srgb, var(--public-lavender) 48%, var(--public-soft));
+  --p-primary-400: var(--public-lavender);
+  --p-primary-500: var(--public-accent);
+  --p-primary-600: var(--public-accent-hover);
+  --p-primary-700: #562276;
+  --p-primary-800: #481b66;
+  --p-primary-900: var(--public-text);
+  --p-primary-950: var(--p-surface-950);
+  --p-form-field-border-color: var(--public-control-border);
+  --p-form-field-hover-border-color: var(--public-accent);
+  --p-form-field-focus-border-color: var(--public-accent);
+  --p-highlight-background: var(--public-soft);
+  --p-highlight-focus-background: var(--public-nav-surface);
+  --p-highlight-color: var(--public-accent-hover);
+  --p-highlight-focus-color: var(--public-accent-hover);
+
+  --app-page-background: var(--public-bg);
+  --app-surface-shadow: var(--public-card-shadow);
+  --app-surface-border: var(--public-border);
+}
+
+html[data-theme='light'] .public-header-shell {
+  padding-block: 10px 8px;
+  border: 0;
+  background: linear-gradient(var(--public-bg) 25%, transparent);
+  pointer-events: none;
+}
+
+html[data-theme='light'] .public-header {
+  width: min(calc(100% - 2 * clamp(10px, 3.5vw, 48px)), var(--public-max-width));
+  min-height: 62px;
+  padding-inline: clamp(13px, 3vw, 40px);
+  border: 1px solid var(--public-border);
+  border-radius: 24px;
+  background: linear-gradient(
+    135deg,
+    var(--public-soft),
+    var(--public-nav-surface) 58%,
+    var(--public-soft)
+  );
+  box-shadow: var(--public-float-shadow);
+  pointer-events: auto;
+}
+
+html[data-theme='light'] .public-header :is(.public-links a, .public-login) {
+  font-weight: 650;
+}
+
+html[data-theme='light']
+  .public-header
+  .public-links
+  a:is(:hover, [aria-current='page'], [aria-current='location']) {
+  color: var(--public-accent-hover);
+  background: color-mix(in srgb, var(--public-surface) 59%, var(--public-nav-surface));
+}
+
+html[data-theme='light'] .public-header .public-choice-group {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--public-surface) 38%, transparent);
+}
+
+html[data-theme='light'] .public-header :is(.public-theme, .public-choice-group button) {
+  color: var(--public-text);
+}
+
+html[data-theme='light'] .public-header .public-choice-group button[aria-pressed='true'] {
+  color: var(--public-accent-hover);
+  background: var(--public-surface);
+}
+
+html[data-theme='light'] .public-header .public-currency-select {
+  --p-select-background: color-mix(in srgb, var(--public-surface) 62%, var(--public-nav-surface));
+  --p-select-border-color: var(--public-control-border);
+}
+
+html[data-theme='light'] .public-header .public-language-select {
+  --p-select-background: color-mix(in srgb, var(--public-surface) 62%, var(--public-nav-surface));
+  --p-select-border-color: var(--public-control-border);
+}
+
+html[data-theme='light'] :is(.public-header, .public-footer) .brand-glass {
+  --glass-top: var(--public-action-start);
+  --glass-base: var(--public-accent-hover);
+  --glass-edge: var(--public-nav-surface);
+  --glass-edge-shade: var(--public-lavender);
+  --glass-edge-rose: var(--public-rose-glow);
+  --glass-inner-shadow: inset 0 -3px 6px var(--public-shadow-ink);
+  color: var(--public-on-accent);
+}
+
+html[data-theme='light'] :is(.public-brand, .public-footer-brand):hover .brand-glass {
+  --glass-top: var(--public-accent);
+}
+
+/* The primary treatment is shared across editorial actions, forms and checkout. */
+html[data-theme='light']
+  :is(
+    .public-login,
+    .catalog-search-row .catalog-search-button,
+    .catalog-apply-filters,
+    .home-plans .home-plans__cta,
+    .pricing-price-entry .pricing-continue-button,
+    .public-checkout-dialog .checkout-action,
+    .auth-fields .auth-submit:not(.auth-submit--secondary),
+    .p-button:not(.p-button-outlined, .p-button-text, .p-button-link, [data-p-severity])
+  ) {
+  border-color: var(--public-accent);
+  background: var(--public-action);
+  color: var(--public-on-accent);
+  box-shadow: var(--public-action-shadow);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+html[data-theme='light']
+  :is(
+    .public-login,
+    .catalog-search-row .catalog-search-button,
+    .catalog-apply-filters,
+    .home-plans .home-plans__cta,
+    .pricing-price-entry .pricing-continue-button,
+    .public-checkout-dialog .checkout-action,
+    .auth-fields .auth-submit:not(.auth-submit--secondary),
+    .p-button:not(.p-button-outlined, .p-button-text, .p-button-link, [data-p-severity])
+  ):hover:not(:disabled) {
+  border-color: var(--public-accent-hover);
+  background: var(--public-action-hover);
+  color: var(--public-on-accent);
+  box-shadow: var(--public-float-shadow);
+}
+
+html[data-theme='light'] .gift-store .gift-button {
+  background: var(--public-action) !important;
+  color: var(--public-on-accent) !important;
+  box-shadow: var(--public-action-shadow);
+}
+
+html[data-theme='light'] .gift-store .gift-button:hover {
+  background: var(--public-action-hover) !important;
+}
+
+html[data-theme='light']
+  :is(.public-layout, .auth-layout, .user-shell, .p-dialog, .public-currency-overlay)
+  :focus-visible {
+  outline-color: var(--public-accent-hover);
+}
+
+html[data-theme='light'] .gift-store {
+  background:
+    radial-gradient(ellipse at 76% 0%, var(--public-halo), transparent 31rem),
+    linear-gradient(var(--public-lavender-wash), var(--public-bg) 44rem);
+}
+
+html[data-theme='light'] .christmas-hero {
+  --christmas-hero-title-wine: #8a1e4d;
+  --christmas-hero-title-gold: #a97926;
+  border-block-color: transparent;
+  background: var(--public-wash);
+  color: var(--public-text);
+}
+
+html[data-theme='light'] .christmas-hero::before {
+  opacity: 0.52;
+  background-image:
+    radial-gradient(circle at 15% 23%, var(--public-gold-detail) 0 1px, transparent 2px),
+    radial-gradient(circle at 42% 66%, var(--public-surface) 0 1px, transparent 2px),
+    radial-gradient(circle at 76% 29%, var(--public-lavender) 0 1px, transparent 2px),
+    radial-gradient(circle at 68% 89%, var(--public-gold-detail) 0 1px, transparent 2px);
+}
+
+html[data-theme='light'] .christmas-hero::after {
+  background: radial-gradient(ellipse, var(--public-halo), transparent 70%);
+}
+
+html[data-theme='light'] :is(.gift-hero-copy, .christmas-hero__copy) .public-title {
+  color: var(--public-text);
+  font-family: var(--public-display-font);
+  font-weight: 600;
+  line-height: 1.02;
+}
+
+html[data-theme='light'] .christmas-hero__copy .christmas-hero__title {
+  color: var(--christmas-hero-title-wine);
+}
+
+html[data-theme='light'] .christmas-hero__title em {
+  color: var(--christmas-hero-title-gold);
+  text-shadow: none;
+}
+
+html[data-theme='light'] :is(.gift-hero-copy, .christmas-hero__copy) > p {
+  color: var(--public-body-ink);
+}
+
+html[data-theme='light'] .gift-hero-copy > small {
+  color: var(--public-muted);
+}
+
+html[data-theme='light'] :is(.gift-hero, .christmas-hero__copy) :is(.gift-kicker, .scene-spark) {
+  color: var(--public-gold);
+}
+
+html[data-theme='light'] .christmas-hero__kicker > span {
+  color: var(--public-gold);
+}
+
+html[data-theme='light'] .christmas-hero__secondary {
+  color: var(--public-text);
+}
+
+html[data-theme='light'] :is(.christmas-artwork__aura, .scene-orbit) {
+  background: radial-gradient(ellipse, var(--public-halo), var(--public-glow) 45%, transparent 72%);
+}
+
+html[data-theme='light'] .christmas-artwork::before {
+  background: radial-gradient(ellipse, var(--public-halo), transparent 68%);
+}
+
+html[data-theme='light'] .christmas-hero .christmas-snowflake {
+  --crystal-tint: var(--public-accent);
+  --crystal-glow: var(--public-lavender);
+  --flake-opacity: 0.48;
+}
+
+html[data-theme='light'] .scene-envelope {
+  background: linear-gradient(135deg, var(--public-nav-surface), var(--public-lavender));
+}
+
+html[data-theme='light'] .scene-sticker {
+  border-color: var(--public-gold-detail);
+  background: var(--public-christmas-champagne);
+  color: var(--public-gold);
+}
+
+html[data-theme='light'] .gift-ribbon {
+  background: linear-gradient(
+    90deg,
+    var(--public-soft),
+    var(--public-lavender-wash),
+    var(--public-soft)
+  );
+}
+
+html[data-theme='light'] .gift-collection {
+  --collection-border: var(--public-border);
+  --collection-accent: var(--public-accent);
+}
+
+html[data-theme='light'] .gift-coverflow::before {
+  background: radial-gradient(ellipse at 50% 62%, var(--public-halo), transparent 71%);
+}
+
+html[data-theme='light'] .gift-cover-card.is-current,
+html[data-theme='light'] .catalog .template-card:is(:hover, :focus-within) {
+  box-shadow: var(--public-float-shadow);
+}
+
+html[data-theme='light']
+  :is(.gift-cover-card, .catalog .template-card, .catalog .catalog-category-tile) {
+  box-shadow: var(--public-card-shadow);
+}
+
+html[data-theme='light'] .public-template-artwork-fallback {
+  background:
+    radial-gradient(ellipse at 84% 13%, var(--public-halo), transparent 63%),
+    linear-gradient(155deg, var(--public-lavender-wash), var(--public-surface));
+}
+
+html[data-theme='light'] .catalog {
+  --catalog-card-accent: var(--public-accent);
+  --catalog-card-border: var(--public-border);
+  --catalog-page-active: var(--public-accent);
+  --catalog-page-ink: var(--public-on-accent);
+}
+
+html[data-theme='light'] .catalog .catalog-editorial::before {
+  border-radius: clamp(18px, 4vw, 34px);
+  background:
+    radial-gradient(ellipse at 74% 50%, var(--public-halo), transparent 60%),
+    linear-gradient(120deg, var(--public-lavender-wash), transparent 95%);
+}
+
+html[data-theme='light'] .catalog .catalog-toolbar {
+  margin-top: 12px;
+}
+
+html[data-theme='light'] .catalog-search input {
+  border-color: var(--public-control-border);
+}
+
+html[data-theme='light'] .catalog-search input:is(:hover, :focus-visible) {
+  border-color: var(--public-accent);
+}
+
+html[data-theme='light'] .catalog .catalog-category-tile {
+  background: linear-gradient(145deg, var(--public-surface), var(--public-lavender-wash));
+}
+
+html[data-theme='light'] .catalog .catalog-category-tile:is(:hover, [aria-pressed='true']) {
+  border-color: var(--public-accent);
+  background: linear-gradient(145deg, var(--public-lavender-wash), var(--public-nav-surface));
+}
+
+html[data-theme='light'] .template-card-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+
+html[data-theme='light'] .template-card-bottom .alternate-currency,
+html[data-theme='light'] .gift-product-footer .alternate-currency {
+  width: auto;
+  min-width: 0;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--public-accent-hover);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme='light'] .template-card-bottom .alternate-currency:hover,
+html[data-theme='light'] .gift-product-footer .alternate-currency:hover {
+  background: var(--public-lavender-wash);
+}
+
+html[data-theme='light'] .template-card-detail > span {
+  background: var(--public-lavender-wash);
+}
+
+html[data-theme='light'] .how-it-works {
+  --how-paper: var(--public-lavender-wash);
+  --how-paper-strong: var(--public-soft);
+  --how-ink: var(--public-text);
+  --how-muted: var(--public-muted);
+  --how-accent: var(--public-accent);
+  --how-line: var(--public-border);
+  background:
+    radial-gradient(ellipse at 50% 59%, var(--public-halo), transparent 72%), var(--public-bg);
+}
+
+html[data-theme='light'] .how-it-works .how-step__marker span {
+  border-color: var(--public-gold-detail);
+  background: var(--public-christmas-champagne);
+  color: var(--public-text);
+  box-shadow: var(--public-card-shadow);
+}
+
+html[data-theme='light'] .how-it-works .how-scene {
+  background: radial-gradient(ellipse at 50% 36%, var(--public-surface), var(--public-soft));
+  box-shadow: var(--public-card-shadow);
+}
+
+html[data-theme='light'] .home-plans {
+  --plans-border: var(--public-border);
+  --plans-spark: var(--public-gold);
+  background: var(--public-wash);
+  box-shadow: var(--public-card-shadow);
+}
+
+html[data-theme='light'] .home-faq {
+  --faq-accent: var(--public-accent);
+}
+
+html[data-theme='light'] .home-faq .home-faq__panel[data-p-active='true'] {
+  background: var(--public-soft);
+  border-color: var(--faq-open-border);
+}
+
+html[data-theme='light'] .home-faq .home-faq__question[aria-expanded='true'] .home-faq__toggle {
+  background: var(--public-accent);
+  color: var(--public-on-accent);
+}
+
+html[data-theme='light'] .gift-final {
+  background: var(--public-wash);
+  color: var(--public-text);
+}
+
+html[data-theme='light'] .gift-final > span {
+  color: var(--public-gold);
+}
+
+html[data-theme='light'] .public-footer {
+  position: relative;
+  inset: auto;
+  padding-top: 26px;
+  border-top: 0;
+  background: linear-gradient(
+    var(--public-soft),
+    var(--public-lavender-wash) 56%,
+    var(--public-soft)
+  );
+}
+
+html[data-theme='light'] .public-footer::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(20px, 4vw, 53px);
+  background:
+    radial-gradient(ellipse 55% 87% at 12% -16%, var(--public-bg) 98%, transparent),
+    radial-gradient(ellipse 57% 114% at 82% -47%, var(--public-bg) 98%, transparent);
+  content: '';
+  pointer-events: none;
+}
+
+html[data-theme='light'] .public-footer-main {
+  border-bottom-color: var(--public-border);
+}
+
+html[data-theme='light'] .pricing-section .pricing-card {
+  background: linear-gradient(150deg, var(--public-surface) 35%, var(--public-lavender-wash));
+  box-shadow: var(--public-card-shadow);
+}
+
+html[data-theme='light'] .pricing-section .pricing-card--gold {
+  border-color: var(--public-gold-detail);
+  background: linear-gradient(150deg, var(--public-christmas-champagne), var(--public-surface) 65%);
+  box-shadow: var(--public-float-shadow);
+}
+
+html[data-theme='light'] .pricing-section .pricing-card--platinum {
+  border-color: var(--public-nav-surface);
+  background: linear-gradient(150deg, var(--public-soft), var(--public-surface) 65%);
+}
+
+html[data-theme='light'] .auth-layout .auth-story {
+  background: var(--public-wash);
+}
+
+html[data-theme='light']
+  .auth-layout
+  :is(
+    .auth-story-eyebrow,
+    .auth-story h1,
+    .auth-story-description,
+    .auth-cinema-caption,
+    .auth-cinema-progress
+  ) {
+  --public-on-callout: var(--public-text);
+  --public-callout-accent: var(--public-accent);
+}
+
+html[data-theme='light'] .auth-layout .auth-main {
+  background: var(--public-surface);
+}
+
+html[data-theme='light'] .user-shell :is(.workspace-template-card, .admin-surface) {
+  box-shadow: var(--public-card-shadow);
+}
+
+@media (max-width: 900px) {
+  html[data-theme='light'] .public-layout {
+    --public-anchor-offset: 118px;
+  }
+  html[data-theme='light'] .public-header {
+    border-radius: 19px;
+  }
+}
+
+@media (max-width: 430px) {
+  html[data-theme='light'] .public-layout {
+    --public-anchor-offset: 148px;
+  }
+  html[data-theme='light'] .public-header .public-links {
+    gap: 2px;
+  }
+}
+
+@media (max-width: 359px) {
+  html[data-theme='light'] .public-layout {
+    --public-anchor-offset: 178px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='light'] :is(.public-currency-select, .public-login, .catalog-search-button) {
+    transition-duration: 0s;
+  }
+}
