@@ -69,7 +69,8 @@ test(
             const scenario = fixture.get('scenario');
             const status = scenario === 'yape-pending' ? 'pending'
               : scenario === 'manual-review' ? 'review'
-                : scenario === 'card-expired' ? 'expired' : 'failed';
+                : scenario === 'card-expired' ? 'expired'
+                  : scenario === 'template-confirmed' ? 'succeeded' : 'failed';
             const response = {
               uuid: templateAttempt || planAttempt,
               product,
@@ -78,9 +79,9 @@ test(
               provider: product === 'pass' ? 'paypal' : 'mercadopago',
               payment_method: fixture.get('method') || 'yape',
               status,
-              terminal_confirmed: ['failed', 'expired'].includes(status),
+              terminal_confirmed: ['failed', 'expired', 'succeeded'].includes(status),
               manual_review_required: scenario === 'manual-review',
-              purchase_confirmed: false,
+              purchase_confirmed: scenario === 'template-confirmed',
               capture_available: false,
               amount_minor: 1000,
               currency: 'PEN',
@@ -94,11 +95,11 @@ test(
     })
 
     const attemptUuid = '5fc2c7fb-5636-40d8-b67c-a9a9d3e6777f'
-    const navigateToReturn = async (product, scenario, method) => {
+    const navigateToReturn = async (product, scenario, method, collectionStatus = 'rejected') => {
       const query = new URLSearchParams({
         product,
         attempt: attemptUuid,
-        collection_status: 'rejected',
+        collection_status: collectionStatus,
         scenario,
         method,
       })
@@ -117,13 +118,14 @@ test(
       )
       assert.equal(
         await evaluate("new URLSearchParams(location.search).get('collection_status')"),
-        'rejected',
+        collectionStatus,
       )
       const calls = await evaluate('window.__paymentAttemptCalls')
       assert.equal(calls.at(-1).endsWith(attemptUuid), true)
     }
 
-    await navigateToReturn('template', 'yape-pending', 'yape')
+    await navigateToReturn('template', 'yape-pending', 'yape', 'approved')
+    assert.equal(await evaluate("location.pathname === '/dashboard/payment-return'"), true)
     assert.equal(
       await evaluate("document.body.innerText.includes('Consultando el estado del pago...')"),
       true,
@@ -144,6 +146,7 @@ test(
     )
     assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).status'), 'pending')
     assert.equal(await evaluate('window.__paymentPostCount'), 0)
+
     await evaluate('document.querySelector(\'a[href="/catalog?template=navidad2"]\').click()')
     await waitFor(
       () =>
@@ -158,6 +161,26 @@ test(
       'same template detail is rendered',
     )
     assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).status'), 'pending')
+    assert.equal(await evaluate('window.__paymentPostCount'), 0)
+
+    const confirmedReturn = new URLSearchParams({
+      product: 'template',
+      attempt: attemptUuid,
+      collection_status: 'rejected',
+      scenario: 'template-confirmed',
+      method: 'card',
+    })
+    await send('Page.navigate', {
+      url: origin + '/dashboard/payment-return?' + confirmedReturn,
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "location.pathname === '/catalog' && new URLSearchParams(location.search).get('template') === 'navidad2'",
+        ),
+      'Laravel-confirmed template purchase redirects to its detail despite the provider URL status',
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).purchase_confirmed'), true)
     assert.equal(await evaluate('window.__paymentPostCount'), 0)
 
     await navigateToReturn('template', 'yape-failed', 'yape')

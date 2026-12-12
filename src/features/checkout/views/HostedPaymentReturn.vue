@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useAuthStore } from '@/shared/stores/auth.js'
@@ -13,6 +13,7 @@ import {
 } from '@/shared/services/hostedCheckout.js'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const { t, locale } = useLocale()
 const busy = ref(false)
@@ -95,6 +96,15 @@ watch(
     void refresh(route.query.inspect !== '1')
   },
   { immediate: true },
+)
+watch(
+  [confirmed, templateSlug],
+  ([isConfirmed, slug]) => {
+    if (isConfirmed && route.query.product === 'template' && slug) {
+      void router.replace({ path: '/catalog', query: { template: slug } })
+    }
+  },
+  { flush: 'post' },
 )
 onBeforeUnmount(() => {
   disposed = true
