@@ -42,6 +42,7 @@ const matchingSubscriptions = computed(() =>
   props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
 )
 const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
+const templatePurchase = computed(() => props.product === 'template' && props.action === 'purchase')
 const approvalUrl = computed(() =>
   safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider),
 )
@@ -84,6 +85,14 @@ function confirmed(value) {
       : value.purchase_confirmed === true)
   )
 }
+
+const templatePurchaseState = computed(() => {
+  if (confirmed(attempt.value)) return 'confirmed'
+  if (attempt.value?.uuid) return 'attempt'
+  if (manualReviewBlocked.value) return 'review'
+  if (recoveryPending.value) return 'recovery'
+  return 'ready'
+})
 
 async function check() {
   const current = generation
@@ -350,8 +359,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="option" class="hosted-checkout" :aria-busy="busy">
-    <strong v-if="attempt?.amount_minor">{{
+  <div
+    v-if="option"
+    class="hosted-checkout"
+    :class="{ 'hosted-checkout--template-purchase': templatePurchase }"
+    :aria-busy="busy"
+  >
+    <strong v-if="attempt?.amount_minor && !templatePurchase">{{
       formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US')
     }}</strong>
     <label v-if="action !== 'purchase'">
@@ -368,66 +382,115 @@ onBeforeUnmount(() => {
       </select>
     </label>
     <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
-    <Message v-if="confirmed(attempt)" severity="success" :closable="false">{{
-      t('Your payment is confirmed and your access period is active.')
-    }}</Message>
-    <RouterLink
-      v-if="confirmed(attempt)"
-      :to="product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
-      >{{ t(product === 'template' ? 'Go to My purchases' : 'View subscription') }}</RouterLink
+    <div
+      :key="templatePurchase ? templatePurchaseState : 'shared-checkout-state'"
+      :class="
+        templatePurchase
+          ? [
+              'hosted-checkout__template-action',
+              `hosted-checkout__template-action--${templatePurchaseState}`,
+            ]
+          : 'hosted-checkout__state-content'
+      "
     >
-    <template v-else-if="attempt?.uuid">
-      <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
-        {{ t('Your checkout is ready. Complete your payment on the next page.') }}
-      </p>
-      <Message v-else severity="info" :closable="false">{{
-        t(
-          attempt.manual_review_required || attempt.status === 'review'
-            ? 'This payment needs manual review before access can be granted.'
-            : attempt.preference_retry_available === true
-              ? 'The payment page was not created. You can safely retry the same attempt.'
-              : 'Payment is pending confirmation from the provider.',
-        )
-      }}</Message>
+      <Message v-if="confirmed(attempt)" severity="success" :closable="false" role="status">
+        {{ t('Your payment is confirmed and your access period is active.') }}
+        <strong
+          v-if="templatePurchase && attempt?.amount_minor"
+          class="hosted-checkout__template-amount"
+        >
+          {{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}
+        </strong>
+      </Message>
+      <RouterLink
+        v-if="confirmed(attempt)"
+        :to="product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
+        :class="templatePurchase ? 'hosted-checkout__template-link' : undefined"
+        >{{ t(product === 'template' ? 'Go to My purchases' : 'View subscription') }}</RouterLink
+      >
+      <template v-else-if="attempt?.uuid">
+        <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
+          {{ t('Your checkout is ready. Complete your payment on the next page.') }}
+          <strong
+            v-if="templatePurchase && attempt?.amount_minor"
+            class="hosted-checkout__template-amount"
+          >
+            {{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}
+          </strong>
+        </p>
+        <Message v-else severity="info" :closable="false" role="status">
+          {{
+            t(
+              attempt.manual_review_required || attempt.status === 'review'
+                ? 'This payment needs manual review before access can be granted.'
+                : attempt.preference_retry_available === true
+                  ? 'The payment page was not created. You can safely retry the same attempt.'
+                  : 'Payment is pending confirmation from the provider.',
+            )
+          }}
+          <strong
+            v-if="templatePurchase && attempt?.amount_minor"
+            class="hosted-checkout__template-amount"
+          >
+            {{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}
+          </strong>
+        </Message>
+        <div
+          :class="
+            templatePurchase ? 'hosted-checkout__template-actions' : 'hosted-checkout__action-group'
+          "
+        >
+          <Button
+            v-if="approvalUrl"
+            as="a"
+            :href="approvalUrl"
+            :label="t(label)"
+            icon="pi pi-arrow-up-right"
+            icon-pos="right"
+            :class="
+              templatePurchase ? 'hosted-checkout__template-continue' : 'hosted-checkout__continue'
+            "
+          />
+          <Button
+            :label="t('Check payment status')"
+            :text="!!approvalUrl"
+            :loading="busy"
+            @click="check"
+          />
+          <Button
+            v-if="attempt.preference_retry_available === true"
+            :label="t('Retry the same attempt')"
+            :loading="busy"
+            :disabled="busy"
+            @click="retryHostedStart"
+          />
+        </div>
+      </template>
+      <Message v-else-if="manualReviewBlocked" severity="warn" :closable="false" role="status">
+        {{ t('This payment needs manual review before access can be granted.') }}
+      </Message>
+      <template v-else-if="recoveryPending">
+        <Message severity="info" :closable="false" role="status">
+          {{
+            t('The payment request may still be processing. Check its status before trying again.')
+          }}
+        </Message>
+        <div
+          :class="
+            templatePurchase ? 'hosted-checkout__template-actions' : 'hosted-checkout__action-group'
+          "
+        >
+          <Button :label="t('Check payment status')" :loading="busy" @click="check" />
+        </div>
+      </template>
       <Button
-        v-if="approvalUrl"
-        as="a"
-        :href="approvalUrl"
+        v-else-if="product !== 'template' || beforeStart"
         :label="t(label)"
-        icon="pi pi-arrow-up-right"
-        icon-pos="right"
-        class="hosted-checkout__continue"
-      />
-      <Button
-        :label="t('Check payment status')"
-        :text="!!approvalUrl"
         :loading="busy"
-        @click="check"
+        :disabled="!allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
+        @click="start"
       />
-      <Button
-        v-if="attempt.preference_retry_available === true"
-        :label="t('Retry the same attempt')"
-        :loading="busy"
-        :disabled="busy"
-        @click="retryHostedStart"
-      />
-    </template>
-    <Message v-else-if="manualReviewBlocked" severity="warn" :closable="false" role="status">
-      {{ t('This payment needs manual review before access can be granted.') }}
-    </Message>
-    <template v-else-if="recoveryPending">
-      <Message severity="info" :closable="false">{{
-        t('The payment request may still be processing. Check its status before trying again.')
-      }}</Message>
-      <Button :label="t('Check payment status')" :loading="busy" @click="check" />
-    </template>
-    <Button
-      v-else-if="product !== 'template' || beforeStart"
-      :label="t(label)"
-      :loading="busy"
-      :disabled="!allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
-      @click="start"
-    />
+    </div>
     <PurchaseLegalNotice v-if="product === 'pass'" kind="plan" />
   </div>
 </template>
@@ -439,6 +502,61 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 0.75rem;
   max-width: 100%;
+}
+.hosted-checkout--template-purchase {
+  width: 100%;
+  --hosted-checkout-state-duration: 160ms;
+}
+.hosted-checkout__state-content,
+.hosted-checkout__action-group {
+  display: contents;
+}
+.hosted-checkout__template-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 8px 12px;
+  width: 100%;
+  /* Reserve room for the pending message and both payment actions. */
+  min-height: 165px;
+  animation: hosted-checkout-state-in var(--hosted-checkout-state-duration, 160ms) ease both;
+}
+.hosted-checkout__template-action > .p-message,
+.hosted-checkout__template-action > .hosted-checkout__next-step {
+  flex: 1 1 12rem;
+  max-width: none;
+  margin: 0;
+}
+.hosted-checkout__template-action--ready > .p-button {
+  width: 100%;
+  min-height: 50px;
+}
+.hosted-checkout__template-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.hosted-checkout__template-continue {
+  min-height: 44px;
+  white-space: normal;
+}
+.hosted-checkout__template-link {
+  color: var(--public-accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+@keyframes hosted-checkout-state-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .hosted-checkout label {
   display: grid;
@@ -455,5 +573,14 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 44px;
   text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hosted-checkout--template-purchase {
+    --hosted-checkout-state-duration: 0ms;
+  }
+
+  .hosted-checkout__template-action {
+    animation: none;
+  }
 }
 </style>

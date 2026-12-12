@@ -90,6 +90,7 @@ test(
         }
         const nativeFetch = window.fetch.bind(window);
         window.__checkoutPostCount = 0;
+        window.__hostedAttemptStatus = 'pending';
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           const path = url.pathname;
@@ -98,6 +99,10 @@ test(
             status,
             headers: { 'Content-Type': 'application/json' },
           }));
+          if (path === '/sanctum/csrf-cookie') {
+            document.cookie = 'XSRF-TOKEN=template-layout-test; path=/';
+            return Promise.resolve(new Response(null, { status: 204 }));
+          }
           if (path === '/api/v1/auth/me' && fixture.has('guest')) return reply({ message: 'Unauthenticated' }, 401);
           if (path === '/api/v1/auth/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
           if (path === '/api/v1/workspace/overview') return reply({ data: {
@@ -178,7 +183,7 @@ test(
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'paypal', provider: 'paypal' },
                     ]
-                  : ['hosted-mercadopago', 'hosted-mercadopago-usd'].includes(scenario)
+                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state'].includes(scenario)
                   ? [{ key: 'card', provider: 'mercadopago' }]
                   : scenario === 'yape-direct'
                     ? [{ key: 'yape', provider: 'mercadopago' }]
@@ -216,7 +221,43 @@ test(
           }
           if (path.endsWith('/attempts') && method === 'POST') {
             window.__checkoutPostCount++;
+            if (scenario === 'hosted-state') {
+              const body = JSON.parse(options[0]?.body || '{}');
+              return reply({
+                uuid: '00000000-0000-4000-8000-000000000001',
+                template_id: 91,
+                template_price_id: 501,
+                idempotency_key: body.idempotency_key,
+                status: 'pending',
+                amount_minor: 1000,
+                currency: 'PEN',
+                provider: 'mercadopago',
+                payment_method: 'card',
+                approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                purchase_confirmed: false,
+                preference_retry_available: false,
+              });
+            }
             return reply({ message: 'The purchased template must not start another payment.' }, 422);
+          }
+          if (
+            scenario === 'hosted-state' &&
+            path === '/api/v1/template-checkout/attempts/00000000-0000-4000-8000-000000000001'
+          ) {
+            return reply({
+              uuid: '00000000-0000-4000-8000-000000000001',
+              template_id: 91,
+              template_price_id: 501,
+              idempotency_key: 'template-layout-test',
+              status: window.__hostedAttemptStatus,
+              amount_minor: 1000,
+              currency: 'PEN',
+              provider: 'mercadopago',
+              payment_method: 'card',
+              approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
+              purchase_confirmed: window.__hostedAttemptStatus === 'succeeded',
+              preference_retry_available: false,
+            });
           }
           return path.startsWith('/api/v1/') ? reply({ data: [] }) : nativeFetch(request, ...options);
         };
@@ -837,6 +878,134 @@ test(
         })
         await writeFile(
           join(captures, 'payment-methods-mercadopago-pen.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
+    }
+
+    const purchaseStateCaptures = process.env.TEMPLATE_PURCHASE_STATE_CAPTURES
+    if (purchaseStateCaptures) await mkdir(purchaseStateCaptures, { recursive: true })
+    for (const [width, motionPreference] of [
+      [1280, 'no-preference'],
+      [390, 'reduce'],
+      [320, 'reduce'],
+    ]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 1050,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: motionPreference }],
+      })
+      await send('Page.navigate', {
+        url: origin + '/catalog?template=purchased-gift&scenario=hosted-state&locale=es',
+      })
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+        'hosted purchase offer at ' + width,
+      )
+      await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+      await waitFor(
+        () =>
+          evaluate("Boolean(document.querySelector('.hosted-checkout__template-action--ready'))"),
+        'hosted purchase action at ' + width,
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "getComputedStyle(document.querySelector('.hosted-checkout__template-action')).opacity === '1'",
+          ),
+        'purchase action animation at ' + width,
+      )
+      const purchaseCardHeight = await evaluate(
+        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
+      )
+      assert.deepEqual(
+        await evaluate(`(() => {
+          const host = document.querySelector('.hosted-checkout')
+          const action = document.querySelector('.hosted-checkout__template-action')
+          return {
+            duration: getComputedStyle(host).getPropertyValue('--hosted-checkout-state-duration').trim(),
+            animationDuration: getComputedStyle(action).animationDuration,
+          }
+        })()`),
+        motionPreference === 'reduce'
+          ? { duration: '0ms', animationDuration: '0s' }
+          : { duration: '160ms', animationDuration: '0.16s' },
+      )
+
+      await evaluate(
+        "document.querySelector('.hosted-checkout__template-action--ready button').click()",
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.hosted-checkout__next-step')?.textContent.includes('Todo listo para pagar') && window.__checkoutPostCount === 1",
+          ),
+        'Mercado Pago attempt state at ' + width,
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelector('.hosted-checkout__template-action--ready') === null",
+        ),
+        true,
+        'the purchase action is replaced in place after starting Mercado Pago',
+      )
+      const pendingCardHeight = await evaluate(
+        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
+      )
+      assert.ok(
+        pendingCardHeight <= purchaseCardHeight + 1,
+        `Mercado Pago state must not increase the card at ${width}px (${purchaseCardHeight} -> ${pendingCardHeight})`,
+      )
+
+      await evaluate(
+        "window.__hostedAttemptStatus = 'succeeded'; document.querySelector('.hosted-checkout__template-actions button').click()",
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.hosted-checkout__template-action--confirmed [role=status]')?.textContent.includes('El pago está confirmado')",
+          ),
+        'confirmed payment state at ' + width,
+      )
+      const confirmedCardHeight = await evaluate(
+        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
+      )
+      assert.ok(
+        confirmedCardHeight <= purchaseCardHeight + 1,
+        `confirmation must not increase the card at ${width}px (${purchaseCardHeight} -> ${confirmedCardHeight})`,
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelector('.hosted-checkout__template-action--attempt') === null",
+        ),
+        true,
+        'the Mercado Pago attempt message is replaced by confirmation in place',
+      )
+      assert.equal(await evaluate('window.__checkoutPostCount'), 1)
+      await waitFor(
+        () =>
+          evaluate(
+            "getComputedStyle(document.querySelector('.hosted-checkout__template-action--confirmed')).opacity === '1'",
+          ),
+        'purchase state animation at ' + width,
+      )
+
+      if (purchaseStateCaptures) {
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.individual-license-card').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(purchaseStateCaptures, 'purchase-confirmed-' + width + 'px.png'),
           Buffer.from(data, 'base64'),
         )
       }
