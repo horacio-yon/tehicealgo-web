@@ -329,6 +329,7 @@
   "Roles": "Roles",
   "Email verified by admin": "Email verified by admin",
   "Email verified": "Email verified",
+  "Email not verified": "Email not verified",
   "Email verification required": "Email OTP verification required",
   "Email verification updated": "Email verification updated",
   "Could not update email verification": "Could not update email verification",

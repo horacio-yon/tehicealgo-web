@@ -35,6 +35,7 @@ test(
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
         const nativeFetch = window.fetch.bind(window);
+        let emailVerified = false;
         let emailVerifiedByAdmin = false;
         const user = () => ({
           id: 92,
@@ -42,10 +43,20 @@ test(
           email: 'pending@example.test',
           roles: [],
           projects_count: 0,
-          email_verified: emailVerifiedByAdmin,
+          email_verified: emailVerified,
           email_verified_by_admin: emailVerifiedByAdmin,
           created_at: '2026-01-01T00:00:00Z',
         });
+        const verifiedUser = {
+          id: 93,
+          name: 'Verified User',
+          email: 'verified@example.test',
+          roles: [],
+          projects_count: 0,
+          email_verified: true,
+          email_verified_by_admin: false,
+          created_at: '2026-01-02T00:00:00Z',
+        };
         const reply = (body) => Promise.resolve(new Response(JSON.stringify(body), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -62,16 +73,24 @@ test(
             id: 1, name: 'Admin', email: 'admin@example.test', permissions: { manage_templates: true },
           }});
           if (path === '/api/v1/admin/users' && method === 'GET')
-            return reply({ data: [user()], meta: { total: 1, current_page: 1, last_page: 1 } });
+            return reply({ data: [user(), verifiedUser], meta: { total: 2, current_page: 1, last_page: 1 } });
           if (path === '/api/v1/admin/users/92/email-verification' && method === 'PUT') {
             const payload = JSON.parse(options[0]?.body || '{}');
             localStorage.setItem('admin-user-verification-payload', JSON.stringify(payload));
+            if (payload.email_verified_by_admin) emailVerified = true;
+            else if (emailVerifiedByAdmin) emailVerified = false;
             emailVerifiedByAdmin = payload.email_verified_by_admin;
             return reply({ data: user() });
           }
           return path.startsWith('/api/v1/') ? reply({ data: [] }) : nativeFetch(request, ...options);
         };
       `,
+    })
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
     })
     await send('Page.navigate', { url: origin + '/admin/users' })
 
@@ -84,6 +103,35 @@ test(
       () => evaluate("document.querySelector('#app-boot') === null"),
       'application boot transition',
     )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.email-verification-state')?.textContent.includes('Email not verified') || document.querySelector('.email-verification-state')?.textContent.includes('Correo sin verificar')",
+        ),
+      'unverified email status in the table',
+    )
+    assert.deepEqual(
+      await evaluate(`[...document.querySelectorAll('.email-verification-state')].map((status) => ({
+        email: status.closest('.table-name').querySelector('small').textContent.trim(),
+        verified: status.classList.contains('is-verified'),
+        adminOverride: status.parentElement.querySelector('input[type="checkbox"]').checked,
+      }))`),
+      [
+        { email: 'pending@example.test', verified: false, adminOverride: false },
+        { email: 'verified@example.test', verified: true, adminOverride: false },
+      ],
+      'email status comes from verification state, independently of the admin override',
+    )
+    await waitFor(
+      () => evaluate("document.querySelector('.p-datatable-mask') === null"),
+      'the user table finishes loading',
+    )
+    await evaluate("document.documentElement.dataset.theme = 'dark'")
+    await evaluate(
+      'document.fonts.ready.then(() => new Promise((resolve) => setTimeout(resolve, 350)))',
+    )
+    await evaluate("window.scrollTo({ left: 0, top: 0, behavior: 'instant' })")
+    await saveScreenshot(browser, 'admin-users-email-pending-dark-390.png')
 
     for (const [width, theme] of [
       [1280, 'light'],
@@ -109,7 +157,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('.email-verification-state')?.textContent.includes('Email verified') || document.querySelector('.email-verification-state')?.textContent.includes('Correo verificado')",
+            "document.querySelector('.email-verification-state.is-verified')?.textContent.includes('Email verified') || document.querySelector('.email-verification-state.is-verified')?.textContent.includes('Correo verificado')",
           ),
         'verified email status in the table',
       )
@@ -122,6 +170,15 @@ test(
         'success toast dismissal',
       )
       if (width === 390) {
+        assert.equal(
+          await evaluate(`(() => {
+            const status = document.querySelector('.email-verification-state.is-verified');
+            const rect = status.getBoundingClientRect();
+            return rect.width > 0 && rect.height >= 20 && rect.right <= innerWidth;
+          })()`),
+          true,
+          'the email verification status should remain visible on mobile',
+        )
         assert.equal(
           await evaluate(`(() => {
             const label = document.querySelector(${JSON.stringify(checkboxSelector)}).parentElement;
@@ -142,6 +199,10 @@ test(
               `document.querySelector(${JSON.stringify(checkboxSelector)})?.checked === false`,
             ),
           'admin verification unchecked after save',
+        )
+        await waitFor(
+          () => evaluate("document.querySelector('.email-verification-state.is-pending') !== null"),
+          'the unverified status returns when the admin override is removed',
         )
       }
     }

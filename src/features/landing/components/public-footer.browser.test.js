@@ -138,6 +138,7 @@ test(
         )
         const capture =
           width === 1440 ||
+          width === 320 ||
           ([390, 768, 1280, 1920].includes(width) && (theme === 'light') === (locale === 'es'))
         if (process.env.PUBLIC_REVIEW_SCREENSHOT_DIR && capture) {
           await revealFooter(evaluate)
@@ -156,6 +157,11 @@ test(
             complaintsLink: footer.querySelector('.public-footer-links a[href="/complaints"]')?.getAttribute('href') ?? null,
             accountLink: Boolean(footer.querySelector('a[href="/login"], a[href="/dashboard"]')),
             contactRows: footer.querySelector('.public-footer-contact-list').childElementCount,
+            socialGroupFits: (() => {
+              const contact = footer.querySelector('.public-footer-contact').getBoundingClientRect();
+              const lastSocial = footer.querySelector('.public-footer-social:last-child').getBoundingClientRect();
+              return lastSocial.right <= contact.right + 1;
+            })(),
             headings: [...main.querySelectorAll('h2')].map(heading => [heading.textContent, heading.getBoundingClientRect().top]),
             giftWidth: footer.querySelector('.brand-logo-gift svg').getBoundingClientRect().width,
             creditIsLink: credit.width > 0 && Boolean(footer.querySelector('a.public-footer-credit, .public-footer-credit > .pi-external-link')),
@@ -207,6 +213,13 @@ test(
         assert.equal(result.phoneHref, 'tel:+51934717356')
         assert.equal(result.accountLink, false)
         assert.equal(result.contactRows, 1)
+        if (width <= 360) {
+          assert.equal(
+            result.socialGroupFits,
+            true,
+            `${width}px ${theme}: social controls stay within the footer content`,
+          )
+        }
         assert.equal(result.creditIsLink, false)
         assert.ok(result.giftWidth >= 30)
         assert.deepEqual(

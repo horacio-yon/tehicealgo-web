@@ -1130,6 +1130,21 @@
   }
 }
 
+@media (max-width: 360px) {
+  .public-footer-contact .public-footer-social-block {
+    gap: 6px;
+  }
+
+  .public-footer-socials {
+    gap: 4px;
+  }
+
+  .public-footer-social {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .public-footer {
     --footer-motion: 0s;

@@ -22,6 +22,7 @@ const users = ref([])
 const userTotal = ref(0)
 const userPage = ref(1)
 const userRows = ref(20)
+const compactUsersTable = ref(false)
 const query = ref('')
 const loadingUsers = ref(false)
 const userError = ref('')
@@ -133,6 +134,10 @@ async function updateEmailVerification(user, event) {
   } finally {
     emailVerificationUpdates.value = { ...emailVerificationUpdates.value, [user.id]: false }
   }
+}
+
+function syncUsersTableViewport() {
+  compactUsersTable.value = window.matchMedia('(max-width: 600px)').matches
 }
 
 async function loadProjects(page = projectPage.value) {
@@ -370,8 +375,13 @@ async function deleteProject(owner, project) {
   }
 }
 
-onMounted(() => loadUsers())
+onMounted(() => {
+  syncUsersTableViewport()
+  window.addEventListener('resize', syncUsersTableViewport, { passive: true })
+  loadUsers()
+})
 onUnmounted(() => {
+  window.removeEventListener('resize', syncUsersTableViewport)
   usersRequest++
   projectsRequest++
   grantsRequest++
@@ -456,8 +466,16 @@ onUnmounted(() => {
               <span
                 ><strong>{{ data.name }}</strong>
                 <small>{{ data.email }}</small>
-                <small class="email-verification-state">
-                  {{ data.email_verified ? t('Email verified') : t('Email verification required') }}
+                <small
+                  class="email-verification-state"
+                  :class="data.email_verified ? 'is-verified' : 'is-pending'"
+                  role="status"
+                >
+                  <i
+                    :class="data.email_verified ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'"
+                    aria-hidden="true"
+                  ></i>
+                  {{ data.email_verified ? t('Email verified') : t('Email not verified') }}
                 </small>
                 <label class="admin-email-verification">
                   <input
@@ -484,7 +502,7 @@ onUnmounted(() => {
         <Column field="projects_count" :header="t('Projects')">
           <template #body="{ data }">{{ data.projects_count }}</template>
         </Column>
-        <Column :header="t('Actions')" align-frozen="right" frozen>
+        <Column :header="t('Actions')" align-frozen="right" :frozen="!compactUsersTable">
           <template #body="{ data }">
             <div class="user-actions">
               <Button
@@ -841,7 +859,48 @@ onUnmounted(() => {
 }
 
 .email-verification-state {
-  color: var(--p-text-muted-color, #625b70);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px !important;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.email-verification-state.is-verified {
+  border-color: color-mix(in srgb, var(--p-green-500, #22c55e) 35%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--p-green-500, #22c55e) 12%,
+    var(--p-content-background, #fff)
+  );
+  color: var(--p-green-700, #15803d);
+}
+
+.email-verification-state.is-pending {
+  border-color: color-mix(in srgb, var(--p-orange-500, #f97316) 35%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--p-orange-500, #f97316) 12%,
+    var(--p-content-background, #fff)
+  );
+  color: var(--p-orange-700, #c2410c);
+}
+
+:global([data-theme='dark']) .email-verification-state.is-verified {
+  color: var(--p-green-300, #86efac);
+}
+
+:global([data-theme='dark']) .email-verification-state.is-pending {
+  color: var(--p-orange-300, #fdba74);
 }
 
 .user-actions {

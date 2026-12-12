@@ -329,6 +329,7 @@
   "Roles": "Roles",
   "Email verified by admin": "Correo verificado por administrador",
   "Email verified": "Correo verificado",
+  "Email not verified": "Correo sin verificar",
   "Email verification required": "Requiere verificación OTP",
   "Email verification updated": "Verificación del correo actualizada",
   "Could not update email verification": "No se pudo actualizar la verificación del correo",
