@@ -11,6 +11,7 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
+import ProjectAudioPanel from '@/features/editor/components/ProjectAudioPanel.vue'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
 import { useLocale } from '@/core/i18n.js'
@@ -29,6 +30,8 @@ const { t, locale, setLocale } = useLocale(),
 const project = ref(null),
   loading = ref(true),
   busy = ref(false),
+  audioUploading = ref(false),
+  audioProgress = ref(0),
   error = ref(''),
   validationErrors = ref({}),
   previewError = ref(''),
@@ -259,6 +262,71 @@ async function uploadImage(key, file) {
     busy.value = false
   }
 }
+async function uploadAudio({ file, rightsAccepted }) {
+  if (!file || !rightsAccepted || !project.value?.rights?.upload_audio || busy.value) return
+
+  busy.value = true
+  audioUploading.value = true
+  audioProgress.value = 0
+  error.value = ''
+  validationErrors.value = {}
+  try {
+    const result = await workspaceService.uploadAudio(
+      project.value.id,
+      file,
+      rightsAccepted,
+      (progress) => {
+        audioProgress.value = progress ?? 0
+      },
+    )
+    project.value.audio = {
+      ...project.value.audio,
+      track: result.data.audio,
+    }
+    toast.add({ severity: 'success', summary: t('Dedication music uploaded.'), life: 3500 })
+    await refreshPreview()
+  } catch (failure) {
+    error.value = failure.message
+    validationErrors.value = failure.errors || {}
+  } finally {
+    audioUploading.value = false
+    busy.value = false
+    audioProgress.value = 0
+  }
+}
+function confirmRemoveAudio() {
+  if (!project.value?.rights?.delete_audio || busy.value) return
+
+  confirm.require({
+    header: t('Remove dedication music?'),
+    message: t(
+      'The MP3 will be removed from the draft. A published version keeps its audio until it is updated.',
+    ),
+    acceptLabel: t('Remove MP3'),
+    rejectLabel: t('Keep audio'),
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', outlined: true },
+    accept: removeAudio,
+  })
+}
+async function removeAudio() {
+  if (!project.value?.rights?.delete_audio || busy.value) return
+
+  busy.value = true
+  error.value = ''
+  validationErrors.value = {}
+  try {
+    await workspaceService.deleteAudio(project.value.id)
+    project.value.audio = { ...project.value.audio, track: null }
+    toast.add({ severity: 'success', summary: t('Dedication music removed.'), life: 3500 })
+    await refreshPreview()
+  } catch (failure) {
+    error.value = failure.message
+    validationErrors.value = failure.errors || {}
+  } finally {
+    busy.value = false
+  }
+}
 async function published() {
   await load()
 }
@@ -403,6 +471,20 @@ onUnmounted(() => {
     </div>
     <div v-else class="editor-body">
       <aside class="editor-properties">
+        <ProjectAudioPanel
+          :project-id="project.id"
+          :track="project.audio?.track"
+          :max-size-mb="project.audio?.max_size_mb || 0"
+          :can-upload="project.rights.upload_audio"
+          :can-play="project.rights.play_audio"
+          :can-delete="project.rights.delete_audio"
+          :disabled="busy"
+          :uploading="audioUploading"
+          :progress="audioProgress"
+          id-prefix="desktop-audio"
+          @upload="uploadAudio"
+          @remove="confirmRemoveAudio"
+        />
         <EditorProperties
           :name="form.name"
           :overrides="form.overrides"
@@ -514,7 +596,20 @@ onUnmounted(() => {
       position="right"
       :header="t('Properties')"
       class="editor-mobile-properties"
-      ><EditorProperties
+      ><ProjectAudioPanel
+        v-if="project"
+        :project-id="project.id"
+        :track="project.audio?.track"
+        :max-size-mb="project.audio?.max_size_mb || 0"
+        :can-upload="project.rights.upload_audio"
+        :can-play="project.rights.play_audio"
+        :can-delete="project.rights.delete_audio"
+        :disabled="busy"
+        :uploading="audioUploading"
+        :progress="audioProgress"
+        id-prefix="mobile-audio"
+        @upload="uploadAudio"
+        @remove="confirmRemoveAudio" /><EditorProperties
         v-if="project"
         :name="form.name"
         :overrides="form.overrides"

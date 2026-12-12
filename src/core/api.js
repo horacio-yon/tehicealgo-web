@@ -25,6 +25,24 @@ function requestEmailVerification(action) {
   )
 }
 
+function responseError(status, data, retryAfter, pendingAction) {
+  expiredSession(status)
+  if (status === 403 && data?.code === 'email_not_verified' && pendingAction) {
+    requestEmailVerification(pendingAction)
+  }
+
+  return new ApiError(
+    data?.message || 'The request could not be completed.',
+    status,
+    data?.errors,
+    {
+      code: data?.code,
+      retry_after_seconds: Number(data?.retry_after_seconds) || Number(retryAfter) || 0,
+      payload: data,
+    },
+  )
+}
+
 async function send(path, options = {}, pendingAction = null) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
@@ -37,28 +55,60 @@ async function send(path, options = {}, pendingAction = null) {
   })
   const data = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
-    expiredSession(response.status)
-    if (response.status === 403 && data?.code === 'email_not_verified' && pendingAction) {
-      requestEmailVerification(pendingAction)
-    }
-    throw new ApiError(
-      data?.message || 'The request could not be completed.',
-      response.status,
-      data?.errors,
-      {
-        code: data?.code,
-        retry_after_seconds:
-          Number(data?.retry_after_seconds) || Number(response.headers.get('Retry-After')) || 0,
-        payload: data,
-      },
-    )
+    throw responseError(response.status, data, response.headers.get('Retry-After'), pendingAction)
   }
   return data
 }
 
+function sendWithProgress(path, options, pendingAction, onUploadProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(options.method, `${baseUrl}${path}`)
+    xhr.withCredentials = true
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.setRequestHeader('Accept-Language', i18n.global.locale.value)
+    for (const [name, value] of Object.entries(options.headers || {})) {
+      xhr.setRequestHeader(name, value)
+    }
+    xhr.upload.addEventListener('progress', (event) => {
+      onUploadProgress(
+        event.lengthComputable ? Math.round((event.loaded / event.total) * 100) : null,
+      )
+    })
+    xhr.addEventListener('load', () => {
+      const data =
+        xhr.status === 204
+          ? null
+          : (() => {
+              try {
+                return JSON.parse(xhr.responseText)
+              } catch {
+                return null
+              }
+            })()
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(responseError(xhr.status, data, xhr.getResponseHeader('Retry-After'), pendingAction))
+        return
+      }
+      resolve(data)
+    })
+    xhr.addEventListener('error', () =>
+      reject(new ApiError('The request could not be completed.', 0)),
+    )
+    xhr.addEventListener('abort', () => reject(new ApiError('The request was cancelled.', 0)))
+    xhr.send(options.body)
+  })
+}
+
 export async function api(
   path,
-  { method = 'GET', body, cache: requestCache, headers: requestHeaders = {} } = {},
+  {
+    method = 'GET',
+    body,
+    cache: requestCache,
+    headers: requestHeaders = {},
+    onUploadProgress,
+  } = {},
 ) {
   const headers = { ...requestHeaders }
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
@@ -70,16 +120,19 @@ export async function api(
     headers['X-XSRF-TOKEN'] = decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
     if (!multipart) headers['Content-Type'] = 'application/json'
   }
-  return send(
-    path,
-    {
-      method,
-      headers,
-      ...(requestCache ? { cache: requestCache } : {}),
-      ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
-    },
-    { path, method, body, transport: 'api' },
-  )
+  const options = {
+    method,
+    headers,
+    ...(requestCache ? { cache: requestCache } : {}),
+    ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
+  }
+  const pendingAction = { path, method, body, transport: 'api' }
+
+  if (multipart && typeof onUploadProgress === 'function') {
+    return sendWithProgress(path, options, pendingAction, onUploadProgress)
+  }
+
+  return send(path, options, pendingAction)
 }
 
 export async function downloadFile(path) {

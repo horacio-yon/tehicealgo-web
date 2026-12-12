@@ -395,6 +395,65 @@ body:has(.project-editor) {
 .editor-properties-content {
   padding: 28px 22px;
 }
+.project-audio-panel {
+  margin: 18px 18px 0;
+  padding: 14px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 10px;
+  background: var(--p-content-background);
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+}
+.project-audio-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.project-audio-heading h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+.project-audio-heading p,
+.project-audio-name {
+  margin: 0;
+  color: var(--p-text-muted-color);
+  overflow-wrap: anywhere;
+}
+.project-audio-track,
+.project-audio-upload {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.project-audio-track audio {
+  width: 100%;
+  min-width: 0;
+}
+.project-audio-upload > label:first-child {
+  font-weight: 600;
+}
+.project-audio-upload input[type='file'] {
+  max-width: 100%;
+  font-size: 11px;
+}
+.project-audio-rights {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.project-audio-rights input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+.project-audio-progress {
+  width: 100%;
+}
+.editor-mobile-properties .project-audio-panel {
+  margin: 10px 5px 18px;
+}
 .properties-heading {
   margin-bottom: 26px;
 }

@@ -4,8 +4,11 @@ import { api, ApiError } from '@/core/api.js'
 
 const originalFetch = globalThis.fetch
 const originalDocument = globalThis.document
+const originalXMLHttpRequest = globalThis.XMLHttpRequest
 afterEach(() => {
   globalThis.fetch = originalFetch
+  if (originalXMLHttpRequest === undefined) delete globalThis.XMLHttpRequest
+  else globalThis.XMLHttpRequest = originalXMLHttpRequest
   if (originalDocument === undefined) delete globalThis.document
   else globalThis.document = originalDocument
 })
@@ -84,6 +87,63 @@ test('uploads multipart files with CSRF while preserving the browser-generated b
   assert.equal(calls[1].options.headers['Content-Type'], undefined)
   assert.equal(calls[1].options.headers['X-XSRF-TOKEN'], 'file-token')
   assert.equal(calls[1].options.headers.Authorization, undefined)
+})
+
+test('reports multipart upload progress through the credentialed CSRF request', async () => {
+  const calls = []
+  const progress = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=progress-token' }
+  globalThis.fetch = async (path) => {
+    calls.push(path)
+    return new Response(null, { status: 204 })
+  }
+  globalThis.XMLHttpRequest = class {
+    upload = { addEventListener: (type, listener) => (this.uploadListener = listener) }
+    listeners = {}
+    headers = {}
+
+    open(method, url) {
+      this.method = method
+      this.url = url
+    }
+
+    setRequestHeader(name, value) {
+      this.headers[name] = value
+    }
+
+    addEventListener(type, listener) {
+      this.listeners[type] = listener
+    }
+
+    getResponseHeader() {
+      return null
+    }
+
+    send(body) {
+      this.body = body
+      assert.equal(this.method, 'POST')
+      assert.equal(this.withCredentials, true)
+      assert.equal(this.headers['X-XSRF-TOKEN'], 'progress-token')
+      assert.equal(this.headers['Content-Type'], undefined)
+      this.uploadListener({ lengthComputable: true, loaded: 25, total: 100 })
+      this.uploadListener({ lengthComputable: true, loaded: 100, total: 100 })
+      this.status = 201
+      this.responseText = JSON.stringify({ data: { uploaded: true } })
+      this.listeners.load()
+    }
+  }
+
+  const body = new FormData()
+  body.append('audio', new Blob(['mp3 bytes']), 'voice.mp3')
+  const response = await api('/api/v1/workspace/projects/1/audio', {
+    method: 'POST',
+    body,
+    onUploadProgress: (value) => progress.push(value),
+  })
+
+  assert.deepEqual(calls, ['/sanctum/csrf-cookie'])
+  assert.deepEqual(progress, [25, 100])
+  assert.equal(response.data.uploaded, true)
 })
 
 test('preserves caller headers when adding the CSRF token', async () => {

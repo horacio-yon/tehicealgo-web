@@ -1,4 +1,4 @@
-import { api, downloadFile } from '@/core/api.js'
+import { api, apiUrl, downloadFile } from '@/core/api.js'
 const prefix = '/api/v1/workspace'
 const query = (filters) =>
   new URLSearchParams(
@@ -22,6 +22,18 @@ export const workspaceService = {
     body.append('image', file)
     return api(prefix + '/projects/' + id + '/images', { method: 'POST', body })
   },
+  uploadAudio: (id, file, rightsAccepted, onUploadProgress) => {
+    const body = new FormData()
+    body.append('audio', file)
+    body.append('rights_accepted', rightsAccepted ? '1' : '0')
+    return api(prefix + '/projects/' + id + '/audio', {
+      method: 'POST',
+      body,
+      onUploadProgress,
+    })
+  },
+  deleteAudio: (id) => api(prefix + '/projects/' + id + '/audio', { method: 'DELETE' }),
+  projectAudioUrl: (id) => apiUrl(prefix + '/projects/' + id + '/audio'),
   previewTemplate: (id) => api(prefix + '/templates/' + id + '/preview', { method: 'POST' }),
   previewProject: (id, body) =>
     api(prefix + '/projects/' + id + '/preview', { method: 'POST', body }),
