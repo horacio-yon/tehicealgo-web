@@ -21,7 +21,7 @@ import {
   isCardCheckoutAvailable,
   isYapeCheckoutAvailable,
   pricingPath,
-  preselectedGoldLink,
+  preselectedSubscriptionLink,
   readCheckoutAttempt,
   resolveCheckoutIdempotencyKey,
   saveCheckoutAttempt,
@@ -76,6 +76,20 @@ test('template offers expose only backend-enabled methods and send no client pri
     idempotency_key: 'template-qr-key',
     offer_version: offerVersion,
   })
+  assert.deepEqual(
+    templateCheckoutPayload(31, 'qr', 'template-addon-key', null, offerVersion, [8, 3]),
+    {
+      template_price_id: 31,
+      payment_method: 'qr',
+      idempotency_key: 'template-addon-key',
+      offer_version: offerVersion,
+      selected_addon_product_ids: [3, 8],
+    },
+  )
+  assert.throws(
+    () => templateCheckoutPayload(31, 'qr', 'key', null, offerVersion, [8, 8]),
+    /distinct valid catalog products/,
+  )
   assert.throws(
     () => templateCheckoutPayload(31, 'card', 'key', 'tkn_live_bad', offerVersion),
     /test card token/,
@@ -103,9 +117,11 @@ test('template checkout storage scopes attempts by buyer and template and never 
     idempotency_key: 'key-a',
     attempt_uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
     source_id: 'tkn_test_sensitive',
+    selected_addon_product_ids: [8, 3],
   }
   assert.equal(saveTemplateCheckoutAttempt(7, 21, attempt, storage), true)
   assert.equal(readTemplateCheckoutAttempt(7, 21, storage).attempt_uuid, attempt.attempt_uuid)
+  assert.deepEqual(readTemplateCheckoutAttempt(7, 21, storage).selected_addon_product_ids, [3, 8])
   assert.equal(readTemplateCheckoutAttempt(8, 21, storage), null)
   assert.equal(readTemplateCheckoutAttempt(7, 22, storage), null)
   assert.equal(values.has(templateCheckoutAttemptStorageKey(7, 21)), true)
@@ -129,7 +145,7 @@ test('template checkout API uses the authenticated per-template start and owner-
     globalThis.document = previousDocument
   })
 
-  const payload = templateCheckoutPayload(31, 'qr', 'template-key', null, offerVersion)
+  const payload = templateCheckoutPayload(31, 'qr', 'template-key', null, offerVersion, [9])
   const started = await checkoutTemplateStart(21, payload)
   const attempt = await checkoutTemplateAttempt(started.uuid)
   assert.equal(requests[1].url, '/api/v1/templates/21/checkout/attempts')
@@ -205,50 +221,41 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
   )
 })
 
-test('checkout sends the selected Gold link only in the field appropriate to its action', () => {
+test('checkout sends the selected subscription link only in the renewal field', () => {
   const link = 'd75bcc0e-78bf-423d-a030-7c529600d7d4'
   const offerVersion = 'b'.repeat(64)
-  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew_gold', link, offerVersion)
-  const upgrade = checkoutPayload(
-    19,
-    'card',
-    'upgrade',
-    'tkn_test_b',
-    'upgrade_platinum',
-    link,
-    offerVersion,
-  )
+  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew', link, offerVersion)
 
-  assert.equal(renew.action, 'renew_gold')
+  assert.equal(renew.action, 'renew')
   assert.equal(renew.logical_subscription_id, link)
   assert.equal(renew.upgrade_source_logical_subscription_id, undefined)
-  assert.equal(upgrade.action, 'upgrade_platinum')
-  assert.equal(upgrade.upgrade_source_logical_subscription_id, link)
-  assert.equal(upgrade.logical_subscription_id, undefined)
   assert.throws(
-    () =>
-      checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade_platinum', null, offerVersion),
+    () => checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade', null, offerVersion),
     /Choose/,
   )
 })
 
-test('eligible Gold links replace generic plan purchases with renewal and upgrade actions', () => {
-  const noLinks = { gold_links: [], upgrade_available: false }
-  const oneLink = { gold_links: [{ logical_subscription_id: 'gold-one' }], upgrade_available: true }
+test('generic subscription links select renewal for the matching plan and purchase for a new plan', () => {
+  const noLinks = { subscriptions: [] }
+  const oneLink = {
+    subscriptions: [{ plan_key: 'plus', logical_subscription_id: 'plus-one' }],
+  }
   const manyLinks = {
-    gold_links: [{ logical_subscription_id: 'gold-one' }, { logical_subscription_id: 'gold-two' }],
-    upgrade_available: true,
+    subscriptions: [
+      { plan_key: 'plus', logical_subscription_id: 'plus-one' },
+      { plan_key: 'plus', logical_subscription_id: 'plus-two' },
+    ],
   }
 
-  assert.equal(checkoutActionForPlan('gold', noLinks), 'purchase')
-  assert.equal(checkoutActionForPlan('platinum', noLinks), 'purchase')
-  assert.equal(checkoutActionForPlan('gold', oneLink), 'renew_gold')
-  assert.equal(checkoutActionForPlan('platinum', oneLink), 'upgrade_platinum')
-  assert.equal(checkoutActionForPlan('gold', manyLinks), 'renew_gold')
-  assert.equal(checkoutActionForPlan('platinum', { ...manyLinks, upgrade_available: false }), null)
-  assert.equal(checkoutActionForPlan('gold', null), null)
-  assert.equal(preselectedGoldLink(oneLink.gold_links), 'gold-one')
-  assert.equal(preselectedGoldLink(manyLinks.gold_links), null)
+  assert.equal(checkoutActionForPlan('plus', noLinks), 'purchase')
+  assert.equal(checkoutActionForPlan('pro', noLinks), 'purchase')
+  assert.equal(checkoutActionForPlan('free', noLinks), null)
+  assert.equal(checkoutActionForPlan('plus', oneLink), 'renew')
+  assert.equal(checkoutActionForPlan('pro', oneLink), 'purchase')
+  assert.equal(checkoutActionForPlan('plus', manyLinks), 'renew')
+  assert.equal(checkoutActionForPlan('plus', null), null)
+  assert.equal(preselectedSubscriptionLink(oneLink.subscriptions, 'plus'), 'plus-one')
+  assert.equal(preselectedSubscriptionLink(manyLinks.subscriptions, 'plus'), null)
 
   assert.equal(checkoutKeyClosureConfirmed({ closed: true, found: false, attempt: null }), true)
   assert.equal(
@@ -385,28 +392,28 @@ test('a retry reuses its price idempotency key and a new purchase gets a new one
   assert.equal(generated, 1)
 })
 
-test('an unresolved Gold key stays paired with Gold when Gold is absent, then Platinum gets a fresh key after resolution', () => {
+test('an unresolved PLUS key stays paired with PLUS when PLUS is absent, then PRO gets a fresh key after resolution', () => {
   const values = new Map()
   const storage = {
     getItem: (key) => values.get(key) || null,
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   }
-  const goldAttempt = { price_id: 18, idempotency_key: 'gold-uncertain-key', attempt_uuid: null }
-  saveCheckoutAttempt(7, goldAttempt, storage)
-  const currentOffer = [{ plan: { key: 'platinum' }, price: { id: 19 } }]
+  const plusAttempt = { price_id: 18, idempotency_key: 'plus-uncertain-key', attempt_uuid: null }
+  saveCheckoutAttempt(7, plusAttempt, storage)
+  const currentOffer = [{ plan: { key: 'pro' }, price: { id: 19 } }]
 
   assert.equal(checkoutPurchaseForAttempt(currentOffer, readCheckoutAttempt(7, storage)), null)
-  assert.deepEqual(readCheckoutAttempt(7, storage), { ...goldAttempt, payment_method: 'card' })
+  assert.deepEqual(readCheckoutAttempt(7, storage), { ...plusAttempt, payment_method: 'card' })
 
   clearCheckoutAttempt(7, storage)
-  const platinumKey = resolveCheckoutIdempotencyKey({
+  const proKey = resolveCheckoutIdempotencyKey({
     priceId: 19,
     activeKey: null,
-    createKey: () => 'platinum-new-key',
+    createKey: () => 'pro-new-key',
   })
-  assert.equal(platinumKey, 'platinum-new-key')
-  assert.notEqual(platinumKey, goldAttempt.idempotency_key)
+  assert.equal(proKey, 'pro-new-key')
+  assert.notEqual(proKey, plusAttempt.idempotency_key)
 })
 
 test('pricing treats payment as confirmed only when Laravel marks the attempt terminal and succeeded', () => {
@@ -446,7 +453,7 @@ test('success notices are accepted only after Laravel confirms and only for the 
     saveCheckoutConfirmation(
       {
         attemptUuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
-        planName: 'Gold',
+        planName: 'PLUS',
         returnTo: 'https://attacker.example',
       },
       storage,
@@ -457,7 +464,7 @@ test('success notices are accepted only after Laravel confirms and only for the 
     saveCheckoutConfirmation(
       {
         attemptUuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
-        planName: 'Gold',
+        planName: 'PLUS',
         returnTo: '/catalog?template=love-letter',
       },
       storage,
@@ -467,7 +474,7 @@ test('success notices are accepted only after Laravel confirms and only for the 
   assert.equal(consumeCheckoutConfirmation('/catalog?template=another-template', storage), null)
   assert.deepEqual(consumeCheckoutConfirmation('/catalog?template=love-letter', storage), {
     attempt_uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
-    plan_name: 'Gold',
+    plan_name: 'PLUS',
     return_to: '/catalog?template=love-letter',
   })
   assert.equal(values.size, 0)
@@ -482,14 +489,14 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
     if (url.startsWith('/api/v1/checkout/attempts/by-idempotency-key')) {
-      if (url.includes('response-lost-gold-key')) {
+      if (url.includes('response-lost-plus-key')) {
         return Response.json({
           found: true,
           attempt: {
             uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
             price_id: 18,
-            idempotency_key: 'response-lost-gold-key',
-            plan_key: 'gold',
+            idempotency_key: 'response-lost-plus-key',
+            plan_key: 'plus',
             status: 'pending',
           },
         })
@@ -517,7 +524,7 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
   )
   const started = await checkoutServiceStart(body)
   await checkoutServiceAttempt(started.uuid)
-  const recovered = await checkoutServiceAttemptByIdempotencyKey('response-lost-gold-key')
+  const recovered = await checkoutServiceAttemptByIdempotencyKey('response-lost-plus-key')
   const missingAttempt = await checkoutServiceAttemptByIdempotencyKey('never-created-key')
 
   assert.equal(requests[1].url, '/api/v1/checkout/attempts')
@@ -526,11 +533,11 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
   assert.equal(requests[2].url, '/api/v1/checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea')
   assert.equal(recovered.found, true)
   assert.equal(recovered.attempt.price_id, 18)
-  assert.equal(recovered.attempt.idempotency_key, 'response-lost-gold-key')
+  assert.equal(recovered.attempt.idempotency_key, 'response-lost-plus-key')
   assert.equal(missingAttempt.found, false)
   assert.equal(
     requests[3].url,
-    '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=response-lost-gold-key',
+    '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=response-lost-plus-key',
   )
   assert.equal(
     requests[4].url,
@@ -749,7 +756,8 @@ test('pricing view exposes a card action only from backend payment methods and n
   assert.match(view, /checkoutServiceStart\(/)
   assert.match(view, /checkoutServiceAttempt\(/)
   assert.match(view, /allowedCheckoutReturnPath\(/)
-  assert.match(view, /t\('Continue to payment'\)/)
+  assert.match(view, /purchaseLabel\(plan\)/)
+  assert.match(view, /t\('Choose \{plan\}'/)
   assert.doesNotMatch(view, /paymentMethods:\s*\{[^}]*yape:\s*true/s)
   assert.doesNotMatch(view, /retryToken/)
   assert.match(view, /consumeCheckoutConfirmation\(/)
@@ -787,19 +795,19 @@ test('keeps idempotency in memory during tokenization and persists it only befor
   }
   let generated = 0
   const createKey = () => `key-${++generated}`
-  const goldKey = resolveCheckoutIdempotencyKey({ priceId: 18, createKey })
+  const plusKey = resolveCheckoutIdempotencyKey({ priceId: 18, createKey })
   assert.equal(readCheckoutAttempt(7, storage), null)
 
-  // Closing Gold before token submission discards its in-memory key; Platinum starts fresh.
-  const platinumKey = resolveCheckoutIdempotencyKey({ priceId: 19, activeKey: null, createKey })
-  assert.notEqual(platinumKey, goldKey)
+  // Closing PLUS before token submission discards its in-memory key; PRO starts fresh.
+  const proKey = resolveCheckoutIdempotencyKey({ priceId: 19, activeKey: null, createKey })
+  assert.notEqual(proKey, plusKey)
 
   // The component persists the safe key before POST; a timeout then reuses that record.
   saveCheckoutAttempt(
     7,
     {
       price_id: 19,
-      idempotency_key: platinumKey,
+      idempotency_key: proKey,
       attempt_uuid: null,
       source_id: 'never-store-this',
     },
@@ -808,7 +816,7 @@ test('keeps idempotency in memory during tokenization and persists it only befor
   const sentAttempt = readCheckoutAttempt(7, storage)
   assert.equal(
     resolveCheckoutIdempotencyKey({ priceId: 19, savedAttempt: sentAttempt, createKey }),
-    platinumKey,
+    proKey,
   )
   assert.equal(JSON.stringify([...values.values()]).includes('never-store-this'), false)
 })
@@ -899,20 +907,20 @@ test('pricing requires server-selected renewal actions and closes an absent key 
   const template = view.slice(view.indexOf('<template>'), view.lastIndexOf('</template>'))
 
   assert.match(template, /pricingAction\(plan\) === 'purchase'/)
-  assert.match(template, /pricingAction\(plan\) === 'renew_gold'/)
-  assert.match(template, /pricingAction\(plan\) === 'upgrade_platinum'/)
+  assert.match(template, /pricingAction\(plan\) === 'renew'/)
+  assert.doesNotMatch(template, /upgrade_platinum|renew_gold|Gold|Platinum/)
   assert.doesNotMatch(template, /v-if="isCardCheckoutAvailable\(price\)"/)
-  assert.match(template, /selectedPurchase\.goldLink/)
+  assert.match(template, /selectedPurchase\.subscriptionLink/)
   assert.match(
     view.slice(
       view.indexOf('async function openCardForm('),
       view.indexOf('\nasync function retrySameAttempt'),
     ),
-    /!selectedPurchase\.value\.goldLink/,
+    /selectedPurchase\.value\.action === 'renew' && !selectedPurchase\.value\.subscriptionLink/,
   )
   assert.match(action, /subscriptionOptionsState\.value !== 'ready'\) return null/)
   assert.match(startPayment, /await loadSubscriptionOptions\(\)/)
-  assert.match(startPayment, /preselectedGoldLink\(goldLinks\.value\)/)
+  assert.match(startPayment, /preselectedSubscriptionLink\(subscriptions\.value, plan\.key\)/)
   assert.ok(
     startPayment.indexOf('await loadSubscriptionOptions()') <
       startPayment.indexOf('checkoutActionForPlan('),

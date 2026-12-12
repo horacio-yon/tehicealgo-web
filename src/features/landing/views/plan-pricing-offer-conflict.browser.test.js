@@ -46,9 +46,9 @@ test(
         '    window.planCatalogRequests += 1;',
         '    const amount = window.planCatalogRequests === 1 ? 4200 : 4500;',
         '    const offerVersion = (window.planCatalogRequests === 1 ? "a" : "b").repeat(64);',
-        '    return response({ data: [{ key: "gold", name: "Gold", badge: null, price_state: "confirmed", benefits: [], prices: [{ id: 77, currency: "PEN", amount_minor: amount, billing_mode: "prepaid_pass", period_days: 30, credits_included: null, checkout_methods: [{ key: "card", provider: "culqi" }], offer_version: offerVersion }] }] });',
+        '    return response({ data: [{ key: "pro", name: "PRO", description: "For creating multiple digital experiences.", icon: "pi pi-crown", is_recommended: true, price_state: "confirmed", benefits: [], prices: [{ id: 77, currency: "PEN", amount_minor: amount, billing_mode: "prepaid_pass", period_days: 30, credits_included: null, checkout_methods: [{ key: "card", provider: "culqi" }], offer_version: offerVersion }] }] });',
         '  }',
-        '  if (path === "/api/v1/checkout/subscription-options") return response({ gold_links: [], upgrade_available: false });',
+        '  if (path === "/api/v1/checkout/subscription-options") return response({ subscriptions: [] });',
         '  if (path === "/api/v1/checkout/attempts" && options[0]?.method === "POST") {',
         '    window.checkoutPostCount += 1;',
         '    return response({ message: "The selected plan offer has changed." }, 409);',
@@ -62,11 +62,21 @@ test(
     await send('Page.navigate', { url: origin + '/pricing' })
     await waitFor(
       () =>
-        evaluate('Boolean(document.querySelector(".pricing-card--gold .pricing-continue-button"))'),
-      'Gold card checkout button',
+        evaluate(
+          'Boolean(document.querySelector(".pricing-card--recommended .pricing-continue-button"))',
+        ),
+      'subscription plan cards without an individual purchase tab',
+    )
+    assert.equal(await evaluate('Boolean(document.querySelector(".pricing-mode-selector"))'), false)
+    await waitFor(
+      () =>
+        evaluate(
+          'Boolean(document.querySelector(".pricing-card--recommended .pricing-continue-button"))',
+        ),
+      'PRO card checkout button',
     )
     await evaluate(
-      'document.querySelector(".pricing-card--gold .pricing-continue-button")?.click()',
+      'document.querySelector(".pricing-card--recommended .pricing-continue-button")?.click()',
     )
     await waitFor(() => evaluate('window.culqiOpenAmounts.length === 1'), 'initial Culqi card form')
 
@@ -84,7 +94,7 @@ test(
     )
     assert.match(offerMessage, /La oferta cambi|The offer changed/)
     const refreshedPrice = await evaluate(
-      'document.querySelector(".pricing-card--gold .pricing-price-amount")?.innerText || ""',
+      'document.querySelector(".pricing-card--recommended .pricing-price-amount")?.innerText || ""',
     )
     assert.match(refreshedPrice, /45/)
     assert.equal(await evaluate('window.culqiOpenAmounts.length'), 1)
@@ -93,12 +103,12 @@ test(
     await waitFor(
       () =>
         evaluate(
-          '!document.querySelector(".pricing-card--gold .pricing-continue-button")?.disabled',
+          '!document.querySelector(".pricing-card--recommended .pricing-continue-button")?.disabled',
         ),
       'enabled checkout button for refreshed offer',
     )
     await evaluate(
-      'document.querySelector(".pricing-card--gold .pricing-continue-button")?.click()',
+      'document.querySelector(".pricing-card--recommended .pricing-continue-button")?.click()',
     )
     await waitFor(
       () => evaluate('window.culqiOpenAmounts.length === 2'),

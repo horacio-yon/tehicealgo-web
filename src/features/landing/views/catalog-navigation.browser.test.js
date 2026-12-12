@@ -7,6 +7,98 @@ import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { createBrowserViteServer } from '../../../../tests/vite.js'
 
+let skipReason = ''
+let template
+let plans = []
+let offers = []
+let offer
+let paidPlan
+let expectedOfferPrice = ''
+
+const localCatalogResponse = await fetch('http://127.0.0.1:8000/api/v1/templates?per_page=1').catch(
+  () => null,
+)
+
+if (!localCatalogResponse?.ok) {
+  skipReason = 'A local Laravel catalog is needed for this browser check.'
+} else {
+  const catalog = await localCatalogResponse.json()
+  template = catalog.data?.[0]
+  if (!template?.slug) {
+    skipReason = 'The local Laravel catalog has no published template.'
+  } else {
+    const [productsResponse, plansResponse] = await Promise.all([
+      fetch('http://127.0.0.1:8000/api/v1/individual-products?locale=es'),
+      fetch('http://127.0.0.1:8000/api/v1/plans?locale=es'),
+    ])
+    if (!productsResponse.ok || !plansResponse.ok) {
+      skipReason = 'The local Laravel experience and plan catalogs are needed for this check.'
+    } else {
+      const products = (await productsResponse.json()).data ?? []
+      plans = (await plansResponse.json()).data
+      const templatePrice = (template.prices ?? []).find((price) => price.duration_packages?.length)
+      const durationProducts = (templatePrice?.duration_packages ?? [])
+        .map((packageOption) => products.find((product) => product.id === packageOption.id))
+        .filter((product) => product?.product_type === 'page_package')
+      const selectedDuration =
+        durationProducts.find((product) => product.is_recommended === true) || durationProducts[0]
+      paidPlan = plans.find((plan) => plan.key === 'plus')
+
+      if (!templatePrice || !selectedDuration) {
+        skipReason = 'The local template has no confirmed duration package for its purchase offer.'
+      } else {
+        const selectedCurrency = String(templatePrice.currency).toUpperCase()
+        const offerUrl = new URL(
+          `http://127.0.0.1:8000/api/v1/templates/${encodeURIComponent(template.slug)}/purchase-offers`,
+        )
+        offerUrl.searchParams.set('selected_currency', selectedCurrency)
+        offerUrl.searchParams.append('selected_addon_product_ids[]', String(selectedDuration.id))
+        const offersResponse = await fetch(offerUrl)
+        if (!offersResponse.ok) {
+          skipReason = 'The local Laravel experience and plan catalogs are needed for this check.'
+        } else {
+          const { purchase_offers: localOffers } = (await offersResponse.json()).data
+          offers = localOffers ?? []
+          offer = offers.find(
+            (candidate) => String(candidate.currency).toUpperCase() === selectedCurrency,
+          )
+          if (!offer) skipReason = 'The local template has no active individual purchase offer.'
+        }
+      }
+
+      if (
+        !skipReason &&
+        offer &&
+        !offer.payment_methods?.some(
+          ({ key, provider }) => ['card', 'qr'].includes(key) && provider === 'culqi',
+        )
+      ) {
+        skipReason = 'The local template has no backend-enabled checkout method.'
+      }
+
+      if (!skipReason && offer) {
+        expectedOfferPrice = new Intl.NumberFormat('es-PE', {
+          style: 'currency',
+          currency: offer.currency,
+        }).format(
+          offer.amount_minor /
+            10 **
+              new Intl.NumberFormat('es-PE', {
+                style: 'currency',
+                currency: offer.currency,
+              }).resolvedOptions().maximumFractionDigits,
+        )
+      }
+    }
+  }
+}
+
+let chromium
+if (!skipReason) {
+  chromium = await findChromium()
+  if (!chromium) skipReason = 'Set CHROMIUM_PATH or install Chromium for this browser check.'
+}
+
 async function waitFor(check, description) {
   for (let attempt = 0; attempt < 150; attempt++) {
     const result = await check()
@@ -82,53 +174,8 @@ async function connect(port) {
 
 test(
   'catalog detail navigation restores collection state and ignores a late response',
-  { timeout: 45_000 },
+  { timeout: 45_000, skip: skipReason || false },
   async (context) => {
-    const backend = await fetch('http://127.0.0.1:8000/api/v1/templates?per_page=1').catch(
-      () => null,
-    )
-    if (!backend?.ok)
-      return context.skip('A local Laravel catalog is needed for this browser check.')
-    const catalog = await backend.json()
-    const template = catalog.data?.[0]
-    if (!template?.slug) return context.skip('The local Laravel catalog has no published template.')
-    const [offersResponse, plansResponse] = await Promise.all([
-      fetch(
-        `http://127.0.0.1:8000/api/v1/templates/${encodeURIComponent(template.slug)}/purchase-offers`,
-      ),
-      fetch('http://127.0.0.1:8000/api/v1/plans?locale=es'),
-    ])
-    if (!offersResponse.ok || !plansResponse.ok)
-      return context.skip(
-        'The local Laravel experience and plan catalogs are needed for this check.',
-      )
-    const { purchase_offers: offers } = (await offersResponse.json()).data
-    const plans = (await plansResponse.json()).data
-    const offer = offers?.[0]
-    if (!offer) return context.skip('The local template has no active individual purchase offer.')
-    if (
-      !offer.payment_methods?.some(
-        ({ key, provider }) => ['card', 'qr'].includes(key) && provider === 'culqi',
-      )
-    ) {
-      return context.skip('The local template has no backend-enabled checkout method.')
-    }
-    const expectedOfferPrice = offer
-      ? new Intl.NumberFormat('es-PE', { style: 'currency', currency: offer.currency }).format(
-          offer.amount_minor /
-            10 **
-              new Intl.NumberFormat('es-PE', {
-                style: 'currency',
-                currency: offer.currency,
-              }).resolvedOptions().maximumFractionDigits,
-        )
-      : ''
-    const paidPlan = plans.find((plan) => plan.key === 'gold')
-
-    const chromium = await findChromium()
-    if (!chromium)
-      return context.skip('Set CHROMIUM_PATH or install Chromium for this browser check.')
-
     const vite = await createBrowserViteServer(context, {
       logLevel: 'error',
       server: {
@@ -732,9 +779,10 @@ test(
     )
     assert.ok(pricingSummary.cards.every(({ order }) => order[0] < order[1] && order[1] < order[2]))
     if (paidPlan?.prices?.[0]?.billing_mode === 'prepaid_pass') {
-      const gold = pricingSummary.cards.find(({ name }) => name === paidPlan.name)?.text || ''
-      assert.ok(gold.includes('Pago único'))
-      assert.ok(gold.includes('30 días'))
+      const subscription =
+        pricingSummary.cards.find(({ name }) => name === paidPlan.name)?.text || ''
+      assert.ok(subscription.includes('Suscripción mensual con renovación manual'))
+      assert.ok(subscription.includes('30 días'))
     }
     const guest = pricingSummary.cards.find(({ name }) => name === 'Invitado')
     if (guest) assert.ok(guest.text.includes('Opción gratuita'))

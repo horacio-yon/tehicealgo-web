@@ -33,7 +33,24 @@ test(
         purchased: true,
         content_ready: true,
       },
-      prices: [{ id: 501, amount_minor: 1000, currency: 'PEN', rights: { customize: true } }],
+      prices: [
+        {
+          id: 501,
+          amount_minor: 1000,
+          currency: 'PEN',
+          rights: { customize: true },
+          benefits: [{ assignment_type: 'optional', optional_product_id: 702 }],
+          duration_packages: [{ id: 701, key: 'duration-30-days' }],
+        },
+        {
+          id: 502,
+          amount_minor: 1000,
+          currency: 'USD',
+          rights: { customize: true },
+          benefits: [{ assignment_type: 'optional', optional_product_id: 702 }],
+          duration_packages: [{ id: 701, key: 'duration-30-days' }],
+        },
+      ],
       category: null,
       tags: [],
       capabilities: { product_details: true, anonymous_guest_create: false },
@@ -47,10 +64,13 @@ test(
         const fixture = new URLSearchParams(location.search);
         const scenario = fixture.get('scenario') || 'purchased';
         const currency = fixture.get('currency') || 'PEN';
+        const zeroBase = fixture.has('zero-base');
+        const addonPriceMissing = scenario === 'unconfirmed-addon';
         localStorage.setItem('manage-template.locale', fixture.get('locale') || 'es');
         localStorage.setItem('manage-template.theme', fixture.get('theme') || 'light');
         localStorage.setItem('manage-template.commercial-currency', currency);
         const gift = ${JSON.stringify(template)};
+        if (zeroBase) gift.prices.forEach((price) => { price.amount_minor = 0; });
         if (scenario === 'purchased-limited') {
           gift.rights = {
             preview: true,
@@ -83,24 +103,75 @@ test(
           if (path === '/api/v1/workspace/overview') return reply({ data: {
             profile: { plan: 'free', roles: [] }, metrics: {}, capabilities: {},
           }});
+          if (path === '/api/v1/workspace/purchases') return reply({ data: [], meta: {
+            total: 0, current_page: 1, last_page: 1, from: null, to: null,
+          }});
           if (path === '/api/v1/categories') return reply({ data: [] });
           if (path === '/api/v1/tags') return reply({ data: [] });
           if (path === '/api/v1/plans/availability') return reply({ available: false });
           if (path === '/api/v1/templates/purchased-gift') return reply({ data: gift });
+          if (path === '/api/v1/templates') return reply({ data: [], meta: {
+            total: 0, current_page: 1, last_page: 1, from: null, to: null,
+          }});
           if (path === '/api/v1/templates/purchased-gift/experience' && scenario === 'error')
             return reply({ message: 'Fixture unavailable' }, 503);
           if (path === '/api/v1/templates/purchased-gift/experience') return reply({ data: {
             template: gift,
             template_features: [], plans: [],
           }});
-          if (path === '/api/v1/templates/purchased-gift/purchase-offers') return reply({ data: {
-            purchase_offers: [{
-              template_price_id: 501,
-              amount_minor: 1000,
-              currency,
-              offer_version: '${'a'.repeat(64)}',
-              rights: { customize: true, publish: true, download: true },
-              payment_methods: scenario === 'unavailable'
+          if (path === '/api/v1/individual-products') return reply({ data: [{
+            id: 701,
+            key: 'duration-30-days',
+            product_type: 'page_package',
+            name: '30 days',
+            is_recommended: true,
+            commercially_available: true,
+            price_state: 'pending',
+            prices: [],
+          }, {
+            id: 702,
+            key: 'music-addon',
+            product_type: 'page_addon',
+            name: 'Custom music',
+            commercially_available: true,
+            price_state: addonPriceMissing ? 'pending' : 'confirmed',
+            prices: addonPriceMissing
+              ? []
+              : [
+                  { id: 7021, currency: 'PEN', amount_minor: 250, billing_mode: 'one_time', version: 1 },
+                  { id: 7022, currency: 'USD', amount_minor: 250, billing_mode: 'one_time', version: 1 },
+                ],
+          }] });
+          if (path === '/api/v1/templates/purchased-gift/purchase-offers') {
+            const selectedCurrency = url.searchParams.get('selected_currency') || currency;
+            const selectedAddonIds = url.searchParams.getAll('selected_addon_product_ids[]').map(Number);
+            const durationPackage = {
+              id: 701,
+              key: 'duration-30-days',
+              product_type: 'page_package',
+              validity_days: 30,
+              is_permanent: false,
+            };
+            const durationSnapshot = {
+              key: 'page_duration_package',
+              assignment_type: 'optional',
+              optional_product_id: 701,
+              optional_product: durationPackage,
+            };
+            const benefitRows = [{
+              assignment_type: 'optional',
+              optional_product_id: 702,
+              optional_product: {
+                id: 702,
+                key: 'music-addon',
+                name: 'Custom music',
+                product_type: 'page_addon',
+                amount_minor: 250,
+                currency: selectedCurrency,
+                version: 1,
+              },
+            }];
+            const paymentMethods = zeroBase || scenario === 'unavailable'
                 ? []
                 : scenario === 'hosted-mercadopago-paypal'
                   ? [
@@ -111,11 +182,38 @@ test(
                   ? [{ key: 'card', provider: 'mercadopago' }]
                   : scenario === 'yape-direct'
                     ? [{ key: 'yape', provider: 'mercadopago' }]
-                    : currency === 'USD'
+                    : selectedCurrency === 'USD'
                       ? [{ key: 'paypal', provider: 'paypal' }]
-                      : [{ key: 'card', provider: 'culqi' }],
-            }],
-          }});
+                      : [{ key: 'card', provider: 'culqi' }];
+            const offer = (price, selectDuration) => ({
+              template_price_id: price.id,
+              base_amount_minor: zeroBase ? 0 : 1000,
+              amount_minor:
+                (zeroBase ? 0 : 1000) +
+                (selectDuration
+                  ? selectedAddonIds.reduce((total, id) => total + (id === 702 ? 250 : 0), 0)
+                  : 0),
+              currency: price.currency,
+              offer_version: '${'a'.repeat(64)}',
+              rights: { customize: true, publish: true, download: true },
+              benefits: benefitRows,
+              duration_packages: [durationPackage],
+              selected_addon_snapshot: selectDuration
+                ? [
+                    ...benefitRows.filter((benefit) => selectedAddonIds.includes(benefit.optional_product_id)),
+                    ...(selectedAddonIds.includes(701) ? [durationSnapshot] : []),
+                  ]
+                : [],
+              selected_addon_product_ids: selectDuration ? selectedAddonIds : [],
+              payment_methods: paymentMethods,
+            });
+            return reply({ data: {
+              purchase_offers: gift.prices.map((price) => offer(
+                price,
+                price.currency === selectedCurrency,
+              )),
+            }});
+          }
           if (path.endsWith('/attempts') && method === 'POST') {
             window.__checkoutPostCount++;
             return reply({ message: 'The purchased template must not start another payment.' }, 422);
@@ -403,7 +501,7 @@ test(
           origin +
           '/catalog?template=purchased-gift&' +
           new URLSearchParams({ scenario, theme, currency, locale }) +
-          (index % 2 ? '&guest' : ''),
+          (index % 2 && width !== 1440 && width !== 430 ? '&guest' : ''),
       })
       await waitFor(
         () =>
@@ -429,6 +527,63 @@ test(
       assert.equal(layout.cardsAccepted, currency === 'PEN' ? 'Tarjetas de crédito y débito' : null)
       assert.equal(layout.compareInline, false)
       assert.equal(layout.steps, 3)
+      if (theme === 'dark' && (width === 1440 || width === 430)) {
+        const purchaseButtonStyle = await evaluate(`(() => {
+          const button = document.querySelector('.experience-purchase-callout button')
+          const style = getComputedStyle(button)
+          return {
+            backgroundColor: style.backgroundColor,
+            backgroundImage: style.backgroundImage,
+            color: style.color,
+          }
+        })()`)
+        assert.match(purchaseButtonStyle.backgroundImage, /linear-gradient/)
+        assert.notEqual(purchaseButtonStyle.backgroundColor, 'rgb(255, 255, 255)')
+        assert.equal(purchaseButtonStyle.color, 'rgb(255, 255, 255)')
+        const buttonPoint = await evaluate(`(() => {
+          const { x, y, width, height } = document
+            .querySelector('.experience-purchase-callout button')
+            .getBoundingClientRect()
+          return { x: x + width / 2, y: y + height / 2 }
+        })()`)
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: buttonPoint.x,
+          y: buttonPoint.y,
+        })
+        const purchaseButtonHoverStyle = await evaluate(`(() => {
+          const style = getComputedStyle(document.querySelector('.experience-purchase-callout button'))
+          return {
+            backgroundColor: style.backgroundColor,
+            backgroundImage: style.backgroundImage,
+            color: style.color,
+          }
+        })()`)
+        assert.match(purchaseButtonHoverStyle.backgroundImage, /linear-gradient/)
+        assert.notEqual(purchaseButtonHoverStyle.backgroundColor, 'rgb(255, 255, 255)')
+        assert.equal(purchaseButtonHoverStyle.color, 'rgb(255, 255, 255)')
+        if (captures) {
+          const clip = await evaluate(`(() => {
+            const { x, y, width, height } = document
+              .querySelector('.experience-purchase-callout button')
+              .getBoundingClientRect()
+            return { x, y: y + scrollY, width, height, scale: 1 }
+          })()`)
+          const { data } = await send('Page.captureScreenshot', {
+            format: 'png',
+            captureBeyondViewport: true,
+            clip,
+          })
+          await writeFile(
+            join(
+              captures,
+              `purchase-button-dark-hover-${width === 430 ? 'mobile' : 'desktop'}.png`,
+            ),
+            Buffer.from(data, 'base64'),
+          )
+        }
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+      }
       assert.equal(
         await evaluate("document.querySelectorAll('.experience-purchase-price').length"),
         1,
@@ -439,7 +594,7 @@ test(
         ),
         false,
       )
-      if (width === 1920 || width === 390) {
+      if ([1920, 1440, 430, 390].includes(width)) {
         assert.equal(
           await evaluate("getComputedStyle(document.querySelector('#individual-license')).display"),
           'none',
@@ -458,6 +613,88 @@ test(
           true,
         )
         assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+        assert.ok(
+          await evaluate(
+            "document.querySelector('.experience-purchase-total')?.textContent.includes('10.00')",
+          ),
+          `the confirmed template price remains the total at ${width}px`,
+        )
+        if (width === 1920) {
+          assert.equal(
+            await evaluate("document.querySelector('.template-offer-packages') !== null"),
+            false,
+            'a single duration is applied without displaying a choice selector',
+          )
+          assert.equal(
+            await evaluate("document.querySelector('.template-purchase-summary') !== null"),
+            false,
+            'without optional extras, only the confirmed total is shown',
+          )
+          if (captures) {
+            const fullClip = await evaluate(`(() => {
+              const { x, top, width, height } = document.querySelector('.template-experience').getBoundingClientRect()
+              return { x, y: top + scrollY, width, height, scale: 1 }
+            })()`)
+            const fullPage = await send('Page.captureScreenshot', {
+              format: 'png',
+              captureBeyondViewport: true,
+              clip: fullClip,
+            })
+            await writeFile(
+              join(captures, 'purchase-total-no-extras-desktop-full.png'),
+              Buffer.from(fullPage.data, 'base64'),
+            )
+            const commerceClip = await evaluate(`(() => {
+              const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
+              return { x, y: top + scrollY, width, height, scale: 1 }
+            })()`)
+            const { data } = await send('Page.captureScreenshot', {
+              format: 'png',
+              captureBeyondViewport: true,
+              clip: commerceClip,
+            })
+            await writeFile(
+              join(captures, 'purchase-total-no-extras-desktop.png'),
+              Buffer.from(data, 'base64'),
+            )
+          }
+          const readSummary = () =>
+            evaluate(`(() => ({
+            lineAmounts: [...document.querySelectorAll(
+              '.template-purchase-summary__row:not(.template-purchase-summary__row--total) dd',
+            )].map((node) => node.textContent.trim()),
+            total: document.querySelector('.template-purchase-summary__row--total dd')
+              ?.textContent.trim() || null,
+          }))()`)
+          await evaluate(
+            "document.querySelector('.template-offer-extras input[type=checkbox]').click()",
+          )
+          await waitFor(
+            () =>
+              evaluate(
+                "document.querySelector('.template-purchase-summary__row--total dd')?.textContent.includes('12.50')",
+              ),
+            'confirmed purchase summary with an extra',
+          )
+          assert.deepEqual(await readSummary(), {
+            lineAmounts: ['S/ 10.00', 'S/ 2.50'],
+            total: 'S/ 12.50',
+          })
+        } else if (width === 390 && captures) {
+          const clip = await evaluate(`(() => {
+            const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
+            return { x, y: top + scrollY, width, height, scale: 1 }
+          })()`)
+          const { data } = await send('Page.captureScreenshot', {
+            format: 'png',
+            captureBeyondViewport: true,
+            clip,
+          })
+          await writeFile(
+            join(captures, 'purchase-total-no-extras-mobile.png'),
+            Buffer.from(data, 'base64'),
+          )
+        }
         await evaluate("scrollTo({ top: 0, behavior: 'instant' })")
       }
 
@@ -507,6 +744,57 @@ test(
         )
       }
     }
+
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=single&currency=PEN&locale=es&zero-base',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-purchase-price'))"),
+      'zero-base template purchase options',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('.template-purchase-summary') !== null"),
+      false,
+      'zero-base offers without extras show no unnecessary breakdown',
+    )
+    assert.ok(
+      await evaluate(
+        "document.querySelector('.experience-purchase-total')?.textContent.includes('0.00')",
+      ),
+      'a zero-price template has no duration surcharge',
+    )
+    assert.equal(
+      await evaluate(
+        "[...document.querySelectorAll('.template-purchase-methods button')].some(button => !button.disabled)",
+      ),
+      false,
+      'a zero-value offer cannot start a payment',
+    )
+
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=unconfirmed-addon&currency=PEN&locale=es',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.template-offer-addon input'))"),
+      'optional add-on without a confirmed price',
+    )
+    await evaluate("document.querySelector('.template-offer-addon input').click()")
+    await waitFor(
+      () => evaluate("document.querySelectorAll('[role=alert]').length > 0"),
+      'unconfirmed add-on rejection',
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('.template-purchase-methods button:not([disabled])').length",
+      ),
+      0,
+      'an add-on without a confirmed price cannot be included in a purchasable quote',
+    )
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
 
     for (const [scenario, currency, expectedBrands, cardsAccepted, locale = 'es'] of [
       ['hosted-mercadopago', 'PEN', ['mercadopago', 'yape'], 'Tarjetas de crédito y débito'],

@@ -58,7 +58,15 @@ const creatingAttempt = ref(false)
 const openingCheckout = ref(false)
 const validatingOffer = ref(false)
 const offersLoading = ref(false)
+const purchaseOptionsError = ref(false)
 const allOffers = ref([])
+const selectedAddonsByPrice = ref({})
+const individualProducts = ref([])
+const individualProductsStatus = ref('idle')
+const individualProductsLocale = ref(null)
+const individualProductsById = computed(
+  () => new Map(individualProducts.value.map((product) => [Number(product.id), product])),
+)
 const commercial = useCommercialCurrencyStore()
 const listingPrice = computed(() => commercialPrice(allOffers.value, commercial.currency))
 const offers = computed(() =>
@@ -68,7 +76,12 @@ const checkoutBusy = computed(
   () => creatingAttempt.value || openingCheckout.value || validatingOffer.value,
 )
 const paymentOptionsVisible = computed(
-  () => paymentExpanded.value || Boolean(offerNotice.value) || purchaseState.value !== 'idle',
+  () =>
+    paymentExpanded.value ||
+    Boolean(offerNotice.value) ||
+    purchaseState.value !== 'idle' ||
+    offersLoading.value ||
+    purchaseOptionsError.value,
 )
 const confirmedPurchase = computed(
   () =>
@@ -130,6 +143,7 @@ let submitRequestToken = null
 let openRequestToken = null
 let loadSequence = 0
 let offerSequence = 0
+let individualProductsSequence = 0
 const returnPath = computed(() => `/catalog?template=${encodeURIComponent(props.template.slug)}`)
 function displayPrice(price) {
   return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US'))
@@ -175,6 +189,8 @@ function invalidateContext() {
   purchaseAttempt.value = null
   activePurchasePriceId.value = null
   allOffers.value = []
+  purchaseOptionsError.value = false
+  selectedAddonsByPrice.value = {}
   offersLoading.value = false
   validatingOffer.value = false
   loading.value = false
@@ -251,6 +267,235 @@ function offerMethods(offer) {
   return ['card', 'qr'].filter((method) => templateCheckoutMethodAvailable(offer, method))
 }
 
+function optionalBenefits(offer) {
+  const featureAddons = (offer?.benefits || []).filter(
+    (benefit) => benefit.assignment_type === 'optional' && benefit.optional_product,
+  )
+  const durationPackages = (offer?.duration_packages || []).map((product) => ({
+    key: 'page_duration_package',
+    assignment_type: 'optional',
+    optional_product_id: Number(product.id),
+    optional_product: product,
+  }))
+
+  return [...featureAddons, ...durationPackages]
+}
+
+function productMetadata(benefit) {
+  return individualProductsById.value.get(Number(benefit?.optional_product_id)) || null
+}
+
+function optionalBenefitsByType(offer, productType) {
+  return optionalBenefits(offer).filter(
+    (benefit) => productMetadata(benefit)?.product_type === productType,
+  )
+}
+
+function optionalPackageBenefits(offer) {
+  return optionalBenefitsByType(offer, 'page_package')
+}
+
+function optionalAddonBenefits(offer) {
+  return optionalBenefits(offer).filter(
+    (benefit) => productMetadata(benefit)?.product_type !== 'page_package',
+  )
+}
+
+function quotedExtras(offer) {
+  return (offer?.selected_addon_snapshot || []).filter(
+    (benefit) =>
+      benefit?.assignment_type === 'optional' &&
+      benefit.optional_product &&
+      benefit.optional_product.product_type !== 'page_package',
+  )
+}
+
+function productName(benefit) {
+  const metadata = productMetadata(benefit)
+  const quoteProduct = benefit?.optional_product
+  if (metadata && individualProductsLocale.value === locale.value) return metadata.name
+  if (locale.value === 'en') {
+    return quoteProduct?.name_en || quoteProduct?.name || benefit?.label_en || benefit?.label || ''
+  }
+  return quoteProduct?.name || benefit?.label || ''
+}
+
+function productTagline(benefit) {
+  const metadata = productMetadata(benefit)
+  if (!metadata || individualProductsLocale.value !== locale.value) return ''
+  return metadata.tagline || ''
+}
+
+function productRecommended(benefit) {
+  return productMetadata(benefit)?.is_recommended === true
+}
+
+function selectedAddonIds(offer) {
+  const priceId = Number(offer?.template_price_id)
+  const selected = selectedAddonsByPrice.value[priceId] ?? offer?.selected_addon_product_ids ?? []
+  return [...new Set(selected.map(Number))].sort((left, right) => left - right)
+}
+
+function prepareDurationSelection(currency = commercial.currency) {
+  if (individualProductsStatus.value !== 'ready') return null
+
+  const templatePrice = (props.template.prices || []).find(
+    (price) => String(price.currency).toUpperCase() === String(currency).toUpperCase(),
+  )
+  if (!templatePrice) return null
+
+  const optionalProductIds = (templatePrice.benefits || [])
+    .filter((benefit) => benefit.assignment_type === 'optional' && benefit.optional_product_id)
+    .map((benefit) => Number(benefit.optional_product_id))
+  optionalProductIds.push(
+    ...(templatePrice.duration_packages || []).map((product) => Number(product.id)),
+  )
+  const availableProducts = optionalProductIds
+    .map((id) => individualProductsById.value.get(id))
+    .filter(
+      (product) =>
+        product?.commercially_available === true &&
+        (product.product_type === 'page_package' ||
+          product.prices?.some(
+            (price) =>
+              String(price.currency).toUpperCase() === String(currency).toUpperCase() &&
+              price.billing_mode === 'one_time',
+          )),
+    )
+  const durationProducts = availableProducts.filter(
+    (product) => product.product_type === 'page_package',
+  )
+  if (!durationProducts.length) return null
+
+  const priceId = Number(templatePrice.id)
+  const availableIds = new Set(availableProducts.map((product) => Number(product.id)))
+  const packageIds = new Set(durationProducts.map((product) => Number(product.id)))
+  const previousSelection = selectedAddonsByPrice.value[priceId] || []
+  const selectedIds = previousSelection.filter((id) => availableIds.has(Number(id)))
+  const selectedPackages = selectedIds.filter((id) => packageIds.has(Number(id)))
+  const recommended =
+    selectedPackages.length === 1
+      ? durationProducts.find((product) => Number(product.id) === Number(selectedPackages[0]))
+      : durationProducts.find((product) => product.is_recommended === true) || durationProducts[0]
+  if (!recommended) return null
+
+  const selectedAddonProductIds = [
+    ...new Set([
+      ...selectedIds.filter((id) => !packageIds.has(Number(id))),
+      Number(recommended.id),
+    ]),
+  ].sort((left, right) => left - right)
+  selectedAddonsByPrice.value = {
+    ...selectedAddonsByPrice.value,
+    [priceId]: selectedAddonProductIds,
+  }
+
+  return { currency: String(currency).toUpperCase(), selectedAddonProductIds }
+}
+
+function isConfirmedDurationQuote(offer, selectedProductIds = selectedAddonIds(offer)) {
+  if (!offer || individualProductsStatus.value !== 'ready') return false
+
+  const normalizedSelection = [...new Set(selectedProductIds.map(Number))].sort((a, b) => a - b)
+  const quotedSelection = [...new Set((offer.selected_addon_product_ids || []).map(Number))].sort(
+    (a, b) => a - b,
+  )
+  if (JSON.stringify(normalizedSelection) !== JSON.stringify(quotedSelection)) return false
+
+  const durationIds = normalizedSelection.filter(
+    (id) => individualProductsById.value.get(id)?.product_type === 'page_package',
+  )
+  if (durationIds.length !== 1) return false
+
+  const snapshots = offer.selected_addon_snapshot || []
+  const selectedDuration = snapshots.find(
+    (benefit) =>
+      Number(benefit.optional_product_id) === durationIds[0] &&
+      benefit.optional_product?.product_type === 'page_package',
+  )
+  const offeredDuration = (offer.duration_packages || []).find(
+    (product) => Number(product.id) === durationIds[0],
+  )
+  if (!selectedDuration || !offeredDuration) return false
+  if (
+    snapshots.length !== normalizedSelection.length ||
+    new Set(snapshots.map((benefit) => Number(benefit.optional_product_id))).size !==
+      snapshots.length
+  )
+    return false
+
+  const currency = String(offer.currency).toUpperCase()
+  const selectedProductPricesAreConfirmed = normalizedSelection.every((id) => {
+    if (id === durationIds[0]) return true
+
+    const snapshot = snapshots.find((benefit) => Number(benefit.optional_product_id) === id)
+    const catalogPrice = individualProductsById.value
+      .get(id)
+      ?.prices?.find((price) => String(price.currency).toUpperCase() === currency)
+    const quotedAmount = snapshot?.optional_product?.amount_minor
+
+    return (
+      Number.isSafeInteger(quotedAmount) &&
+      quotedAmount > 0 &&
+      Number.isSafeInteger(catalogPrice?.amount_minor) &&
+      catalogPrice.billing_mode === 'one_time' &&
+      quotedAmount === catalogPrice.amount_minor
+    )
+  })
+  if (!selectedProductPricesAreConfirmed) return false
+
+  const baseAmount = Number(offer.base_amount_minor)
+  const totalAmount = Number(offer.amount_minor)
+  if (
+    !Number.isSafeInteger(baseAmount) ||
+    baseAmount < 0 ||
+    !Number.isSafeInteger(totalAmount) ||
+    totalAmount < 0
+  )
+    return false
+
+  const confirmedAddonsAmount = snapshots
+    .filter((benefit) => benefit.optional_product?.product_type !== 'page_package')
+    .reduce((total, benefit) => total + benefit.optional_product.amount_minor, 0)
+  const calculatedTotal = baseAmount + confirmedAddonsAmount
+  return Number.isSafeInteger(calculatedTotal) && totalAmount === calculatedTotal
+}
+
+function offerOptionsReady(offer) {
+  return !purchaseOptionsError.value && !offersLoading.value && isConfirmedDurationQuote(offer)
+}
+
+function addonSelected(offer, productId) {
+  return selectedAddonIds(offer).includes(Number(productId))
+}
+
+function toggleAddon(offer, productId, checked) {
+  if (checkoutBusy.value || purchaseState.value !== 'idle' || offersLoading.value) return
+  const priceId = Number(offer.template_price_id)
+  const selected = new Set(selectedAddonIds(offer))
+  const selectedId = Number(productId)
+  const isDurationPackage =
+    productMetadata(
+      optionalBenefits(offer).find((benefit) => Number(benefit.optional_product_id) === selectedId),
+    )?.product_type === 'page_package'
+  if (checked && isDurationPackage) {
+    optionalPackageBenefits(offer).forEach((benefit) =>
+      selected.delete(Number(benefit.optional_product_id)),
+    )
+  }
+  if (checked) selected.add(selectedId)
+  else selected.delete(selectedId)
+  const selectedAddonProductIds = [...selected].sort((left, right) => left - right)
+  selectedAddonsByPrice.value = {
+    ...selectedAddonsByPrice.value,
+    [priceId]: selectedAddonProductIds,
+  }
+  void refreshPurchaseOffers(captureContext(), {
+    currency: offer.currency,
+    selectedAddonProductIds,
+  }).catch(() => {})
+}
+
 function hasCheckoutMethod(offer, key, provider) {
   const methods = offer?.checkout_methods || offer?.payment_methods || []
   return methods.some((method) => method?.key === key && method?.provider === provider)
@@ -278,8 +523,11 @@ const unlistedPendingAttempt = computed(
 function canStartMethod(offer, method) {
   if (
     hasTemplateAccess.value ||
+    !Number.isSafeInteger(Number(offer?.amount_minor)) ||
+    Number(offer.amount_minor) < 1 ||
     checkoutBusy.value ||
-    ['pending', 'processing', 'tokenizing'].includes(purchaseState.value)
+    !offerOptionsReady(offer) ||
+    ['pending', 'processing', 'tokenizing', 'review'].includes(purchaseState.value)
   )
     return false
   if (purchaseState.value !== 'resume') return true
@@ -526,6 +774,11 @@ function applyAttempt(attempt, context) {
     clearTemplateCheckoutAttempt(context.userId, context.templateId)
     return true
   }
+  if (attempt.manual_review_required === true || attempt.status === 'review') {
+    purchaseState.value = 'review'
+    clearPoll()
+    return true
+  }
 
   purchaseState.value = 'pending'
   schedulePoll(attempt.uuid, 4500, context)
@@ -626,13 +879,15 @@ function signInForPurchase() {
 }
 
 function nextIdempotencyKey(method, offer, context = captureContext()) {
+  const selectedIds = offer?.selected_addon_product_ids || []
   const saved = context.userId
     ? readTemplateCheckoutAttempt(context.userId, context.templateId)
     : null
   if (
     saved &&
     saved.template_price_id === Number(offer.template_price_id) &&
-    saved.payment_method === method
+    saved.payment_method === method &&
+    JSON.stringify(saved.selected_addon_product_ids || []) === JSON.stringify(selectedIds)
   ) {
     activeIdempotencyKey = saved.idempotency_key
     return saved.idempotency_key
@@ -657,6 +912,7 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
     payment_method: method,
     idempotency_key: idempotencyKey,
     attempt_uuid: null,
+    selected_addon_product_ids: offer.selected_addon_product_ids || [],
   })
 
   const requestToken = Symbol('template-checkout-submit')
@@ -671,6 +927,7 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
       idempotencyKey,
       sourceId,
       offer.offer_version,
+      offer.selected_addon_product_ids || [],
     )
     const attempt = await checkoutTemplateStart(context.templateId, payload)
     if (!isCurrentContext(context) || submitRequestToken !== requestToken) return
@@ -693,6 +950,21 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
       purchaseState.value = 'idle'
       activePurchasePriceId.value = null
       purchaseState.value = 'already_access'
+      purchaseError.value = ''
+      return
+    }
+    if (failure.status === 409 && failure.data?.manual_review_required === true) {
+      clearPoll()
+      activePurchasePriceId.value = Number(offer.template_price_id)
+      purchaseAttempt.value = {
+        template_id: context.templateId,
+        template_price_id: Number(offer.template_price_id),
+        idempotency_key: idempotencyKey,
+        payment_method: method,
+        status: 'review',
+        manual_review_required: true,
+      }
+      purchaseState.value = 'review'
       purchaseError.value = ''
       return
     }
@@ -804,19 +1076,72 @@ async function startQr(offer) {
   await submitAttempt(confirmedOffer, 'qr', null, context)
 }
 
-async function refreshPurchaseOffers(context = captureContext()) {
+async function refreshPurchaseOffers(context = captureContext(), selection = null) {
   if (!isCurrentContext(context)) return null
   const request = ++offerSequence
   offersLoading.value = true
+  purchaseOptionsError.value = false
   try {
-    const result = await catalogService.purchaseOffers(context.slug)
+    if (
+      individualProductsStatus.value !== 'ready' ||
+      individualProductsLocale.value !== locale.value
+    ) {
+      const loaded = await loadIndividualProducts()
+      if (!loaded) throw new Error('Individual purchase options could not be loaded.')
+    }
+    const confirmedSelection = selection || prepareDurationSelection()
+    if (!confirmedSelection) throw new Error('A page duration package is unavailable.')
+
+    const result = await catalogService.purchaseOffers(context.slug, confirmedSelection)
     if (!isCurrentContext(context) || request !== offerSequence) return null
-    allOffers.value = Array.isArray(result?.data?.purchase_offers)
+    const quotedOffers = Array.isArray(result?.data?.purchase_offers)
       ? result.data.purchase_offers
       : []
+    const selectedCurrencyOffer = quotedOffers.find(
+      (offer) => String(offer.currency).toUpperCase() === confirmedSelection.currency,
+    )
+    if (
+      !isConfirmedDurationQuote(selectedCurrencyOffer, confirmedSelection.selectedAddonProductIds)
+    ) {
+      throw new Error('The selected page duration price could not be confirmed.')
+    }
+    allOffers.value = quotedOffers
     return allOffers.value
+  } catch (failure) {
+    if (isCurrentContext(context) && request === offerSequence) {
+      allOffers.value = []
+      purchaseOptionsError.value = true
+    }
+    throw failure
   } finally {
     if (isCurrentContext(context) && request === offerSequence) offersLoading.value = false
+  }
+}
+
+async function loadIndividualProducts(force = false) {
+  const requestedLocale = locale.value
+  if (
+    !force &&
+    individualProductsStatus.value === 'ready' &&
+    individualProductsLocale.value === requestedLocale
+  )
+    return true
+
+  const request = ++individualProductsSequence
+  individualProductsStatus.value = 'loading'
+  try {
+    const result = await catalogService.individualProducts(requestedLocale)
+    if (request !== individualProductsSequence || requestedLocale !== locale.value) return false
+    individualProducts.value = Array.isArray(result?.data) ? result.data : []
+    individualProductsLocale.value = requestedLocale
+    individualProductsStatus.value = 'ready'
+    return true
+  } catch {
+    if (request !== individualProductsSequence || requestedLocale !== locale.value) return false
+    individualProductsStatus.value = 'error'
+    individualProducts.value = []
+    individualProductsLocale.value = null
+    return false
   }
 }
 
@@ -836,7 +1161,11 @@ async function confirmCurrentOffer(displayedOffer, context = captureContext()) {
   offerNotice.value = ''
   try {
     const previousVersion = displayedOffer.offer_version
-    const currentOffers = await refreshPurchaseOffers(context)
+    const selectedAddonProductIds = selectedAddonIds(displayedOffer)
+    const currentOffers = await refreshPurchaseOffers(context, {
+      currency: displayedOffer.currency,
+      selectedAddonProductIds,
+    })
     if (!isCurrentContext(context) || !currentOffers) return null
     const currentOffer = currentOffers.find(
       (candidate) =>
@@ -863,6 +1192,11 @@ function retryPurchase() {
   purchaseState.value = 'idle'
   purchaseError.value = ''
   activeIdempotencyKey = null
+}
+
+function retryPurchaseOptions() {
+  purchaseOptionsError.value = false
+  void refreshPurchaseOffers(captureContext()).catch(() => {})
 }
 
 function cancelCardCheckout() {
@@ -975,7 +1309,16 @@ watch(
 )
 watch(
   () => locale.value,
-  () => void load(captureContext()),
+  () => {
+    const context = captureContext()
+    void load(context)
+    individualProductsStatus.value = 'idle'
+    void refreshPurchaseOffers(context).catch(() => {})
+  },
+)
+watch(
+  () => commercial.currency,
+  () => void refreshPurchaseOffers(captureContext()).catch(() => {}),
 )
 </script>
 
@@ -1163,7 +1506,9 @@ watch(
                 <span>{{
                   t(singleOffer ? 'gift.detail.priceLabel' : 'gift.detail.priceFrom')
                 }}</span>
-                <strong>{{ displayPrice(singleOffer || lowestOffer) }}</strong>
+                <strong class="experience-purchase-total">{{
+                  displayPrice(singleOffer || lowestOffer)
+                }}</strong>
               </div>
               <AlternateCurrencyButton
                 v-if="!offers.length && listingPrice.alternate"
@@ -1301,19 +1646,9 @@ watch(
                 @click="openOrder()"
               />
             </Message>
-            <h2 id="individual-license-title">{{ t('gift.detail.choosePayment') }}</h2>
-            <HostedCheckout
-              v-if="auth.user && !offers.length && !hasTemplateAccess"
-              :price="{ template_price_id: 0 }"
-              product="template"
-              :template-id="Number(template.id)"
-            />
-            <MercadoPagoYapeCheckout
-              v-if="auth.user && !offers.length && !hasTemplateAccess"
-              :price="{ template_price_id: 0 }"
-              product="template"
-              :template-id="Number(template.id)"
-            />
+            <h2 v-if="!purchaseOptionsError" id="individual-license-title">
+              {{ t('gift.detail.choosePayment') }}
+            </h2>
             <div v-if="offers.length" class="individual-license-list">
               <Card
                 v-for="offer in offers"
@@ -1321,7 +1656,6 @@ watch(
                 class="individual-license-card"
               >
                 <template #content>
-                  <strong v-if="offers.length > 1">{{ displayPrice(offer) }}</strong>
                   <ul
                     v-if="offers.length > 1 && rightsFor(offer).length"
                     class="individual-license-rights"
@@ -1333,12 +1667,157 @@ watch(
                   <p v-else-if="offers.length > 1" class="individual-license-empty-rights">
                     {{ t('No additional permissions') }}
                   </p>
+                  <template v-if="optionalBenefits(offer).length">
+                    <p
+                      v-if="individualProductsStatus === 'loading'"
+                      class="template-offer-options-status"
+                      role="status"
+                    >
+                      {{ t('Loading individual purchase options...') }}
+                    </p>
+                    <Message
+                      v-else-if="individualProductsStatus === 'error'"
+                      severity="warn"
+                      :closable="false"
+                      role="status"
+                    >
+                      <span>{{ t('Individual purchase options could not be loaded.') }}</span>
+                      <Button :label="t('Try again')" text @click="loadIndividualProducts(true)" />
+                    </Message>
+                    <template v-else-if="individualProductsStatus === 'ready'">
+                      <fieldset
+                        v-if="optionalPackageBenefits(offer).length > 1"
+                        class="template-offer-addons template-offer-packages"
+                        :disabled="offersLoading || checkoutBusy || purchaseState !== 'idle'"
+                      >
+                        <legend>{{ t('Page duration') }}</legend>
+                        <label
+                          v-for="benefit in optionalPackageBenefits(offer)"
+                          :key="benefit.optional_product_id"
+                          class="template-offer-addon template-offer-duration-option"
+                          :class="{
+                            'template-offer-addon--selected': addonSelected(
+                              offer,
+                              benefit.optional_product_id,
+                            ),
+                          }"
+                        >
+                          <input
+                            type="radio"
+                            :name="`page-duration-${offer.template_price_id}`"
+                            :checked="addonSelected(offer, benefit.optional_product_id)"
+                            :aria-label="productName(benefit)"
+                            @change="
+                              toggleAddon(offer, benefit.optional_product_id, $event.target.checked)
+                            "
+                          />
+                          <span class="template-offer-addon-copy">
+                            <strong>{{ productName(benefit) }}</strong>
+                            <small v-if="productTagline(benefit)">{{
+                              productTagline(benefit)
+                            }}</small>
+                            <Tag
+                              v-if="productRecommended(benefit)"
+                              class="template-offer-recommended"
+                              :value="t('Recommended')"
+                              severity="contrast"
+                            />
+                          </span>
+                        </label>
+                      </fieldset>
+                      <fieldset
+                        v-if="optionalAddonBenefits(offer).length"
+                        class="template-offer-addons template-offer-extras"
+                        :disabled="offersLoading || checkoutBusy || purchaseState !== 'idle'"
+                      >
+                        <legend>{{ t('Optional add-ons') }}</legend>
+                        <label
+                          v-for="benefit in optionalAddonBenefits(offer)"
+                          :key="benefit.optional_product_id"
+                          class="template-offer-addon"
+                          :class="{
+                            'template-offer-addon--selected': addonSelected(
+                              offer,
+                              benefit.optional_product_id,
+                            ),
+                          }"
+                        >
+                          <input
+                            type="checkbox"
+                            :checked="addonSelected(offer, benefit.optional_product_id)"
+                            :aria-label="`${productName(benefit)} ${formatPrice(benefit.optional_product, locale === 'es' ? 'es-PE' : 'en-US')}`"
+                            @change="
+                              toggleAddon(offer, benefit.optional_product_id, $event.target.checked)
+                            "
+                          />
+                          <span class="template-offer-addon-copy">
+                            <strong>{{ productName(benefit) }}</strong>
+                            <small v-if="benefit.label || benefit.label_en">{{
+                              locale === 'en' ? benefit.label_en || benefit.label : benefit.label
+                            }}</small>
+                          </span>
+                          <span class="template-offer-addon-price">
+                            +{{
+                              formatPrice(
+                                benefit.optional_product,
+                                locale === 'es' ? 'es-PE' : 'en-US',
+                              )
+                            }}
+                          </span>
+                        </label>
+                      </fieldset>
+                    </template>
+                  </template>
+                  <section
+                    v-if="offerOptionsReady(offer) && quotedExtras(offer).length > 0"
+                    class="template-purchase-summary"
+                    :aria-label="t('gift.detail.purchaseSummary')"
+                    aria-live="polite"
+                  >
+                    <h3>{{ t('gift.detail.purchaseSummary') }}</h3>
+                    <dl>
+                      <div class="template-purchase-summary__row">
+                        <dt>{{ t('gift.detail.templatePrice') }}</dt>
+                        <dd>
+                          {{
+                            displayPrice({
+                              amount_minor: Number(offer.base_amount_minor),
+                              currency: offer.currency,
+                            })
+                          }}
+                        </dd>
+                      </div>
+                      <div
+                        v-for="benefit in quotedExtras(offer)"
+                        :key="`extra-${benefit.optional_product_id}`"
+                        class="template-purchase-summary__row"
+                      >
+                        <dt>
+                          <span>{{ productName(benefit) }}</span>
+                          <small>{{ t('gift.detail.optionalExtra') }}</small>
+                        </dt>
+                        <dd>{{ displayPrice(benefit.optional_product) }}</dd>
+                      </div>
+                      <div
+                        class="template-purchase-summary__row template-purchase-summary__row--total"
+                      >
+                        <dt>{{ t('gift.detail.confirmedTotal') }}</dt>
+                        <dd>
+                          <strong class="individual-license-price">{{
+                            displayPrice(offer)
+                          }}</strong>
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
                   <HostedCheckout
                     v-if="auth.user && !hasTemplateAccess"
                     :price="offer"
                     product="template"
                     :template-id="Number(template.id)"
-                    :allowed="!checkoutBusy && !offersLoading"
+                    :allowed="
+                      !checkoutBusy && Number(offer.amount_minor) > 0 && offerOptionsReady(offer)
+                    "
                     :before-start="confirmCurrentOffer"
                     :on-offer-conflict="handleOfferConflict"
                   />
@@ -1347,7 +1826,9 @@ watch(
                     :price="offer"
                     product="template"
                     :template-id="Number(template.id)"
-                    :allowed="!checkoutBusy && !offersLoading"
+                    :allowed="
+                      !checkoutBusy && Number(offer.amount_minor) > 0 && offerOptionsReady(offer)
+                    "
                     :before-start="confirmCurrentOffer"
                     :on-offer-conflict="handleOfferConflict"
                   />
@@ -1476,6 +1957,14 @@ watch(
                       />
                     </Message>
                     <Message
+                      v-else-if="purchaseState === 'review'"
+                      severity="warn"
+                      :closable="false"
+                      role="status"
+                    >
+                      {{ t('This payment needs manual review before access can be granted.') }}
+                    </Message>
+                    <Message
                       v-else-if="purchaseState === 'error' || purchaseError"
                       severity="error"
                       :closable="false"
@@ -1493,6 +1982,24 @@ watch(
                 </template>
               </Card>
             </div>
+            <Message v-if="purchaseOptionsError" severity="error" :closable="false" role="alert">
+              <span>{{ t('Individual purchase options could not be loaded.') }}</span>
+              <Button
+                :label="t('Try again')"
+                icon="pi pi-refresh"
+                text
+                :disabled="offersLoading"
+                @click="retryPurchaseOptions"
+              />
+            </Message>
+            <Message
+              v-else-if="offersLoading && !offers.length"
+              severity="secondary"
+              :closable="false"
+              role="status"
+            >
+              {{ t('Loading individual purchase options...') }}
+            </Message>
             <Message
               v-else-if="
                 !offers.length && !offersLoading && !hasTemplateAccess && !listingPrice.alternate

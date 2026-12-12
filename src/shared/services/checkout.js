@@ -39,7 +39,7 @@ export function checkoutPayload(
   idempotencyKey,
   sourceId,
   action = 'purchase',
-  goldLink = null,
+  subscriptionLink = null,
   offerVersion = null,
 ) {
   if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
@@ -60,21 +60,15 @@ export function checkoutPayload(
     throw new TypeError(`A valid Culqi test token for ${method} is required.`)
   }
 
-  if (
-    !['purchase', 'renew_gold', 'upgrade_platinum'].includes(action) ||
-    (action !== 'purchase' && !goldLink)
-  ) {
-    throw new TypeError('Choose a Gold subscription.')
+  if (!['purchase', 'renew'].includes(action) || (action === 'renew' && !subscriptionLink)) {
+    throw new TypeError('Choose a subscription to renew.')
   }
   if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion)) {
     throw new TypeError('A current plan offer confirmation is required.')
   }
 
   return {
-    ...(action === 'renew_gold' ? { action, logical_subscription_id: goldLink } : {}),
-    ...(action === 'upgrade_platinum'
-      ? { action, upgrade_source_logical_subscription_id: goldLink }
-      : {}),
+    ...(action === 'renew' ? { action, logical_subscription_id: subscriptionLink } : {}),
     price_id: Number(priceId),
     payment_method: method,
     idempotency_key: idempotencyKey,
@@ -107,19 +101,18 @@ export function checkoutKeyClosureConfirmed(result) {
 }
 
 export function checkoutActionForPlan(planKey, options) {
-  if (!Array.isArray(options?.gold_links)) return null
-  if (options.gold_links.length === 0)
-    return ['gold', 'platinum'].includes(planKey) ? 'purchase' : null
-  if (planKey === 'gold') return 'renew_gold'
-  if (planKey === 'platinum' && options.upgrade_available === true) return 'upgrade_platinum'
+  if (!Array.isArray(options?.subscriptions) || !planKey || planKey === 'free') return null
 
-  return null
+  return options.subscriptions.some((subscription) => subscription?.plan_key === planKey)
+    ? 'renew'
+    : 'purchase'
 }
 
-export function preselectedGoldLink(goldLinks) {
-  return Array.isArray(goldLinks) && goldLinks.length === 1
-    ? goldLinks[0]?.logical_subscription_id || null
-    : null
+export function preselectedSubscriptionLink(subscriptions, planKey) {
+  const matching = Array.isArray(subscriptions)
+    ? subscriptions.filter((subscription) => subscription?.plan_key === planKey)
+    : []
+  return matching.length === 1 ? matching[0]?.logical_subscription_id || null : null
 }
 
 export function checkoutServiceStart(payload) {
@@ -161,6 +154,7 @@ export function templateCheckoutPayload(
   idempotencyKey,
   sourceId,
   offerVersion,
+  selectedAddonProductIds = [],
 ) {
   if (!Number.isSafeInteger(Number(templatePriceId)) || Number(templatePriceId) < 1)
     throw new TypeError('A valid template offer is required.')
@@ -168,6 +162,14 @@ export function templateCheckoutPayload(
     throw new TypeError('Choose a supported payment method.')
   if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
     throw new TypeError('A current template offer confirmation is required.')
+  if (
+    !Array.isArray(selectedAddonProductIds) ||
+    selectedAddonProductIds.length > 20 ||
+    selectedAddonProductIds.some((id) => !Number.isSafeInteger(Number(id)) || Number(id) < 1) ||
+    new Set(selectedAddonProductIds.map(Number)).size !== selectedAddonProductIds.length
+  )
+    throw new TypeError('Selected add-ons must be distinct valid catalog products.')
+  const selectedIds = selectedAddonProductIds.map(Number).sort((left, right) => left - right)
   if (
     typeof idempotencyKey !== 'string' ||
     idempotencyKey.length < 1 ||
@@ -185,6 +187,7 @@ export function templateCheckoutPayload(
       payment_method: paymentMethod,
       idempotency_key: idempotencyKey,
       source_id: sourceId,
+      ...(selectedIds.length ? { selected_addon_product_ids: selectedIds } : {}),
     }
   }
 
@@ -196,6 +199,7 @@ export function templateCheckoutPayload(
     offer_version: offerVersion,
     payment_method: paymentMethod,
     idempotency_key: idempotencyKey,
+    ...(selectedIds.length ? { selected_addon_product_ids: selectedIds } : {}),
   }
 }
 
@@ -238,7 +242,10 @@ export function readTemplateCheckoutAttempt(userId, templateId, storage = sessio
       typeof value.idempotency_key !== 'string' ||
       value.idempotency_key.length < 1 ||
       value.idempotency_key.length > 128 ||
-      (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string')
+      (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string') ||
+      (value.selected_addon_product_ids !== undefined &&
+        (!Array.isArray(value.selected_addon_product_ids) ||
+          value.selected_addon_product_ids.some((id) => !Number.isSafeInteger(id) || id < 1)))
     )
       return null
     return value
@@ -277,6 +284,11 @@ export function saveTemplateCheckoutAttempt(
     payment_method: attempt.payment_method,
     idempotency_key: attempt.idempotency_key,
     attempt_uuid: attempt.attempt_uuid || null,
+    selected_addon_product_ids: Array.isArray(attempt.selected_addon_product_ids)
+      ? [...new Set(attempt.selected_addon_product_ids.map(Number))]
+          .filter((id) => Number.isSafeInteger(id) && id > 0)
+          .sort((left, right) => left - right)
+      : [],
   }
   try {
     const key = templateCheckoutAttemptStorageKey(userId, templateId)

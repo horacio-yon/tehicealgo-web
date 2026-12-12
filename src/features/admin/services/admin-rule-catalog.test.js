@@ -5,6 +5,7 @@ import {
   currencyUnitName,
   decimalSeparatorForLocale,
   defaultRuleValue,
+  editableFeaturePayload,
   formatMinorAmountForInput,
   isValidAccessPriority,
   isValidRuleValue,
@@ -13,6 +14,12 @@ import {
 } from './adminRuleCatalog.js'
 import { ApiError } from '@/core/api.js'
 import { readFile } from 'node:fs/promises'
+
+test('commercial availability is editable while implementation status stays code managed', () => {
+  assert.deepEqual(editableFeaturePayload({ commercially_available: true, is_implemented: true }), {
+    commercially_available: true,
+  })
+})
 
 test('rule catalog administration uses the existing feature, package, plan and price API', async (context) => {
   const previousDocument = globalThis.document

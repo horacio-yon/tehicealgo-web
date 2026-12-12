@@ -69,7 +69,7 @@ test(
               },
               {
                 uuid: 'c9d78def-3f99-4d7a-9b39-43969d4d0003', product: 'pass', name: null,
-                plan_key: 'gold', amount_minor: 2500, currency: 'PEN',
+                plan_key: 'plus', amount_minor: 2500, currency: 'PEN',
                 created_at: '2026-12-06T16:10:00Z', status: 'pending',
               },
             ];
@@ -107,7 +107,7 @@ test(
     )
     assert.equal(await evaluate("document.body.innerText.includes('Navidad 2')"), true)
     assert.equal(await evaluate("document.body.innerText.includes('Navidad 4')"), true)
-    assert.equal(await evaluate("document.body.innerText.includes('Gold')"), true)
+    assert.equal(await evaluate("document.body.innerText.includes('PLUS')"), true)
     assert.equal(await evaluate("document.body.innerText.includes('Verificando')"), true)
     assert.equal(await evaluate("document.body.innerText.includes('En revisión')"), true)
     assert.equal(
@@ -266,7 +266,7 @@ test(
           if (path === '/api/v1/workspace/payment-attempts') {
             window.__attemptListReads++;
             return reply({ data: [{
-              uuid: '${paypalAttemptUuid}', product: 'pass', name: null, plan_key: 'gold',
+              uuid: '${paypalAttemptUuid}', product: 'pass', name: null, plan_key: 'plus',
               amount_minor: 3000, currency: 'PEN', created_at: '2026-12-07T12:00:00Z',
               status: 'pending',
             }] });
@@ -275,7 +275,7 @@ test(
           if (path === passAttemptPath) {
             window.__statusReads.push({ path, method });
             return reply({
-              uuid: '${paypalAttemptUuid}', product: 'pass', plan_key: 'gold',
+              uuid: '${paypalAttemptUuid}', product: 'pass', plan_key: 'plus',
               provider: 'paypal', status: 'pending', terminal_confirmed: false,
               manual_review_required: false, capture_available: window.__capturePosts.length === 0,
               amount_minor: 3000, currency: 'PEN',
@@ -297,7 +297,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.body.innerText.includes('Pagos por confirmar') && document.body.innerText.includes('Gold')",
+          "document.body.innerText.includes('Pagos por confirmar') && document.body.innerText.includes('PLUS')",
         ),
       'Purchases loads the pending PayPal attempt',
     )

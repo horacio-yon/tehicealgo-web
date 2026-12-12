@@ -22,8 +22,9 @@ const props = defineProps({
   price: { type: Object, required: true },
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
+  planKey: { type: String, default: null },
   action: { type: String, default: 'purchase' },
-  goldLinks: { type: Array, default: () => [] },
+  subscriptions: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
   beforeStart: { type: Function, default: null },
   onOfferConflict: { type: Function, default: null },
@@ -33,9 +34,13 @@ const router = useRouter()
 const { t, locale } = useLocale()
 const busy = ref(false)
 const error = ref('')
+const manualReviewBlocked = ref(false)
 const attempt = ref(null)
 const savedRecord = ref(null)
-const goldLink = ref(null)
+const subscriptionLink = ref(null)
+const matchingSubscriptions = computed(() =>
+  props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
+)
 const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
 const approvalUrl = computed(() =>
   safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider),
@@ -160,9 +165,10 @@ async function sendHostedStart(record, keyName, current, originalContext) {
       key: record.key,
       method: record.method,
       offerVersion: record.offerVersion,
+      selectedAddonProductIds: record.selectedAddonProductIds || [],
       retryExisting: Boolean(record.uuid),
       action: record.action,
-      goldLink: record.goldLink,
+      subscriptionLink: record.subscriptionLink,
     })
     if (disposed || generation !== current || originalContext !== context.value) return
     if (
@@ -178,6 +184,11 @@ async function sendHostedStart(record, keyName, current, originalContext) {
     clearConfirmedHostedAttempt(auth.user.id, props.product, value)
   } catch (failure) {
     if (disposed || generation !== current || originalContext !== context.value) return
+    if (failure.status === 409 && failure.data?.manual_review_required === true) {
+      manualReviewBlocked.value = true
+      error.value = ''
+      return
+    }
     if (failure.status === 409 && !record.uuid) {
       sessionStorage.removeItem(keyName)
       savedRecord.value = null
@@ -203,8 +214,9 @@ async function start() {
   if (
     !option.value ||
     busy.value ||
+    manualReviewBlocked.value ||
     !props.allowed ||
-    (props.action !== 'purchase' && !goldLink.value && !savedRecord.value)
+    (props.action !== 'purchase' && !subscriptionLink.value && !savedRecord.value)
   )
     return
   if (attempt.value?.uuid) return check()
@@ -220,9 +232,10 @@ async function start() {
       method: option.value.key,
       key: createCheckoutIdempotencyKey(),
       action: props.action,
-      goldLink: goldLink.value,
+      subscriptionLink: subscriptionLink.value,
       option: option.value,
       offerVersion: props.price.offer_version,
+      selectedAddonProductIds: props.price.selected_addon_product_ids || [],
     }
     if (record.uuid) {
       const value = await hostedAttempt(props.product, record.uuid)
@@ -243,7 +256,9 @@ async function start() {
       const sameQuote =
         record.priceId === priceId.value &&
         record.offerVersion === offer.offer_version &&
-        record.method === method.key
+        record.method === method.key &&
+        JSON.stringify(record.selectedAddonProductIds || []) ===
+          JSON.stringify(offer.selected_addon_product_ids || [])
       record = {
         ...record,
         priceId: priceId.value,
@@ -251,6 +266,7 @@ async function start() {
         option: method,
         key: sameQuote || !saved ? record.key : createCheckoutIdempotencyKey(),
         offerVersion: offer.offer_version,
+        selectedAddonProductIds: offer.selected_addon_product_ids || [],
       }
     } else if (saved && !record.postMayHaveStarted) {
       const sameQuote =
@@ -258,7 +274,9 @@ async function start() {
         record.offerVersion === props.price.offer_version &&
         record.method === option.value.key &&
         record.action === props.action &&
-        record.goldLink === goldLink.value
+        record.subscriptionLink === subscriptionLink.value &&
+        JSON.stringify(record.selectedAddonProductIds || []) ===
+          JSON.stringify(props.price.selected_addon_product_ids || [])
       if (!sameQuote) {
         record = {
           priceId: priceId.value,
@@ -267,7 +285,8 @@ async function start() {
           option: option.value,
           key: createCheckoutIdempotencyKey(),
           action: props.action,
-          goldLink: goldLink.value,
+          subscriptionLink: subscriptionLink.value,
+          selectedAddonProductIds: props.price.selected_addon_product_ids || [],
         }
       }
     }
@@ -304,9 +323,12 @@ watch(
     attempt.value = null
     savedRecord.value = null
     error.value = ''
+    manualReviewBlocked.value = false
     busy.value = false
-    goldLink.value =
-      props.goldLinks.length === 1 ? props.goldLinks[0].logical_subscription_id : null
+    subscriptionLink.value =
+      matchingSubscriptions.value.length === 1
+        ? matchingSubscriptions.value[0].logical_subscription_id
+        : null
     if (!auth.user) return
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey.value) || 'null')
@@ -333,11 +355,11 @@ onBeforeUnmount(() => {
       formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US')
     }}</strong>
     <label v-if="action !== 'purchase'">
-      {{ t('Choose a Gold subscription.') }}
-      <select v-model="goldLink" :disabled="busy || Boolean(attempt)">
-        <option :value="null" disabled>{{ t('Choose a Gold subscription.') }}</option>
+      {{ t('Choose a subscription to renew.') }}
+      <select v-model="subscriptionLink" :disabled="busy || Boolean(attempt)">
+        <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
         <option
-          v-for="link in goldLinks"
+          v-for="link in matchingSubscriptions"
           :key="link.logical_subscription_id"
           :value="link.logical_subscription_id"
         >
@@ -390,6 +412,9 @@ onBeforeUnmount(() => {
         @click="retryHostedStart"
       />
     </template>
+    <Message v-else-if="manualReviewBlocked" severity="warn" :closable="false" role="status">
+      {{ t('This payment needs manual review before access can be granted.') }}
+    </Message>
     <template v-else-if="recoveryPending">
       <Message severity="info" :closable="false">{{
         t('The payment request may still be processing. Check its status before trying again.')
@@ -400,7 +425,7 @@ onBeforeUnmount(() => {
       v-else-if="product !== 'template' || beforeStart"
       :label="t(label)"
       :loading="busy"
-      :disabled="!allowed || (action !== 'purchase' && !goldLink && !savedRecord)"
+      :disabled="!allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
       @click="start"
     />
     <PurchaseLegalNotice v-if="product === 'pass'" kind="plan" />

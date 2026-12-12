@@ -9,6 +9,8 @@ import MultiSelect from 'primevue/multiselect'
 import Dialog from 'primevue/dialog'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
+import Checkbox from 'primevue/checkbox'
+import InputNumber from 'primevue/inputnumber'
 import Tag from 'primevue/tag'
 import Message from 'primevue/message'
 import FileUpload from 'primevue/fileupload'
@@ -69,6 +71,13 @@ const defaults = () => ({
   status: 'draft',
 })
 const form = reactive(defaults())
+const commercialFeatures = ref([])
+const availableCommercialFeatures = ref([])
+const optionalBenefitProducts = ref([])
+const availableDurationPackages = ref([])
+const durationPackageKeys = ref(['page_permanent'])
+const showAdditionalDurationPackages = ref(false)
+const commercialFeaturesLoading = ref(false)
 const originalTemplateSlug = ref('')
 const editingPublishedTemplate = ref(false)
 const frontendConfigState = ref('loading')
@@ -190,6 +199,119 @@ function commercialPricePayload() {
   return prices
 }
 
+const additionalDurationPackages = computed(() =>
+  availableDurationPackages.value.filter((product) => product.is_permanent !== true),
+)
+
+function durationPackageName(product) {
+  return locale.value === 'en' ? product?.name_en || product?.name : product?.name
+}
+
+function durationPackageDetails(product) {
+  const tagline = locale.value === 'en' ? product?.tagline_en || product?.tagline : product?.tagline
+  return tagline || ''
+}
+
+function toggleDurationPackage(key, selected) {
+  const next = new Set(durationPackageKeys.value)
+  if (selected) next.add(key)
+  else next.delete(key)
+  next.add('page_permanent')
+  durationPackageKeys.value = [...next]
+}
+
+function durationPackagePayload() {
+  return [...new Set([...durationPackageKeys.value, 'page_permanent'])]
+}
+
+function templateBenefitValue(feature) {
+  if (feature.value_type === 'boolean') return true
+  if (feature.value_type === 'number') return 0
+  if (feature.value_type === 'duration') return 24
+
+  return ''
+}
+
+function benefitAssignment(feature) {
+  return commercialFeatures.value.find((entry) => entry.feature_id === feature.id)
+}
+
+function toggleCommercialFeature(feature, selected) {
+  const existingIndex = commercialFeatures.value.findIndex(
+    (entry) => entry.feature_id === feature.id,
+  )
+  if (!selected) {
+    if (existingIndex >= 0) commercialFeatures.value.splice(existingIndex, 1)
+    return
+  }
+  if (existingIndex >= 0) return
+
+  commercialFeatures.value.push({
+    feature_id: feature.id,
+    assignment_type: 'included',
+    optional_product_id: null,
+    value: templateBenefitValue(feature),
+  })
+}
+
+function optionalProductsFor(featureId) {
+  return optionalBenefitProducts.value
+    .filter((product) => product.feature_id === featureId)
+    .map((product) => ({
+      value: product.id,
+      label: locale.value === 'en' ? product.name_en || product.name : product.name,
+    }))
+}
+
+function benefitAssignmentTypes(feature) {
+  const options = [{ value: 'included', label: t('Included in the offer') }]
+  if (optionalProductsFor(feature.id).length) {
+    options.push({ value: 'optional', label: t('Available as an add-on') })
+  }
+  return options
+}
+
+function featureLabel(feature) {
+  return locale.value === 'en' ? feature.label_en || feature.label : feature.label
+}
+
+function commercialFeaturePayload() {
+  return commercialFeatures.value.map((assignment) => {
+    const feature = availableCommercialFeatures.value.find(
+      (entry) => entry.id === assignment.feature_id,
+    )
+    const value =
+      feature?.value_type === 'boolean'
+        ? true
+        : feature?.value_type === 'number' || feature?.value_type === 'duration'
+          ? Number(assignment.value)
+          : assignment.value
+
+    return {
+      feature_id: assignment.feature_id,
+      assignment_type: assignment.assignment_type,
+      optional_product_id:
+        assignment.assignment_type === 'optional' ? assignment.optional_product_id : null,
+      value,
+    }
+  })
+}
+
+async function loadCommercialBenefitOptions() {
+  if (commercialFeaturesLoading.value || availableCommercialFeatures.value.length) return
+  commercialFeaturesLoading.value = true
+  try {
+    const result = await adminService.templateBenefitOptions()
+    availableCommercialFeatures.value = result.data.features
+    optionalBenefitProducts.value = result.data.optional_products
+    availableDurationPackages.value = result.data.duration_packages || []
+  } catch (failure) {
+    formError.value = failure.message
+  } finally {
+    commercialFeaturesLoading.value = false
+  }
+}
+
 const schemaSyntaxError = computed(() => {
   try {
     return Array.isArray(JSON.parse(editableSchema.value))
@@ -250,6 +372,7 @@ async function lookup(kind, search = '') {
   }
 }
 async function edit(item = null) {
+  if (isTemplates.value) await loadCommercialBenefitOptions()
   coverContext.activate(item?.id ?? null)
   editing.value = item?.id || null
   originalTemplateSlug.value = isTemplates.value ? item?.slug || '' : ''
@@ -274,6 +397,9 @@ async function edit(item = null) {
   embeddedSchemaLoaded.value = false
   versionLoading.value = false
   Object.assign(form, defaults())
+  commercialFeatures.value = []
+  durationPackageKeys.value = ['page_permanent']
+  showAdditionalDurationPackages.value = false
   loadCommercialPrices(item)
   if (item) {
     Object.assign(form, { name: item.name, slug: item.slug })
@@ -285,6 +411,20 @@ async function edit(item = null) {
         is_premium: item.is_premium,
         status: item.status,
       })
+      const currentOffer = item.prices?.find((price) => price.is_active)
+      const configuredDurationKeys = (item.prices || [])
+        .filter((price) => price.is_active)
+        .flatMap((price) => (price.duration_packages || []).map((product) => product.key))
+      durationPackageKeys.value = [...new Set(['page_permanent', ...configuredDurationKeys])]
+      showAdditionalDurationPackages.value = durationPackageKeys.value.some(
+        (key) => key !== 'page_permanent',
+      )
+      commercialFeatures.value = (currentOffer?.benefits || []).map((benefit) => ({
+        feature_id: benefit.feature_id,
+        assignment_type: benefit.assignment_type,
+        optional_product_id: benefit.optional_product_id,
+        value: benefit.value,
+      }))
       if (item.category && !categories.value.some((category) => category.id === item.category.id))
         categories.value.push(item.category)
       for (const tag of item.tags)
@@ -799,7 +939,12 @@ async function save() {
       props.mode,
       editing.value,
       isTemplates.value
-        ? { ...form, commercial_prices: prices }
+        ? {
+            ...form,
+            commercial_prices: prices,
+            commercial_features: commercialFeaturePayload(),
+            ...(form.is_premium ? { duration_package_keys: durationPackagePayload() } : {}),
+          }
         : { name: form.name, slug: form.slug },
     )
     if (isTemplates.value) {
@@ -916,6 +1061,7 @@ onMounted(() => {
   load()
   if (isTemplates.value) {
     loadFrontendUrl()
+    loadCommercialBenefitOptions()
     lookup('categories')
     lookup('tags')
   }
@@ -1337,8 +1483,162 @@ onUnmounted(() => {
               </template>
             </fieldset>
           </div>
+          <p v-if="form.is_premium" class="field-help template-currency-help">
+            {{
+              t(
+                'PEN and USD can be active together. Permanent is selected by default; 30-day and 365-day periods are optional. Duration packages set publication validity and do not add a charge.',
+              )
+            }}
+          </p>
+          <section v-if="form.is_premium" class="template-duration-settings">
+            <div class="editor-section-heading">
+              <span class="step-number">03</span>
+              <div>
+                <h3>{{ t('Template duration options') }}</h3>
+                <p>
+                  {{
+                    t(
+                      'Choose which publication periods customers can select. A duration package sets the publication validity; the total uses the template price and any priced add-ons.',
+                    )
+                  }}
+                </p>
+              </div>
+            </div>
+            <div class="template-duration-choice template-duration-choice--default">
+              <Checkbox
+                input-id="template-duration-permanent"
+                :model-value="true"
+                binary
+                disabled
+              />
+              <label for="template-duration-permanent">
+                <strong>{{ t('Single purchase (permanent)') }}</strong>
+                <small>
+                  {{
+                    durationPackageDetails(
+                      availableDurationPackages.find((product) => product.key === 'page_permanent'),
+                    ) || t('No scheduled expiry')
+                  }}
+                </small>
+              </label>
+            </div>
+            <Button
+              v-if="additionalDurationPackages.length"
+              type="button"
+              :label="t(showAdditionalDurationPackages ? 'Hide periods' : 'Add periods')"
+              :aria-expanded="showAdditionalDurationPackages"
+              aria-controls="template-additional-duration-packages"
+              severity="secondary"
+              text
+              :disabled="busy"
+              @click="showAdditionalDurationPackages = !showAdditionalDurationPackages"
+            />
+            <div
+              v-if="showAdditionalDurationPackages && additionalDurationPackages.length"
+              id="template-additional-duration-packages"
+              class="template-duration-options"
+            >
+              <div
+                v-for="product in additionalDurationPackages"
+                :key="product.key"
+                class="template-duration-choice"
+              >
+                <Checkbox
+                  :input-id="'template-duration-' + product.key"
+                  :model-value="durationPackageKeys.includes(product.key)"
+                  binary
+                  :disabled="busy"
+                  @update:model-value="toggleDurationPackage(product.key, $event)"
+                />
+                <label :for="'template-duration-' + product.key">
+                  <strong>{{ durationPackageName(product) }}</strong>
+                  <small>{{ durationPackageDetails(product) }}</small>
+                </label>
+              </div>
+            </div>
+          </section>
+          <section v-if="form.is_premium" class="template-benefit-settings">
+            <div class="editor-section-heading">
+              <span class="step-number">03</span>
+              <div>
+                <h3>{{ t('Template offer benefits') }}</h3>
+                <p>
+                  {{
+                    t(
+                      'Choose reusable benefits for this template. Changes here apply to every active currency offer.',
+                    )
+                  }}
+                </p>
+              </div>
+            </div>
+            <Message v-if="commercialFeaturesLoading" severity="secondary" :closable="false">
+              {{ t('Loading available benefits') }}
+            </Message>
+            <Message
+              v-else-if="!availableCommercialFeatures.length"
+              severity="secondary"
+              :closable="false"
+            >
+              {{ t('No implemented benefits are currently available for template offers.') }}
+            </Message>
+            <div v-else class="template-benefit-list">
+              <article
+                v-for="feature in availableCommercialFeatures"
+                :key="feature.id"
+                class="template-benefit-row"
+              >
+                <div class="template-benefit-choice">
+                  <Checkbox
+                    :input-id="'template-benefit-' + feature.id"
+                    :model-value="Boolean(benefitAssignment(feature))"
+                    binary
+                    @update:model-value="toggleCommercialFeature(feature, $event)"
+                  />
+                  <label :for="'template-benefit-' + feature.id">
+                    <strong>{{ featureLabel(feature) }}</strong>
+                    <small>{{
+                      locale === 'en'
+                        ? feature.description_en || feature.description
+                        : feature.description
+                    }}</small>
+                  </label>
+                </div>
+                <div v-if="benefitAssignment(feature)" class="template-benefit-controls">
+                  <Select
+                    v-model="benefitAssignment(feature).assignment_type"
+                    :options="benefitAssignmentTypes(feature)"
+                    option-label="label"
+                    option-value="value"
+                    :aria-label="featureLabel(feature) + ': ' + t('Benefit assignment')"
+                  />
+                  <Select
+                    v-if="benefitAssignment(feature).assignment_type === 'optional'"
+                    v-model="benefitAssignment(feature).optional_product_id"
+                    :options="optionalProductsFor(feature.id)"
+                    option-label="label"
+                    option-value="value"
+                    :placeholder="t('Choose an add-on')"
+                    :aria-label="featureLabel(feature) + ': ' + t('Choose an add-on')"
+                  />
+                  <InputNumber
+                    v-if="feature.value_type === 'number' || feature.value_type === 'duration'"
+                    v-model="benefitAssignment(feature).value"
+                    :min="feature.value_type === 'duration' ? 1 : 0"
+                    :max-fraction-digits="0"
+                    :use-grouping="false"
+                    :aria-label="featureLabel(feature) + ': ' + t('Benefit value')"
+                  />
+                  <InputText
+                    v-else-if="feature.value_type === 'enum'"
+                    v-model="benefitAssignment(feature).value"
+                    :aria-label="featureLabel(feature) + ': ' + t('Benefit value')"
+                  />
+                </div>
+              </article>
+            </div>
+          </section>
           <div class="editor-section-heading">
-            <span class="step-number">03</span>
+            <span class="step-number">04</span>
             <div>
               <h3>{{ t('Cover image') }}</h3>
               <p>{{ t('Choose one static cover image for this template.') }}</p>

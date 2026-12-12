@@ -103,9 +103,10 @@ export function startHostedAttempt({
   key,
   method,
   offerVersion,
+  selectedAddonProductIds = [],
   retryExisting = false,
   action = 'purchase',
-  goldLink = null,
+  subscriptionLink = null,
 }) {
   if (
     !['pass', 'template'].includes(product) ||
@@ -125,16 +126,25 @@ export function startHostedAttempt({
         (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))))
   )
     throw new TypeError('A current template offer confirmation is required.')
+  if (
+    product === 'template' &&
+    (!Array.isArray(selectedAddonProductIds) ||
+      selectedAddonProductIds.length > 20 ||
+      selectedAddonProductIds.some((id) => !Number.isSafeInteger(Number(id)) || Number(id) < 1) ||
+      new Set(selectedAddonProductIds.map(Number)).size !== selectedAddonProductIds.length)
+  )
+    throw new TypeError('Selected add-ons must be distinct valid catalog products.')
   const body = {
     [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
     idempotency_key: key,
     payment_method: method,
   }
   if (offerVersion) body.offer_version = offerVersion
+  const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
+  if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
   if (product === 'pass') {
     body.action = action
-    if (action === 'renew_gold') body.logical_subscription_id = goldLink
-    if (action === 'upgrade_platinum') body.upgrade_source_logical_subscription_id = goldLink
+    if (action === 'renew') body.logical_subscription_id = subscriptionLink
   }
   return api(
     product === 'pass'

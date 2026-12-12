@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
@@ -128,6 +130,16 @@ test(
           return response({ data: [{ id: 4, name: 'Landing pages' }], meta: { total: 1 } });
         if (path.startsWith('/api/v1/admin/tags'))
           return response({ data: [{ id: 8, name: 'Seasonal' }], meta: { total: 1 } });
+        if (path === '/api/v1/admin/template-benefits')
+          return response({ data: {
+            features: [],
+            optional_products: [],
+            duration_packages: [
+              { id: 31, key: 'page_basic', name: 'Básica', name_en: 'Basic', tagline: '30 días', tagline_en: '30 days', validity_days: 30, is_permanent: false, prices: [{ currency: 'PEN', amount_minor: 590 }] },
+              { id: 32, key: 'page_annual', name: 'Anual', name_en: 'Annual', tagline: '1 año', tagline_en: '1 year', validity_days: 365, is_permanent: false, prices: [{ currency: 'PEN', amount_minor: 1290 }] },
+              { id: 33, key: 'page_permanent', name: 'Permanente', name_en: 'Lifetime', tagline: 'Sin vencimiento programado', tagline_en: 'No scheduled expiry', validity_days: null, is_permanent: true, prices: [{ currency: 'PEN', amount_minor: 1990 }] },
+            ],
+          }});
         return nativeFetch(request, ...options);
       };
     `,
@@ -308,6 +320,109 @@ test(
       'premium toggle change',
     )
     assert.equal(await evaluate("Boolean(document.querySelector('.pricing-fields'))"), true)
+    await evaluate(`(() => {
+      for (const currency of ['PEN', 'USD']) {
+        const input = document.querySelector('#offer-active-' + currency);
+        if (!input.checked) input.click();
+      }
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#offer-active-PEN')?.checked === true && document.querySelector('#offer-active-USD')?.checked === true",
+        ),
+      'both template currencies can be active together',
+    )
+    assert.ok(
+      await evaluate(
+        "[...document.querySelectorAll('[role=status]')].some(message => message.textContent.includes('USD'))",
+      ),
+      'the form explains that USD needs confirmed duration prices before it can be saved',
+    )
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.template-duration-settings'))"),
+      'default permanent duration option',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#template-duration-permanent')?.checked"),
+      true,
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#template-duration-permanent')?.disabled"),
+      true,
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelector('label[for=template-duration-permanent] strong')?.textContent.trim()",
+      ),
+      'Compra única (permanente)',
+    )
+    await evaluate(
+      "document.querySelector('.template-duration-settings').scrollIntoView({ block: 'center' })",
+    )
+    await click('button[aria-controls="template-additional-duration-packages"]')
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#template-duration-page_basic'))"),
+      'additional duration options',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#template-duration-page_basic')?.checked"),
+      false,
+    )
+    await click('#template-duration-page_basic')
+    assert.equal(
+      await evaluate("document.querySelector('#template-duration-page_basic')?.checked"),
+      true,
+    )
+
+    const screenshotDirectory = resolve(
+      process.cwd(),
+      'review-artifacts',
+      'template-duration-options',
+    )
+    await mkdir(screenshotDirectory, { recursive: true })
+    await evaluate(
+      "document.querySelector('.template-duration-settings').scrollIntoView({ block: 'center' })",
+    )
+    const desktopScreenshot = await send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(
+      resolve(screenshotDirectory, 'duration-options-desktop.png'),
+      Buffer.from(desktopScreenshot.data, 'base64'),
+    )
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    const mobileDurationLayout = await evaluate(`(() => {
+      const section = document.querySelector('.template-duration-settings');
+      const bounds = section.getBoundingClientRect();
+      return {
+        viewportWidth: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        sectionWidth: bounds.width,
+        dialogWidth: document.querySelector('.admin-editor-dialog').getBoundingClientRect().width,
+      };
+    })()`)
+    assert.equal(mobileDurationLayout.viewportWidth, 390)
+    assert.ok(mobileDurationLayout.dialogWidth <= mobileDurationLayout.viewportWidth)
+    assert.ok(mobileDurationLayout.sectionWidth <= mobileDurationLayout.dialogWidth)
+    await evaluate(
+      "document.querySelector('.template-duration-settings').scrollIntoView({ block: 'center' })",
+    )
+    const mobileScreenshot = await send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(
+      resolve(screenshotDirectory, 'duration-options-mobile.png'),
+      Buffer.from(mobileScreenshot.data, 'base64'),
+    )
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1366,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
 
     await send('Page.navigate', { url: origin + '/admin/templates' })
     await waitFor(

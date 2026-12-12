@@ -47,6 +47,7 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       key: 'yape-key-2',
       sourceId: 'yape_tok_87654321',
       offerVersion: 'c'.repeat(64),
+      selectedAddonProductIds: [12, 5],
     })
     const posts = requests.filter(({ options }) => options.method === 'POST')
     assert.equal(posts[0].url, '/api/v1/checkout/attempts')
@@ -65,6 +66,7 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       payment_method: 'yape',
       source_id: 'yape_tok_87654321',
       offer_version: 'c'.repeat(64),
+      selected_addon_product_ids: [5, 12],
     })
   } finally {
     globalThis.fetch = originalFetch

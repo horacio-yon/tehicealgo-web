@@ -37,6 +37,7 @@ export const adminService = {
     api('/api/v1/admin/users/' + userId + '/projects/' + projectId, { method: 'DELETE' }),
   overview: () => api('/api/v1/admin/overview'),
   paymentProviderSettings: () => api('/api/v1/admin/payment-provider-settings'),
+  templateBenefitOptions: () => api('/api/v1/admin/template-benefits'),
   updatePaymentProviderSettings: (body) =>
     api('/api/v1/admin/payment-provider-settings', { method: 'PUT', body }),
   versions: (id) => api('/api/v1/admin/templates/' + id + '/versions'),

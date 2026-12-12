@@ -56,6 +56,7 @@ const featureForm = reactive({
   category: 'general',
   sort_order: 0,
   visible_to_customer: false,
+  commercially_available: false,
   requires_template_capability: false,
 })
 const featureSetDialog = ref(false),
@@ -235,6 +236,7 @@ function editFeature(feature = null) {
           category: 'general',
           sort_order: 0,
           visible_to_customer: false,
+          commercially_available: false,
           requires_template_capability: false,
         },
   )
@@ -693,6 +695,12 @@ onMounted(load)
                     :value="t(data.is_implemented ? 'Implemented in backend' : 'Not implemented')"
                     :severity="data.is_implemented ? 'success' : 'secondary'" /></template
               ></Column>
+              <Column :header="t('Commercial status')"
+                ><template #body="{ data }"
+                  ><Tag
+                    :value="t(data.commercially_available ? 'Available' : 'Unavailable')"
+                    :severity="data.commercially_available ? 'success' : 'secondary'" /></template
+              ></Column>
               <Column :header="t('Customer visibility')"
                 ><template #body="{ data }"
                   ><Tag
@@ -947,6 +955,18 @@ onMounted(load)
           <ToggleSwitch
             v-model="featureForm.visible_to_customer"
             aria-label="Visible to customers"
+          />
+        </div>
+        <div class="switch-field">
+          <div>
+            <strong>{{ t('Available commercially') }}</strong><small>{{
+              t('Only implemented features can be offered in plans or template purchases.')
+            }}</small>
+          </div>
+          <ToggleSwitch
+            v-model="featureForm.commercially_available"
+            :disabled="!features.find((feature) => feature.id === editingFeatureId)?.is_implemented"
+            aria-label="Available commercially"
           />
         </div>
         <div class="switch-field">

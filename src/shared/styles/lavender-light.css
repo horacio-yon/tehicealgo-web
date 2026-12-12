@@ -1,4 +1,4 @@
-/* C2 Lavanda Suave. PrimeVue and the public shell share the same light surfaces. */
+﻿/* C2 Lavanda Suave. PrimeVue and the public shell share the same light surfaces. */
 html[data-theme='light'] {
   --public-bg: #f8f3fc;
   --public-surface: #fff;
@@ -17,7 +17,6 @@ html[data-theme='light'] {
   --public-gold: #805112;
   --public-gold-detail: #e4b85f;
   --public-christmas-champagne: #fff0d5;
-  --public-platinum: #664c89;
   --public-art-lilac: var(--public-soft);
   --public-art-lilac-ink: var(--public-accent-hover);
   --public-action-start: #943fbe;
@@ -463,22 +462,6 @@ html[data-theme='light'] .public-footer::before {
 
 html[data-theme='light'] .public-footer-main {
   border-bottom-color: var(--public-border);
-}
-
-html[data-theme='light'] .pricing-section .pricing-card {
-  background: linear-gradient(150deg, var(--public-surface) 35%, var(--public-lavender-wash));
-  box-shadow: var(--public-card-shadow);
-}
-
-html[data-theme='light'] .pricing-section .pricing-card--gold {
-  border-color: var(--public-gold-detail);
-  background: linear-gradient(150deg, var(--public-christmas-champagne), var(--public-surface) 65%);
-  box-shadow: var(--public-float-shadow);
-}
-
-html[data-theme='light'] .pricing-section .pricing-card--platinum {
-  border-color: var(--public-nav-surface);
-  background: linear-gradient(150deg, var(--public-soft), var(--public-surface) 65%);
 }
 
 html[data-theme='light'] .auth-layout .auth-story {

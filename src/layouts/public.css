@@ -17,7 +17,6 @@
   --public-on-gold: #fff;
   --public-christmas-champagne: #eed8aa;
   --public-on-christmas-champagne: #34233e;
-  --public-platinum: #61586f;
   --public-callout: #36243e;
   --public-on-callout: #fbf4fa;
   --public-callout-accent: #e4eab6;
@@ -53,7 +52,6 @@
   --public-success-surface: #25392f;
   --public-gold: #e0c58d;
   --public-on-gold: #272012;
-  --public-platinum: #d5cde8;
 }
 
 .public-layout {

@@ -33,8 +33,9 @@ const props = defineProps({
   price: { type: Object, required: true },
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
+  planKey: { type: String, default: null },
   action: { type: String, default: 'purchase' },
-  goldLinks: { type: Array, default: () => [] },
+  subscriptions: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
   beforeStart: { type: Function, default: null },
   onOfferConflict: { type: Function, default: null },
@@ -48,9 +49,13 @@ const { t, locale } = useLocale()
 const dialogVisible = ref(false)
 const busy = ref(false)
 const error = ref('')
+const manualReviewBlocked = ref(false)
 const attempt = ref(null)
 const savedRecord = ref(null)
-const goldLink = ref(null)
+const subscriptionLink = ref(null)
+const matchingSubscriptions = computed(() =>
+  props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
+)
 const phoneNumber = ref('')
 const otp = ref('')
 
@@ -85,7 +90,11 @@ const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
 )
 const formLocked = computed(
-  () => busy.value || Boolean(attempt.value?.uuid) || recoveryPending.value,
+  () =>
+    busy.value ||
+    manualReviewBlocked.value ||
+    Boolean(attempt.value?.uuid) ||
+    recoveryPending.value,
 )
 
 function clearSecrets() {
@@ -206,6 +215,7 @@ async function check(isAutomatic = false) {
 }
 
 function openYapeModal() {
+  if (manualReviewBlocked.value) return
   if (!auth.user) {
     return router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
   }
@@ -225,8 +235,9 @@ function resetForNewAttempt() {
 }
 
 async function submitYape() {
-  if (!auth.user || !option.value || busy.value || !props.allowed) return
-  if (props.action !== 'purchase' && !goldLink.value) return
+  if (!auth.user || !option.value || busy.value || manualReviewBlocked.value || !props.allowed)
+    return
+  if (props.action !== 'purchase' && !subscriptionLink.value) return
 
   const current = generation
   const originalContext = context.value
@@ -267,7 +278,9 @@ async function submitYape() {
       saved.priceId === Number(activeOffer.id || activeOffer.template_price_id) &&
       saved.offerVersion === activeOffer.offer_version &&
       saved.action === props.action &&
-      saved.goldLink === goldLink.value
+      saved.subscriptionLink === subscriptionLink.value &&
+      JSON.stringify(saved.selectedAddonProductIds || []) ===
+        JSON.stringify(activeOffer.selected_addon_product_ids || [])
 
     const record = sameQuote
       ? saved
@@ -278,7 +291,8 @@ async function submitYape() {
           option: { key: 'yape', provider: 'mercadopago' },
           key: createCheckoutIdempotencyKey(),
           action: props.action,
-          goldLink: goldLink.value,
+          subscriptionLink: subscriptionLink.value,
+          selectedAddonProductIds: activeOffer.selected_addon_product_ids || [],
         }
 
     const sending = { ...record, postMayHaveStarted: true }
@@ -292,8 +306,9 @@ async function submitYape() {
       key: record.key,
       sourceId: tokenId,
       offerVersion: record.offerVersion,
+      selectedAddonProductIds: record.selectedAddonProductIds || [],
       action: record.action,
-      goldLink: record.goldLink,
+      subscriptionLink: record.subscriptionLink,
     })
     if (disposed || generation !== current || originalContext !== context.value) return
     if (typeof value?.uuid !== 'string') {
@@ -303,6 +318,11 @@ async function submitYape() {
   } catch (failure) {
     clearSecrets()
     if (disposed || generation !== current || originalContext !== context.value) return
+    if (failure.status === 409 && failure.data?.manual_review_required === true) {
+      manualReviewBlocked.value = true
+      error.value = 'This payment needs manual review before access can be granted.'
+      return
+    }
     if (failure.status === 409 && !savedRecord.value?.uuid) {
       sessionStorage.removeItem(keyName)
       savedRecord.value = null
@@ -350,10 +370,13 @@ watch(
     attempt.value = null
     savedRecord.value = null
     error.value = ''
+    manualReviewBlocked.value = false
     busy.value = false
     dialogVisible.value = false
-    goldLink.value =
-      props.goldLinks.length === 1 ? props.goldLinks[0].logical_subscription_id : null
+    subscriptionLink.value =
+      matchingSubscriptions.value.length === 1
+        ? matchingSubscriptions.value[0].logical_subscription_id
+        : null
     if (!auth.user) return
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey.value) || 'null')
@@ -396,7 +419,7 @@ onBeforeUnmount(() => {
         severity="secondary"
         outlined
         :loading="busy"
-        :disabled="!allowed || (action !== 'purchase' && !goldLink && !savedRecord)"
+        :disabled="!allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
         @click="openYapeModal"
       />
     </template>
@@ -417,11 +440,11 @@ onBeforeUnmount(() => {
         </p>
 
         <label v-if="action !== 'purchase'" class="yape-field">
-          <span>{{ t('Choose a Gold subscription.') }}</span>
-          <select v-model="goldLink" :disabled="formLocked">
-            <option :value="null" disabled>{{ t('Choose a Gold subscription.') }}</option>
+          <span>{{ t('Choose a subscription to renew.') }}</span>
+          <select v-model="subscriptionLink" :disabled="formLocked">
+            <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
             <option
-              v-for="link in goldLinks"
+              v-for="link in matchingSubscriptions"
               :key="link.logical_subscription_id"
               :value="link.logical_subscription_id"
             >
@@ -518,7 +541,7 @@ onBeforeUnmount(() => {
             :label="t('Pay with Yape')"
             icon="pi pi-mobile"
             :loading="busy"
-            :disabled="busy || (action !== 'purchase' && !goldLink)"
+            :disabled="busy || (action !== 'purchase' && !subscriptionLink)"
           />
         </form>
 

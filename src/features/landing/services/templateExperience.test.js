@@ -149,6 +149,8 @@ test('individual template checkout uses backend offers and restores an owned att
     'utf8',
   )
   assert.match(component, /catalogService\.purchaseOffers\(/)
+  assert.match(component, /offerOptionsReady\(offer\)/)
+  assert.match(component, /purchaseOptionsError\.value = true/)
   assert.match(component, /templateCheckoutMethodAvailable\(offer, method\)/)
   assert.match(component, /templateCheckoutPayload\(/)
   assert.match(component, /checkoutTemplateStart\(context\.templateId, payload\)/)
@@ -194,7 +196,10 @@ test('a stale card offer requires confirmation again and a current QR offer open
   let checkoutStatusReads = 0
   let rejectAsAlreadyPurchased = false
   let cardOfferChanged = false
+  let productCatalogRequests = 0
+  let purchaseOfferRequests = 0
   const checkoutRequests = []
+  const purchaseOfferSelections = []
   let checkoutConfig
   let checkoutInstance
   let app
@@ -207,11 +212,11 @@ test('a stale card offer requires confirmation again and a current QR offer open
     const componentSource = (await readFile(componentUrl, 'utf8'))
       .replace(
         "import HostedCheckout from './HostedCheckout.vue'",
-        'const HostedCheckout = { render: () => null }',
+        "import { h } from 'vue'\nconst HostedCheckout = { props: ['allowed'], setup: (props) => () => h('button', { 'data-hosted-checkout': 'true', disabled: !props.allowed }, 'Hosted checkout') }",
       )
       .replace(
         "import MercadoPagoYapeCheckout from './MercadoPagoYapeCheckout.vue'",
-        'const MercadoPagoYapeCheckout = { render: () => null }',
+        "const MercadoPagoYapeCheckout = { props: ['allowed'], setup: (props) => () => h('button', { 'data-yape-checkout': 'true', disabled: !props.allowed }, 'Yape checkout') }",
       )
       .replace(
         "import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'",
@@ -264,29 +269,185 @@ test('a stale card offer requires confirmation again and a current QR offer open
     }
     globalThis.fetch = async (url, options = {}) => {
       if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-      if (url.endsWith('/purchase-offers')) {
+      if (url.split('?')[0].endsWith('/purchase-offers')) {
         assert.equal(options.cache, 'no-store')
+        const selection = new URL(url, 'http://template.test').searchParams
+          .getAll('selected_addon_product_ids[]')
+          .map(Number)
+        purchaseOfferSelections.push(selection)
+        const selectedProductAmounts = { 101: 590, 102: 1990, 103: 200, 104: 1290 }
+        const selectedExtrasAmount = selection.reduce(
+          (total, id) => total + (id === 103 ? selectedProductAmounts[id] : 0),
+          0,
+        )
+        const selectedAddonSnapshot = selection.map((id) => ({
+          assignment_type: 'optional',
+          optional_product_id: id,
+          optional_product: {
+            id,
+            product_type: id === 103 ? 'page_addon' : 'page_package',
+            amount_minor: selectedProductAmounts[id],
+            currency: 'PEN',
+            billing_mode: 'one_time',
+            validity_days: id === 102 ? null : 30,
+            is_permanent: id === 102,
+          },
+        }))
+        const durationPackages = [
+          {
+            id: 101,
+            key: 'page_basic',
+            name: 'Basic',
+            product_type: 'page_package',
+            validity_days: 30,
+            is_permanent: false,
+            amount_minor: 590,
+            currency: 'PEN',
+            billing_mode: 'one_time',
+          },
+          {
+            id: 104,
+            key: 'page_annual',
+            name: 'Annual',
+            product_type: 'page_package',
+            validity_days: 365,
+            is_permanent: false,
+            amount_minor: 1290,
+            currency: 'PEN',
+            billing_mode: 'one_time',
+          },
+          {
+            id: 102,
+            key: 'page_permanent',
+            name: 'Lifetime',
+            product_type: 'page_package',
+            validity_days: null,
+            is_permanent: true,
+            amount_minor: 1990,
+            currency: 'PEN',
+            billing_mode: 'one_time',
+          },
+        ]
+        if (purchaseOfferRequests++ === 0) {
+          const unconfirmedSnapshot = selectedAddonSnapshot.map((benefit) => ({
+            ...benefit,
+            optional_product: {
+              ...benefit.optional_product,
+              amount_minor:
+                benefit.optional_product.product_type === 'page_package'
+                  ? 1
+                  : benefit.optional_product.amount_minor,
+            },
+          }))
+          return Response.json({
+            data: {
+              purchase_offers: [
+                {
+                  template_price_id: 9,
+                  offer_version: 'a'.repeat(64),
+                  base_amount_minor: 1000,
+                  amount_minor: 1000 + selectedExtrasAmount,
+                  currency: 'PEN',
+                  selected_addon_product_ids: selection,
+                  selected_addon_snapshot: unconfirmedSnapshot,
+                  duration_packages: durationPackages,
+                  payment_methods: [{ key: 'qr', provider: 'culqi' }],
+                },
+              ],
+            },
+          })
+        }
         return Response.json({
           data: {
             purchase_offers: [
               {
                 template_price_id: 9,
                 offer_version: 'a'.repeat(64),
-                amount_minor: 1000,
+                base_amount_minor: 1000,
+                amount_minor: 1000 + selectedExtrasAmount,
                 currency: 'PEN',
                 rights: { customize: true, publish: false, download: true },
+                selected_addon_product_ids: selection,
+                selected_addon_snapshot: selectedAddonSnapshot,
+                duration_packages: durationPackages,
+                benefits: [
+                  {
+                    assignment_type: 'optional',
+                    optional_product_id: 103,
+                    label: 'Custom music',
+                    label_en: 'Custom music',
+                    optional_product: {
+                      id: 103,
+                      name: 'Custom music',
+                      name_en: 'Custom music',
+                      product_type: 'page_addon',
+                      amount_minor: 200,
+                      currency: 'PEN',
+                    },
+                  },
+                ],
                 payment_methods: [{ key: 'qr', provider: 'culqi' }],
               },
               {
                 template_price_id: 10,
                 offer_version: (cardOfferChanged ? 'c' : 'b').repeat(64),
-                amount_minor: cardOfferChanged ? 1800 : 1500,
+                base_amount_minor: 1000,
+                amount_minor: 1000 + selectedExtrasAmount,
                 currency: 'PEN',
                 rights: { customize: false, publish: true, download: true },
+                selected_addon_product_ids: selection,
+                selected_addon_snapshot: selectedAddonSnapshot,
+                duration_packages: durationPackages,
                 payment_methods: [{ key: 'card', provider: 'culqi' }],
               },
             ],
           },
+        })
+      }
+      if (url.split('?')[0] === '/api/v1/individual-products') {
+        productCatalogRequests++
+        if (productCatalogRequests === 1) {
+          return Response.json({ message: 'Temporary catalog failure.' }, { status: 503 })
+        }
+        return Response.json({
+          data: [
+            {
+              id: 101,
+              product_type: 'page_package',
+              commercially_available: true,
+              prices: [{ currency: 'PEN', amount_minor: 590 }],
+              name: 'Basic',
+              tagline: '30 days',
+              is_recommended: false,
+            },
+            {
+              id: 104,
+              product_type: 'page_package',
+              commercially_available: true,
+              prices: [{ currency: 'PEN', amount_minor: 1290 }],
+              name: 'Annual',
+              tagline: '1 year',
+              is_recommended: false,
+            },
+            {
+              id: 102,
+              product_type: 'page_package',
+              commercially_available: true,
+              prices: [{ currency: 'PEN', amount_minor: 1990 }],
+              name: 'Lifetime',
+              tagline: 'No scheduled expiry',
+              is_recommended: true,
+            },
+            {
+              id: 103,
+              product_type: 'page_addon',
+              commercially_available: true,
+              prices: [{ currency: 'PEN', amount_minor: 200 }],
+              name: 'Custom music',
+              tagline: null,
+              is_recommended: false,
+            },
+          ],
         })
       }
       if (url.includes('/experience?')) {
@@ -320,7 +481,11 @@ test('a stale card offer requires confirmation again and a current QR offer open
         )
       }
       if (url.includes('/checkout/attempts')) {
-        checkoutRequests.push({ method: options.method, url })
+        checkoutRequests.push({
+          method: options.method,
+          url,
+          body: options.body ? JSON.parse(options.body) : undefined,
+        })
         if (rejectAsAlreadyPurchased) {
           return new Response(
             JSON.stringify({ message: 'This template is already available in your purchases.' }),
@@ -389,7 +554,27 @@ test('a stale card offer requires confirmation again and a current QR offer open
     let root = { children: [] }
     const mountComponent = () => {
       app = renderer.createApp(TemplateExperienceDetail, {
-        template: { id: 7, slug: 'test-template', name: 'Test template', is_premium: true },
+        template: {
+          id: 7,
+          slug: 'test-template',
+          name: 'Test template',
+          is_premium: true,
+          prices: [
+            {
+              id: 9,
+              currency: 'PEN',
+              benefits: [103].map((optional_product_id) => ({
+                assignment_type: 'optional',
+                optional_product_id,
+              })),
+              duration_packages: [
+                { id: 101, key: 'page_basic' },
+                { id: 104, key: 'page_annual' },
+                { id: 102, key: 'page_permanent' },
+              ],
+            },
+          ],
+        },
       })
       app.use(pinia)
       app.use(router)
@@ -417,6 +602,60 @@ test('a stale card offer requires confirmation again and a current QR offer open
           node.props['data-label'] === label,
       ).length
     }
+    const hostedCheckoutButtons = () =>
+      allNodes().filter((node) => node.props?.['data-hosted-checkout'] === 'true')
+    const yapeCheckoutButtons = () =>
+      allNodes().filter((node) => node.props?.['data-yape-checkout'] === 'true')
+    const retryButton = () =>
+      allNodes().find(
+        (node) => node.type === 'button' && node.props['data-label'] === i18n.global.t('Try again'),
+      )
+    let retry = null
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      retry = retryButton()
+      if (retry && !retry.props.disabled) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(retry, 'a failed option load exposes a retry action')
+    assert.equal(productCatalogRequests, 1)
+    assert.equal(purchaseOfferSelections.length, 0, 'quotes wait for the product options')
+    assert.equal(checkoutMethodCount('card'), 0, 'card is unavailable while options are missing')
+    assert.equal(checkoutMethodCount('qr'), 0, 'QR is unavailable while options are missing')
+    assert.equal(
+      hostedCheckoutButtons().length,
+      0,
+      'hosted checkout is unavailable while options are missing',
+    )
+    assert.equal(
+      yapeCheckoutButtons().length,
+      0,
+      'Yape checkout is unavailable while options are missing',
+    )
+
+    retry.props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      retry = retryButton()
+      if (purchaseOfferSelections.length === 1 && retry && !retry.props.disabled) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(purchaseOfferSelections.length, 1)
+    assert.deepEqual(purchaseOfferSelections[0], [102])
+    assert.equal(checkoutMethodCount('card'), 0, 'an unconfirmed duration quote cannot enable card')
+    assert.equal(checkoutMethodCount('qr'), 0, 'an unconfirmed duration quote cannot enable QR')
+    assert.equal(
+      hostedCheckoutButtons().length,
+      0,
+      'hosted checkout is unavailable before price confirmation',
+    )
+    assert.equal(
+      yapeCheckoutButtons().length,
+      0,
+      'Yape checkout is unavailable before price confirmation',
+    )
+
+    retry.props.onClick({ preventDefault() {} })
     let qrButton
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
@@ -427,6 +666,130 @@ test('a stale card offer requires confirmation again and a current QR offer open
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     assert.ok(qrButton, 'the backend offer renders its QR checkout action')
+    assert.equal(hostedCheckoutButtons().length, 2)
+    assert.equal(
+      hostedCheckoutButtons().every((node) => node.props.disabled === false),
+      true,
+    )
+    assert.equal(yapeCheckoutButtons().length, 2)
+    assert.equal(
+      yapeCheckoutButtons().every((node) => node.props.disabled === false),
+      true,
+    )
+
+    const durationRadioAt = (index) =>
+      allNodes().filter(
+        (node) =>
+          node.type === 'input' &&
+          node.props.type === 'radio' &&
+          node.props.name === 'page-duration-9',
+      )[index]
+    const addOnCheckbox = () =>
+      allNodes().find((node) => node.type === 'input' && node.props.type === 'checkbox')
+    const selectAndWaitForQuote = async (input, expectedSelection) => {
+      const previousCount = purchaseOfferSelections.length
+      input.props.onChange({ target: { checked: true } })
+      for (let turn = 0; turn < 30; turn++) {
+        await nextTick()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        const latest = purchaseOfferSelections.at(-1)
+        if (
+          purchaseOfferSelections.length > previousCount &&
+          JSON.stringify(latest) === JSON.stringify(expectedSelection)
+        )
+          return
+      }
+      assert.fail(`purchase quote did not include ${expectedSelection.join(', ')}`)
+    }
+    for (let turn = 0; turn < 30 && !addOnCheckbox(); turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    const durationRadios = () =>
+      allNodes().filter(
+        (node) =>
+          node.type === 'input' &&
+          node.props.type === 'radio' &&
+          node.props.name === 'page-duration-9',
+      )
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const price = allNodes().find(
+        (node) => node.type === 'strong' && node.props.class === 'experience-purchase-total',
+      )
+      if (
+        purchaseOfferSelections.some((selection) => JSON.stringify(selection) === '[102]') &&
+        durationRadios()[2]?.props.checked === true &&
+        String(price?.text).includes('10.00')
+      )
+        break
+    }
+    assert.equal(durationRadios().length, 3, 'the offer has only its three duration choices')
+    assert.equal(
+      durationRadioAt(2).props.checked,
+      true,
+      'recommended lifetime is selected by default',
+    )
+    assert.ok(
+      purchaseOfferSelections.some((selection) => JSON.stringify(selection) === '[102]'),
+      'the initial quote includes the recommended lifetime duration',
+    )
+    const initialPrice = allNodes().find(
+      (node) => node.type === 'strong' && node.props.class === 'experience-purchase-total',
+    )
+    assert.match(String(initialPrice?.text), /10[,.]00/)
+    assert.equal(
+      allNodes().some((node) => node.props?.class === 'template-purchase-summary'),
+      false,
+      'the initial total does not show a breakdown when no extra is selected',
+    )
+    assert.equal(
+      allNodes().some((node) => String(node.text).includes('No additional duration package')),
+      false,
+    )
+    assert.equal(
+      allNodes().some(
+        (node) =>
+          node.props?.class === 'template-offer-addon-price' &&
+          node.parent?.props?.class?.includes('template-offer-duration-option'),
+      ),
+      false,
+      'duration choices do not show an extra price',
+    )
+
+    await selectAndWaitForQuote(durationRadioAt(0), [101])
+    await selectAndWaitForQuote(durationRadioAt(1), [104])
+    await selectAndWaitForQuote(durationRadioAt(2), [102])
+    const durationOnlyPrice = allNodes().find(
+      (node) => node.type === 'strong' && node.props.class === 'experience-purchase-total',
+    )
+    assert.match(String(durationOnlyPrice?.text), /10[,.]00/)
+    await selectAndWaitForQuote(addOnCheckbox(), [102, 103])
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (allNodes().some((node) => node.props?.class === 'template-purchase-summary')) break
+    }
+    assert.equal(
+      allNodes().some((node) => node.props?.class === 'template-purchase-summary'),
+      true,
+      'the purchase breakdown appears after an optional extra is selected',
+    )
+    const summaryRows = allNodes().filter(
+      (node) => node.props?.class === 'template-purchase-summary__row',
+    )
+    const summaryRowText = (node) =>
+      [node.text, ...(node.children || []).map(summaryRowText)].filter(Boolean).join(' ')
+    assert.equal(
+      summaryRows.some((node) => /Lifetime|19\.90/.test(summaryRowText(node))),
+      false,
+      'the breakdown does not present the selected duration as a charge',
+    )
+    const totalWithExtra = allNodes().find(
+      (node) => node.type === 'strong' && node.props.class === 'individual-license-price',
+    )
+    assert.match(String(totalWithExtra?.text), /12[,.]00/)
 
     const cardButton = allNodes().find(
       (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-credit-card',
@@ -450,9 +813,12 @@ test('a stale card offer requires confirmation again and a current QR offer open
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
 
-    assert.deepEqual(checkoutRequests, [
+    const checkoutStart = checkoutRequests.find((request) => request.method === 'POST')
+    assert.deepEqual(
+      { method: checkoutStart.method, url: checkoutStart.url },
       { method: 'POST', url: '/api/v1/templates/7/checkout/attempts' },
-    ])
+    )
+    assert.deepEqual(checkoutStart.body.selected_addon_product_ids, [102, 103])
     assert.equal(checkoutOpens, 1)
     assert.equal(checkoutConfig.settings.order, 'ord_test_component1')
     checkoutInstance.culqi()

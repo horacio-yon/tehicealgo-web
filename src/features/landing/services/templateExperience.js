@@ -65,6 +65,10 @@ export function templateExperienceValue(rule, locale, translate) {
       return `${formatter.format(rule.value / (1024 * 1024))} ${translate('MiB per project')}`
     }
     if (rule.key === 'page_lifetime_value') {
+      if (rule.value > 0 && rule.value % 24 === 0) {
+        const days = rule.value / 24
+        return `${formatter.format(days)} ${translate(days === 1 ? 'day' : 'days')}`
+      }
       return `${display} ${translate(rule.value === 1 ? 'hour' : 'hours')}`
     }
     if (rule.key === 'monthly_page_quota') {

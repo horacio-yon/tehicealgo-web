@@ -137,12 +137,29 @@ export const catalogService = {
   },
   peekExperience: (slug, locale = 'es') =>
     peekPublicData(cacheKey('experience', JSON.stringify([slug, locale === 'en' ? 'en' : 'es']))),
-  purchaseOffers: (slug) =>
-    api('/api/v1/templates/' + encodeURIComponent(slug) + '/purchase-offers', {
-      cache: 'no-store',
-    }),
+  purchaseOffers: (slug, selection = {}) => {
+    const params = new URLSearchParams()
+    const currency = String(selection.currency || '').toUpperCase()
+    if (/^[A-Z]{3}$/.test(currency)) params.set('selected_currency', currency)
+    const productIds = [...new Set((selection.selectedAddonProductIds || []).map(Number))]
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .sort((left, right) => left - right)
+    for (const id of productIds) params.append('selected_addon_product_ids[]', String(id))
+    const query = params.toString()
+    return api(
+      '/api/v1/templates/' +
+        encodeURIComponent(slug) +
+        '/purchase-offers' +
+        (query ? `?${query}` : ''),
+      {
+        cache: 'no-store',
+      },
+    )
+  },
   planAvailability: () => api('/api/v1/plans/availability'),
   plans: (locale = 'es') => api('/api/v1/plans?locale=' + encodeURIComponent(locale)),
+  individualProducts: (locale = 'es') =>
+    api('/api/v1/individual-products?locale=' + encodeURIComponent(locale)),
   categories: (page = 1, options) => {
     const selectedPage = Number.isSafeInteger(Number(page)) && Number(page) > 0 ? Number(page) : 1
     const key = cacheKey('categories', selectedPage)

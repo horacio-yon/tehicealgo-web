@@ -87,6 +87,15 @@ test('hosted checkout sends only the catalog reference, method and original key;
   }
   try {
     await startHostedAttempt({ product: 'pass', priceId: 7, key: 'original-key', method: 'paypal' })
+    await startHostedAttempt({
+      product: 'template',
+      templateId: 12,
+      priceId: 8,
+      key: 'template-addon-key',
+      method: 'paypal',
+      offerVersion: 'c'.repeat(64),
+      selectedAddonProductIds: [12, 5],
+    })
     await captureHostedAttempt('pass', '00000000-0000-4000-8000-000000000001')
     const posts = requests.filter(({ options }) => options.method === 'POST')
     assert.deepEqual(JSON.parse(posts[0].options.body), {
@@ -95,8 +104,15 @@ test('hosted checkout sends only the catalog reference, method and original key;
       payment_method: 'paypal',
       action: 'purchase',
     })
-    assert.equal(posts[1].options.body, undefined)
-    assert.match(posts[1].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
+    assert.deepEqual(JSON.parse(posts[1].options.body), {
+      template_price_id: 8,
+      idempotency_key: 'template-addon-key',
+      payment_method: 'paypal',
+      offer_version: 'c'.repeat(64),
+      selected_addon_product_ids: [5, 12],
+    })
+    assert.equal(posts[2].options.body, undefined)
+    assert.match(posts[2].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
   } finally {
     globalThis.fetch = originalFetch
     globalThis.document = originalDocument

@@ -25,7 +25,7 @@ const notices = [
     data: {
       event: 'payment_review_required',
       product_type: 'pass',
-      product_name: 'Gold',
+      product_name: 'PLUS',
       amount_minor: 4200,
       currency: 'PEN',
       attempt_uuid: '4deedc9f-31f5-4fd5-8a7e-a49e6baec6e8',

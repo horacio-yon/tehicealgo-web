@@ -25,7 +25,18 @@ function template(id, slug, name, premium) {
     category,
     tags: [],
     is_premium: premium,
-    prices: premium ? [{ id: 101, currency: 'PEN', amount_minor: 1900, rights: {} }] : [],
+    prices: premium
+      ? [
+          {
+            id: 101,
+            currency: 'PEN',
+            amount_minor: 1900,
+            rights: {},
+            benefits: [],
+            duration_packages: [{ id: 201, key: 'duration-30-days' }],
+          },
+        ]
+      : [],
     cover: { url: artwork },
     thumbnail: { status: 'absent', url: null },
     capabilities: { product_details: true, anonymous_guest_create: false },
@@ -34,12 +45,58 @@ function template(id, slug, name, premium) {
 
 const freeTemplate = template(1, 'cache-free-gift', 'Cached free gift', false)
 const premiumTemplate = template(2, 'cache-premium-gift', 'Cached premium gift', true)
+const premiumDetailTemplate = {
+  ...premiumTemplate,
+  prices: [
+    ...premiumTemplate.prices,
+    {
+      ...premiumTemplate.prices[0],
+      id: 102,
+      currency: 'USD',
+    },
+  ],
+}
 
-const hostedQuote = (revision) => ({
-  template_price_id: 100 + revision,
-  amount_minor: 1900 + 100 * revision,
-  currency: 'USD',
+const hostedQuote = (revision, currency = 'USD') => ({
+  template_price_id: currency === 'USD' ? 102 : 101,
+  base_amount_minor: 1900 + 100 * (revision - 1),
+  amount_minor: 1900 + 100 * (revision - 1),
+  currency,
   rights: { customize: true, publish: true, download: false },
+  benefits: [],
+  duration_packages: [
+    {
+      id: 201,
+      key: 'duration-30-days',
+      name: '30 days',
+      product_type: 'page_package',
+      validity_days: 30,
+      is_permanent: false,
+      billing_mode: 'one_time',
+      amount_minor: 500,
+      currency,
+      version: 1,
+    },
+  ],
+  selected_addon_snapshot: [
+    {
+      key: 'page_duration_package',
+      assignment_type: 'optional',
+      optional_product_id: 201,
+      optional_product: {
+        id: 201,
+        key: 'duration-30-days',
+        product_type: 'page_package',
+        validity_days: 30,
+        is_permanent: false,
+        billing_mode: 'one_time',
+        amount_minor: 500,
+        currency,
+        version: 1,
+      },
+    },
+  ],
+  selected_addon_product_ids: [201],
   payment_methods: [{ key: 'paypal', provider: 'paypal' }],
   offer_version: String(revision).repeat(64),
 })
@@ -48,6 +105,29 @@ function responseFor(path, url, revision) {
   if (path === '/sanctum/csrf-cookie') return { status: 204, body: null }
   if (path === '/api/v1/auth/me') return { body: { data: { id: 1 } } }
   if (path === '/api/v1/plans/availability') return { body: { available: false } }
+  if (path === '/api/v1/individual-products') {
+    return {
+      body: {
+        data: [
+          {
+            id: 201,
+            key: 'duration-30-days',
+            product_type: 'page_package',
+            name: '30 days',
+            validity_days: 30,
+            is_permanent: false,
+            is_recommended: true,
+            commercially_available: true,
+            price_state: 'confirmed',
+            prices: [
+              { currency: 'PEN', amount_minor: 500, version: 1 },
+              { currency: 'USD', amount_minor: 500, version: 1 },
+            ],
+          },
+        ],
+      },
+    }
+  }
   if (path === '/api/v1/categories') {
     return {
       body: { data: [category], meta: { current_page: 1, last_page: 1 } },
@@ -55,10 +135,13 @@ function responseFor(path, url, revision) {
   }
   if (path === '/api/v1/tags') return { body: { data: [] } }
   if (path.endsWith('/purchase-offers')) {
+    const currency = url.searchParams.get('selected_currency') || 'USD'
     return {
       body: {
         data: {
-          purchase_offers: path.includes(premiumTemplate.slug) ? [hostedQuote(revision)] : [],
+          purchase_offers: path.includes(premiumTemplate.slug)
+            ? [hostedQuote(revision, currency)]
+            : [],
         },
       },
     }
@@ -107,7 +190,12 @@ function responseFor(path, url, revision) {
   }
   const detail = path.match(/^\/api\/v1\/templates\/([^/]+)$/)
   if (detail) {
-    const item = detail[1] === freeTemplate.slug ? freeTemplate : premiumTemplate
+    const item =
+      detail[1] === freeTemplate.slug
+        ? freeTemplate
+        : detail[1] === premiumTemplate.slug
+          ? premiumDetailTemplate
+          : premiumTemplate
     return { body: { data: item } }
   }
   return { body: { data: [] } }
@@ -466,7 +554,7 @@ test(
       evaluate(
         `document.querySelector('.experience-purchase-price strong')?.textContent.includes('${amount}') && Boolean(document.querySelector('${hostedButton}'))`,
       )
-    await waitFor(() => offerPrice('20'), 'first hosted quote')
+    await waitFor(() => offerPrice('19'), 'first hosted quote')
     await evaluate('document.querySelector(\'.public-links a[href="/catalog"]\').click()')
     await waitFor(
       () => evaluate("!new URL(location.href).searchParams.has('template')"),
@@ -486,11 +574,11 @@ test(
         ),
       'cached premium detail',
     )
-    await waitFor(() => offerPrice('20'), 'fresh quote after reopening')
+    await waitFor(() => offerPrice('19'), 'fresh quote after reopening')
     await evaluate("document.querySelector('.experience-purchase-callout .p-button').click()")
     offerRevision = 2
     await evaluate(`document.querySelector('${hostedButton}').click()`)
-    await waitFor(() => offerPrice('21'), 'the changed offer')
+    await waitFor(() => offerPrice('20'), 'the changed offer')
     const conflictNotice = () =>
       evaluate(
         "document.querySelector('#individual-license [role=alert]')?.textContent.includes('La oferta cambió')",
@@ -500,7 +588,7 @@ test(
     assert.equal(await evaluate("Boolean(document.querySelector('.hosted-checkout a'))"), false)
 
     await evaluate(`document.querySelector('${hostedButton}').click()`)
-    await waitFor(() => offerPrice('22'), 'quote refreshed after Laravel returned 409')
+    await waitFor(() => offerPrice('21'), 'quote refreshed after Laravel returned 409')
     assert.equal(await conflictNotice(), true)
     assert.equal(postedOffers.length, 1)
     assert.equal(postedOffers[0].template_price_id, 102)

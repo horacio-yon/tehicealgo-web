@@ -265,13 +265,31 @@
 }
 .template-experience .experience-purchase-callout > .p-button:not(.p-button-outlined) {
   border-color: transparent;
-  background: linear-gradient(150deg, var(--experience-action-start), var(--experience-action-end));
+  background-color: var(--experience-action-end);
+  background-image: linear-gradient(
+    150deg,
+    var(--experience-action-start),
+    var(--experience-action-end)
+  );
   color: #fff;
   box-shadow: 0 6px 14px -8px var(--experience-action-end);
   transition: filter 0.2s ease;
 }
 .template-experience .experience-purchase-callout > .p-button:not(:disabled):hover {
   filter: brightness(1.1);
+}
+[data-theme='dark']
+  .template-experience
+  .experience-purchase-callout
+  > .p-button:not(.p-button-outlined, :disabled):hover {
+  border-color: transparent;
+  background-color: var(--experience-action-end);
+  background-image: linear-gradient(
+    150deg,
+    var(--experience-action-start),
+    var(--experience-action-end)
+  );
+  color: #fff;
 }
 .template-experience .experience-actions .p-button-outlined {
   color: var(--public-text);
@@ -590,6 +608,168 @@
 
 .individual-license-rights i {
   color: var(--public-accent);
+}
+
+.template-offer-addons {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 560px);
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--experience-divider);
+  border-radius: 12px;
+}
+
+.template-offer-addons legend {
+  padding-inline: 6px;
+  color: var(--public-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.template-offer-options-status {
+  margin: 0;
+  color: var(--public-muted);
+  font-size: 13px;
+}
+
+.template-offer-addon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 42px;
+  cursor: pointer;
+}
+
+.template-offer-duration-option,
+.template-offer-addon--base {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.template-offer-duration-option:hover,
+.template-offer-addon--base:hover {
+  background: color-mix(in srgb, var(--public-accent) 5%, transparent);
+}
+
+.template-offer-addon--selected {
+  border-color: color-mix(in srgb, var(--public-accent) 42%, var(--experience-divider));
+  background: color-mix(in srgb, var(--public-accent) 8%, transparent);
+}
+
+.template-offer-addon input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--public-accent);
+}
+
+.template-offer-addon input:focus-visible {
+  outline: 3px solid var(--public-accent);
+  outline-offset: 2px;
+}
+
+.template-offer-addon-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.template-offer-addon-copy small {
+  color: var(--public-muted);
+}
+
+.template-offer-recommended {
+  width: fit-content;
+  margin-top: 4px;
+}
+
+.template-offer-addon-price {
+  color: var(--public-accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.template-purchase-summary {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 560px);
+  padding: 14px 16px;
+  border: 1px solid var(--experience-divider);
+  border-radius: 14px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--public-surface) 92%, var(--public-accent)),
+    var(--public-soft)
+  );
+}
+
+.template-purchase-summary h3 {
+  margin: 0;
+  color: var(--public-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.template-purchase-summary dl {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+}
+
+.template-purchase-summary__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  color: var(--public-muted);
+  font-size: 14px;
+}
+
+.template-purchase-summary__row dt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.template-purchase-summary__row dt small {
+  color: var(--public-text);
+  font-size: 13px;
+}
+
+.template-purchase-summary__row dd {
+  flex: none;
+  margin: 0;
+  color: var(--public-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.template-purchase-summary__row--total {
+  margin-top: 2px;
+  padding-top: 11px;
+  border-top: 1px solid var(--experience-divider);
+  color: var(--public-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.template-purchase-summary__row--total dd {
+  color: var(--public-accent);
+}
+
+.individual-license-price {
+  color: inherit;
+  font-size: 20px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.template-offer-addons:disabled .template-offer-addon {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .template-purchase-methods {
