@@ -1,7 +1,9 @@
 <script setup>
 import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Select from 'primevue/select'
 import { useLocale } from '@/core/i18n.js'
+import { localizedPublicPath } from '@/core/publicSeo.js'
 import { useTheme } from '@/core/theme.js'
 import {
   commercialCurrencies,
@@ -11,12 +13,25 @@ import {
 defineProps({ mobileLanguage: { type: Boolean, default: false } })
 
 const { t, locale, setLocale } = useLocale()
+const route = useRoute()
+const router = useRouter()
 const { theme, toggleTheme } = useTheme()
 const commercial = useCommercialCurrencyStore()
 const currencyOptions = computed(() =>
   commercialCurrencies.map((code) => ({ code, label: t('public.currency.' + code) })),
 )
 const languageOptions = ['es', 'en'].map((code) => ({ code, label: code.toUpperCase() }))
+
+function selectLocale(language) {
+  setLocale(language)
+  const page = route.meta.seoPage
+  if (!page) return
+
+  const path = localizedPublicPath(language, page)
+  if (route.path !== path) {
+    void router.replace({ path, query: route.query, hash: route.hash })
+  }
+}
 </script>
 
 <template>
@@ -27,7 +42,7 @@ const languageOptions = ['es', 'en'].map((code) => ({ code, label: code.toUpperC
         :key="language"
         type="button"
         :aria-pressed="locale === language"
-        @click="setLocale(language)"
+        @click="selectLocale(language)"
       >
         {{ language.toUpperCase() }}
       </button>
@@ -42,7 +57,7 @@ const languageOptions = ['es', 'en'].map((code) => ({ code, label: code.toUpperC
       option-label="label"
       option-value="code"
       checkmark
-      @update:model-value="setLocale"
+      @update:model-value="selectLocale"
     >
       <template #value="{ value }">
         <span class="public-language-current">

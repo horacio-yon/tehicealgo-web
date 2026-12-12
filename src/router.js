@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { sessionGuard } from '@/core/navigation.js'
+import { setLocale } from '@/core/i18n.js'
 const AdminLayout = () => import('./layouts/AdminLayout.vue')
 const AdminOverview = () => import('@/features/admin/views/AdminOverview.vue')
 const AdminTemplatesView = () => import('@/features/admin/views/AdminTemplatesView.vue')
@@ -22,7 +23,24 @@ const empty = { render: () => null }
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', component: empty, meta: { screen: 'home' } },
+    { path: '/', component: empty, meta: { screen: 'home', seoPage: 'home' } },
+    ...['es', 'en'].flatMap((locale) => [
+      {
+        path: `/${locale}`,
+        component: empty,
+        meta: { screen: 'home', seoPage: 'home', locale, localizedSeo: true },
+      },
+      {
+        path: `/${locale}/catalog`,
+        component: empty,
+        meta: { screen: 'catalog', seoPage: 'catalog', locale, localizedSeo: true },
+      },
+      {
+        path: `/${locale}/pricing`,
+        component: PlanPricingView,
+        meta: { screen: 'pricing', seoPage: 'pricing', locale, localizedSeo: true },
+      },
+    ]),
     { path: '/terms', component: empty, meta: { screen: 'terms' } },
     { path: '/privacy', component: empty, meta: { screen: 'privacy' } },
     { path: '/refunds', component: empty, meta: { screen: 'refunds' } },
@@ -30,22 +48,32 @@ export const router = createRouter({
     {
       path: '/pricing',
       component: PlanPricingView,
-      meta: { screen: 'pricing', title: 'Plans and prices' },
+      meta: { screen: 'pricing', title: 'Plans and prices', seoPage: 'pricing' },
     },
-    ...['login', 'register', 'forgot-password', 'reset-password', 'catalog'].map((screen) => ({
+    {
+      path: '/catalog',
+      component: empty,
+      meta: { screen: 'catalog', seoPage: 'catalog' },
+    },
+    ...['login', 'register', 'forgot-password', 'reset-password'].map((screen) => ({
       path: '/' + screen,
       component: empty,
-      meta: { screen, guestOnly: ['login', 'register'].includes(screen) },
+      meta: { screen, robots: 'noindex', guestOnly: ['login', 'register'].includes(screen) },
     })),
     {
       path: '/verify-email',
       component: VerifyEmailView,
-      meta: { screen: 'verify-email', requiresAuth: true, title: 'Verify your email' },
+      meta: {
+        screen: 'verify-email',
+        requiresAuth: true,
+        robots: 'noindex',
+        title: 'Verify your email',
+      },
     },
     {
       path: '/dashboard',
       component: UserDashboardLayout,
-      meta: { screen: 'workspace', requiresAuth: true },
+      meta: { screen: 'workspace', requiresAuth: true, robots: 'noindex' },
       children: [
         {
           path: 'payment-return',
@@ -101,17 +129,17 @@ export const router = createRouter({
     {
       path: '/editor/projects/:id(\\d+)',
       component: ProjectEditor,
-      meta: { screen: 'editor', requiresAuth: true },
+      meta: { screen: 'editor', requiresAuth: true, robots: 'noindex' },
     },
     {
       path: '/guest/projects/:id(\\d+)',
       component: GuestProjectEditor,
-      meta: { screen: 'guest-editor' },
+      meta: { screen: 'guest-editor', robots: 'noindex' },
     },
     {
       path: '/admin',
       component: AdminLayout,
-      meta: { screen: 'admin', requiresAuth: true, admin: true },
+      meta: { screen: 'admin', requiresAuth: true, admin: true, robots: 'noindex' },
       children: [
         { path: '', name: 'admin', component: AdminOverview, meta: { title: 'Overview' } },
         {
@@ -153,4 +181,7 @@ export const router = createRouter({
     return saved || (to.path !== from.path ? { top: 0 } : undefined)
   },
 })
-router.beforeEach((to) => sessionGuard(to, useAuthStore()))
+router.beforeEach((to) => {
+  if (to.meta.locale) setLocale(to.meta.locale)
+  return sessionGuard(to, useAuthStore())
+})

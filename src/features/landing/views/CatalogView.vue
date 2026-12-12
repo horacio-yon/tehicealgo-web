@@ -6,6 +6,7 @@ import Message from 'primevue/message'
 import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
 import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { useLocale } from '@/core/i18n.js'
+import { localizedPublicPath } from '@/core/publicSeo.js'
 import {
   catalogService,
   formatPrice,
@@ -201,13 +202,20 @@ function collectionQuery(values, currentPage, size, all = viewAll.value) {
 async function navigateCollection(currentPage, size = perPage.value, replace = false) {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = null
-  const to = { path: '/catalog', query: collectionQuery(filters, currentPage, size) }
+  const to = {
+    path: catalogRoutePath(),
+    query: collectionQuery(filters, currentPage, size),
+  }
   if (router.resolve(to).fullPath === route.fullPath) {
     syncFiltersFromRoute()
     await load(currentPage)
     return
   }
   await router[replace ? 'replace' : 'push'](to)
+}
+
+function catalogRoutePath() {
+  return route.meta.localizedSeo ? localizedPublicPath(route.meta.locale, 'catalog') : '/catalog'
 }
 
 async function selectPage(currentPage) {
@@ -426,7 +434,7 @@ async function openTemplate(template, event) {
   saveCollectionState(requested.slug, event)
   detailOpenedFromCollection = true
   try {
-    await router.push({ path: '/catalog', query: { template: requested.slug } })
+    await router.push({ path: catalogRoutePath(), query: { template: requested.slug } })
   } catch {
     detailOpenedFromCollection = false
   }
@@ -457,7 +465,7 @@ function closeDetail() {
   const backTarget = history.state?.back
   const canGoBack =
     detailOpenedFromCollection ||
-    (typeof backTarget === 'string' && backTarget.startsWith('/catalog'))
+    (typeof backTarget === 'string' && backTarget.startsWith(catalogRoutePath()))
   if (canGoBack) {
     router.back()
     return
@@ -467,7 +475,7 @@ function closeDetail() {
     ? collectionQuery(snapshot.filters, snapshot.page, snapshot.perPage, snapshot.viewAll)
     : { ...route.query }
   delete query.template
-  router.replace({ path: '/catalog', query })
+  router.replace({ path: catalogRoutePath(), query })
 }
 
 function clearFilters() {
@@ -514,7 +522,7 @@ watch(() => filters.q, scheduleSearch, { flush: 'sync' })
 watch(
   () => route.query,
   (_, previous) => {
-    if (route.path !== '/catalog' || detailSlug.value || previous.template) return
+    if (route.path !== catalogRoutePath() || detailSlug.value || previous.template) return
     syncFiltersFromRoute()
     void load(pageNumber(route.query.page))
   },

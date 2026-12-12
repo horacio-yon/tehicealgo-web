@@ -36,8 +36,8 @@ function loadPlanAvailability() {
 
 watch(
   () => route.path,
-  (path) => {
-    if (path !== '/pricing') void loadPlanAvailability().catch(() => {})
+  () => {
+    if (route.meta.seoPage !== 'pricing') void loadPlanAvailability().catch(() => {})
   },
   { immediate: true },
 )

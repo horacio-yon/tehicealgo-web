@@ -14,6 +14,7 @@ import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useEmailVerificationStore } from '@/shared/stores/emailVerification.js'
 import { useLocale } from '@/core/i18n.js'
+import { applyPublicSeo } from '@/core/publicSeo.js'
 import { authService } from '@/shared/services/auth.js'
 import CatalogView from '@/features/landing/views/CatalogView.vue'
 import LandingView from '@/features/landing/views/LandingView.vue'
@@ -58,6 +59,11 @@ const form = reactive({
   password: demoCredentials?.password || '',
   password_confirmation: '',
 })
+watch(
+  [() => route.fullPath, locale],
+  () => applyPublicSeo(route, locale.value, import.meta.env.VITE_PUBLIC_SITE_URL),
+  { immediate: true },
+)
 const titleKeys = {
   login: 'auth.title.login',
   register: 'auth.title.register',

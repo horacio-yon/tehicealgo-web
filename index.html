@@ -3,10 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Your workspace for web templates." />
+    <meta
+      name="description"
+      content="Crea y comparte una dedicatoria digital personalizada. Elige una plantilla para sorprender a alguien especial."
+    />
     <meta name="application-name" content="Te hice algo" />
     <meta property="og:site_name" content="Te hice algo" />
-    <title>Te hice algo</title>
+    <title>Dedicatorias digitales personalizadas | Te hice algo</title>
     <meta name="app-season" content="%VITE_APP_SEASON%" />
     <script>
       ;(() => {
@@ -31,7 +34,10 @@
         }
 
         try {
-          locale = localStorage.getItem('manage-template.locale') || 'es'
+          locale =
+            location.pathname.match(/^\/(en|es)(?:\/|$)/)?.[1] ||
+            localStorage.getItem('manage-template.locale') ||
+            'es'
           preference = localStorage.getItem('manage-template.theme') || 'light'
         } catch {
           // Saved preferences are optional before Vue is available.
