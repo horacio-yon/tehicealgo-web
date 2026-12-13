@@ -35,19 +35,21 @@ export function hostedOption(price, provider = null) {
   return options.find((entry) => !provider || entry.provider === provider) || null
 }
 
-export function safeHostedUrl(value, provider) {
+export function safeHostedUrl(value, provider, environment = 'test') {
   try {
     const url = new URL(value)
     if (provider === 'mercadopago' && url.hostname === 'www.mercadopago.com.pe') {
       const orderIds = url.searchParams.getAll('order_id')
+      const orderIdPattern = environment === 'live' ? /^ORD[A-Z0-9]{26}$/ : /^ORDTST[A-Z0-9]{26}$/
       return url.protocol === 'https:' &&
         url.pathname === '/checkout/v1/redirect' &&
         !url.port &&
         !url.hash &&
         !url.username &&
         !url.password &&
+        ['test', 'live'].includes(environment) &&
         orderIds.length === 1 &&
-        /^ORDTST[A-Z0-9]{26}$/.test(orderIds[0])
+        orderIdPattern.test(orderIds[0])
         ? url.href
         : null
     }

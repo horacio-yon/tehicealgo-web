@@ -48,7 +48,7 @@ const option = computed(
 )
 const templatePurchase = computed(() => props.product === 'template' && props.action === 'purchase')
 const approvalUrl = computed(() =>
-  safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider),
+  safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider, attempt.value?.environment),
 )
 const label = computed(() =>
   (attempt.value?.provider || savedRecord.value?.option?.provider || option.value?.provider) ===
@@ -552,6 +552,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  max-width: 100%;
 }
 .hosted-checkout__template-continue {
   min-height: 44px;

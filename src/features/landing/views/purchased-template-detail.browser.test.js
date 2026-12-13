@@ -277,7 +277,9 @@ test(
                 currency: 'PEN',
                 provider: 'mercadopago',
                 payment_method: 'card',
-                approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                environment: scenario === 'hosted-state' ? 'live' : 'test',
+                approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=' +
+                  (scenario === 'hosted-state' ? 'ORD' : 'ORDTST') + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
                 purchase_confirmed: false,
                 preference_retry_available: false,
               };
@@ -309,7 +311,9 @@ test(
               currency: 'PEN',
               provider: 'mercadopago',
               payment_method: 'card',
-              approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
+              environment: scenario === 'hosted-state' ? 'live' : 'test',
+              approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=' +
+                (scenario === 'hosted-state' ? 'ORD' : 'ORDTST') + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
               purchase_confirmed: window.__hostedAttemptStatus === 'succeeded',
               preference_retry_available: false,
             });
@@ -1052,6 +1056,41 @@ test(
           ),
         'Mercado Pago attempt state at ' + width,
       )
+      assert.equal(
+        await evaluate("document.querySelector('.hosted-checkout__template-actions a')?.href"),
+        'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      )
+      assert.equal(
+        await evaluate(`(() => {
+          const callout = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+          return [...document.querySelectorAll('.hosted-checkout__next-step, .hosted-checkout__template-actions .p-button')]
+            .every(element => element.getBoundingClientRect().right <= callout.right + 1)
+        })()`),
+        true,
+        'payment status and actions fit the purchase callout at ' + width,
+      )
+      if (purchaseStateCaptures && width !== 320) {
+        await waitFor(
+          () =>
+            evaluate(
+              "getComputedStyle(document.querySelector('.hosted-checkout__template-action--attempt')).opacity === '1'",
+            ),
+          'Mercado Pago attempt animation at ' + width,
+        )
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(purchaseStateCaptures, 'mercadopago-live-ready-' + width + 'px.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
       assert.equal(
         await evaluate(
           "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready') === null",

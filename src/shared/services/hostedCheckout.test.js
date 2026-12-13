@@ -30,7 +30,14 @@ test('hosted options require an explicit backend method and safe sandbox redirec
   const orderUrl =
     'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9'
   assert.equal(safeHostedUrl(orderUrl, 'mercadopago'), orderUrl)
-  assert.equal(safeHostedUrl(orderUrl.replace('ORDTST', 'ORD'), 'mercadopago'), null)
+  const liveUrl = orderUrl.replace('ORDTST', 'ORD')
+  assert.equal(safeHostedUrl(liveUrl, 'mercadopago'), null)
+  assert.equal(safeHostedUrl(liveUrl, 'mercadopago', 'live'), liveUrl)
+  assert.equal(safeHostedUrl(orderUrl, 'mercadopago', 'live'), null)
+  assert.equal(
+    safeHostedUrl(liveUrl.replace('www.mercadopago.com.pe', 'example.org'), 'mercadopago', 'live'),
+    null,
+  )
   assert.equal(safeHostedUrl(orderUrl + '&order_id=other', 'mercadopago'), null)
   assert.equal(
     safeHostedUrl('https://sandbox.mercadopago.com/mla/checkout/pay?pref_id=test', 'mercadopago'),
