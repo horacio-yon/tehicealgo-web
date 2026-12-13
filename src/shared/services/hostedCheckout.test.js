@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   hostedOption,
+  hostedOptions,
   safeHostedUrl,
   hostedAttemptByIdempotencyKey,
   startHostedAttempt,
@@ -10,6 +11,13 @@ import {
 } from './hostedCheckout.js'
 
 test('hosted options require an explicit backend method and safe sandbox redirect', () => {
+  const providers = [
+    { key: 'card', provider: 'mercadopago' },
+    { key: 'paypal', provider: 'paypal' },
+  ]
+  assert.deepEqual(hostedOptions({ payment_methods: providers }), providers)
+  assert.deepEqual(hostedOption({ payment_methods: providers }, 'paypal'), providers[1])
+  assert.equal(hostedOption({ payment_methods: providers }, 'culqi'), null)
   assert.deepEqual(hostedOption({ payment_methods: [{ key: 'card', provider: 'mercadopago' }] }), {
     key: 'card',
     provider: 'mercadopago',

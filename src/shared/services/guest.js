@@ -1,4 +1,4 @@
-import { api, ApiError } from '@/core/api.js'
+import { api, apiUrl, ApiError } from '@/core/api.js'
 
 const prefix = '/api/v1/guest'
 const claimTokenKey = 'manage-template.guest-claim-token'
@@ -108,6 +108,28 @@ export function secondsUntil(expiresAt, now = Date.now(), serverOffsetMs = 0) {
 }
 
 const deviceHeaders = () => ({ 'X-Guest-Device': getGuestDeviceId() })
+const guestCoverPath =
+  /^\/api\/v1\/guest\/projects\/[1-9]\d*\/template-cover\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function fetchGuestTemplateCover(path, { signal } = {}) {
+  if (!guestCoverPath.test(path)) throw new ApiError('The guest cover URL is invalid.', 422)
+
+  const response = await fetch(apiUrl(path), {
+    credentials: 'include',
+    headers: { Accept: 'image/*', ...deviceHeaders() },
+    signal,
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new ApiError(data?.message || 'The guest cover could not be loaded.', response.status)
+  }
+
+  const blob = await response.blob()
+  if (!blob.type.startsWith('image/'))
+    throw new ApiError('The guest cover response is not an image.', response.status || 502)
+
+  return blob
+}
 
 export const guestService = {
   create: async (templateId, name) => {
@@ -120,6 +142,7 @@ export const guestService = {
     return result
   },
   project: (id) => api(`${prefix}/projects/${id}`, { headers: deviceHeaders() }),
+  templateCover: fetchGuestTemplateCover,
   save: (id, body) =>
     api(`${prefix}/projects/${id}`, { method: 'PUT', body, headers: deviceHeaders() }),
   uploadImage: (id, file) => {

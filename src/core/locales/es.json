@@ -40,6 +40,8 @@
   "View subscription": "Ver suscripción",
   "Continue with PayPal": "Continuar con PayPal",
   "Continue with Mercado Pago": "Continuar con Mercado Pago",
+  "Payment provider": "Medio de pago",
+  "Purchase option": "Opción de compra",
   "Your checkout is ready. Complete your payment on the next page.": "Todo listo para pagar. Completa el pago en la siguiente página.",
   "Resume the original payment before choosing another offer.": "Retoma el pago original antes de elegir otra oferta.",
   "Payment is pending confirmation from the provider.": "El pago está pendiente de confirmación del proveedor.",

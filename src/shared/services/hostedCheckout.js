@@ -21,15 +21,18 @@ export function hostedStorageKey(userId, product, templateId = null) {
   return `manage-template.hosted.${userId}.${product}.${templateId || 'pass'}`
 }
 
-export function hostedOption(price) {
+export function hostedOptions(price) {
   const methods = price?.checkout_methods || price?.payment_methods || []
-  return (
-    methods.find(
-      (entry) =>
-        (entry.key === 'paypal' && entry.provider === 'paypal') ||
-        (entry.key === 'card' && entry.provider === 'mercadopago'),
-    ) || null
+  return methods.filter(
+    (entry) =>
+      (entry.key === 'paypal' && entry.provider === 'paypal') ||
+      (entry.key === 'card' && entry.provider === 'mercadopago'),
   )
+}
+
+export function hostedOption(price, provider = null) {
+  const options = hostedOptions(price)
+  return options.find((entry) => !provider || entry.provider === provider) || null
 }
 
 export function safeHostedUrl(value, provider) {

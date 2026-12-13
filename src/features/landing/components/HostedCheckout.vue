@@ -24,11 +24,13 @@ const props = defineProps({
   templateId: { type: Number, default: null },
   planKey: { type: String, default: null },
   action: { type: String, default: 'purchase' },
+  provider: { type: String, default: null },
   subscriptions: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
   beforeStart: { type: Function, default: null },
   onOfferConflict: { type: Function, default: null },
 })
+const emit = defineEmits(['starting', 'lock-change'])
 const auth = useAuthStore()
 const router = useRouter()
 const { t, locale } = useLocale()
@@ -41,7 +43,9 @@ const subscriptionLink = ref(null)
 const matchingSubscriptions = computed(() =>
   props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
 )
-const option = computed(() => hostedOption(props.price) || savedRecord.value?.option || null)
+const option = computed(
+  () => hostedOption(props.price, props.provider) || savedRecord.value?.option || null,
+)
 const templatePurchase = computed(() => props.product === 'template' && props.action === 'purchase')
 const approvalUrl = computed(() =>
   safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider),
@@ -54,7 +58,8 @@ const label = computed(() =>
 )
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const context = computed(
-  () => `${auth.user?.id}:${props.product}:${props.templateId}:${priceId.value}:${props.action}`,
+  () =>
+    `${auth.user?.id}:${props.product}:${props.templateId}:${priceId.value}:${props.action}:${props.provider || ''}`,
 )
 const storageKey = computed(() => hostedStorageKey(auth.user?.id, props.product, props.templateId))
 let generation = 0
@@ -62,6 +67,16 @@ let disposed = false
 const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
 )
+const locked = computed(
+  () =>
+    busy.value ||
+    Boolean(attempt.value?.uuid) ||
+    recoveryPending.value ||
+    manualReviewBlocked.value ||
+    savedRecord.value?.postMayHaveStarted === true,
+)
+
+watch(locked, (value) => emit('lock-change', value), { immediate: true })
 
 function recoveredRecord(record, value) {
   const provider = value.provider || record.option?.provider
@@ -90,7 +105,7 @@ const templatePurchaseState = computed(() => {
   if (confirmed(attempt.value)) return 'confirmed'
   if (attempt.value?.uuid) return 'attempt'
   if (manualReviewBlocked.value) return 'review'
-  if (recoveryPending.value) return 'recovery'
+  if (recoveryPending.value && !busy.value) return 'recovery'
   return 'ready'
 })
 
@@ -232,6 +247,7 @@ async function start() {
   const current = generation
   const originalContext = context.value
   const keyName = storageKey.value
+  emit('starting')
   busy.value = true
   error.value = ''
   try {
@@ -260,7 +276,7 @@ async function start() {
     if (props.product === 'template') {
       const offer = await props.beforeStart?.(props.price)
       if (!offer || disposed || generation !== current || originalContext !== context.value) return
-      const method = hostedOption(offer)
+      const method = hostedOption(offer, props.provider)
       if (!method) return
       const sameQuote =
         record.priceId === priceId.value &&
@@ -469,7 +485,7 @@ onBeforeUnmount(() => {
       <Message v-else-if="manualReviewBlocked" severity="warn" :closable="false" role="status">
         {{ t('This payment needs manual review before access can be granted.') }}
       </Message>
-      <template v-else-if="recoveryPending">
+      <template v-else-if="recoveryPending && !busy">
         <Message severity="info" :closable="false" role="status">
           {{
             t('The payment request may still be processing. Check its status before trying again.')
@@ -487,7 +503,7 @@ onBeforeUnmount(() => {
         v-else-if="product !== 'template' || beforeStart"
         :label="t(label)"
         :loading="busy"
-        :disabled="!allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
+        :disabled="busy || !allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
         @click="start"
       />
     </div>
@@ -518,8 +534,6 @@ onBeforeUnmount(() => {
   align-content: center;
   gap: 8px 12px;
   width: 100%;
-  /* Reserve room for the pending message and both payment actions. */
-  min-height: 165px;
   animation: hosted-checkout-state-in var(--hosted-checkout-state-duration, 160ms) ease both;
 }
 .hosted-checkout__template-action > .p-message,

@@ -581,7 +581,7 @@ test(
     await waitFor(() => offerPrice('20'), 'the changed offer')
     const conflictNotice = () =>
       evaluate(
-        "document.querySelector('#individual-license [role=alert]')?.textContent.includes('La oferta cambió')",
+        "document.querySelector('#inline-template-checkout [role=alert]')?.textContent.includes('La oferta cambió')",
       )
     assert.equal(await conflictNotice(), true)
     assert.deepEqual(postedOffers, [])
@@ -601,7 +601,7 @@ test(
 
     if (evidenceDirectory) {
       await evaluate(
-        "document.querySelector('#individual-license').scrollIntoView({ block: 'center', behavior: 'instant' })",
+        "document.querySelector('.experience-purchase-callout').scrollIntoView({ block: 'center', behavior: 'instant' })",
       )
       const conflict = await send('Page.captureScreenshot', { format: 'png' })
       await writeFile(
@@ -610,7 +610,7 @@ test(
       )
       await viewport(1440)
       await evaluate(
-        "document.querySelector('#individual-license').scrollIntoView({ block: 'center', behavior: 'instant' })",
+        "document.querySelector('.experience-purchase-callout').scrollIntoView({ block: 'center', behavior: 'instant' })",
       )
       const desktopConflict = await send('Page.captureScreenshot', { format: 'png' })
       await writeFile(

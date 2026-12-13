@@ -41,6 +41,7 @@ const props = defineProps({
   onOfferConflict: { type: Function, default: null },
   publicKey: { type: String, default: () => import.meta.env?.VITE_MERCADOPAGO_PUBLIC_KEY || '' },
 })
+const emit = defineEmits(['selection-locked', 'selection-unlocked'])
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -220,8 +221,14 @@ function openYapeModal() {
     return router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
   }
   if (!option.value || !props.allowed) return
+  emit('selection-locked')
   error.value = ''
   dialogVisible.value = true
+}
+
+function handleDialogHide() {
+  clearSecrets()
+  if (!busy.value) emit('selection-unlocked')
 }
 
 function resetForNewAttempt() {
@@ -432,7 +439,7 @@ onBeforeUnmount(() => {
       :style="{ width: 'min(94vw, 440px)' }"
       :breakpoints="{ '640px': '94vw' }"
       :closable="!busy"
-      @hide="clearSecrets"
+      @hide="handleDialogHide"
     >
       <div class="yape-dialog-panel" aria-live="polite" :aria-busy="busy">
         <p v-if="price?.amount_minor > 0" class="yape-price">

@@ -12,11 +12,15 @@ test(
     const browser = await openChromiumPage(context)
     if (!browser) return
     const { send, evaluate } = browser
+    const originalCulqiPublicKey = process.env.VITE_CULQI_PUBLIC_KEY
+    process.env.VITE_CULQI_PUBLIC_KEY = 'pk_test_browser'
     const vite = await createBrowserViteServer(context, {
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
     })
     await vite.listen()
+    if (originalCulqiPublicKey === undefined) delete process.env.VITE_CULQI_PUBLIC_KEY
+    else process.env.VITE_CULQI_PUBLIC_KEY = originalCulqiPublicKey
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     const template = {
       id: 91,
@@ -91,6 +95,23 @@ test(
         const nativeFetch = window.fetch.bind(window);
         window.__checkoutPostCount = 0;
         window.__hostedAttemptStatus = 'pending';
+        window.__culqiOpenCount = 0;
+        window.__culqiCloseCount = 0;
+        window.__failCulqiOpen = false;
+        window.__uncertainCheckoutStart = false;
+        window.CulqiCheckout = class {
+          constructor(_publicKey, config) {
+            this.config = config;
+            window.__culqiInstance = this;
+          }
+          open() {
+            window.__culqiOpenCount++;
+            if (window.__failCulqiOpen) throw new Error('Culqi Checkout could not be opened.');
+          }
+          close() {
+            window.__culqiCloseCount++;
+          }
+        };
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           const path = url.pathname;
@@ -183,10 +204,15 @@ test(
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'paypal', provider: 'paypal' },
                     ]
-                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state'].includes(scenario)
+                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state', 'hosted-failure'].includes(scenario)
                   ? [{ key: 'card', provider: 'mercadopago' }]
                   : scenario === 'yape-direct'
                     ? [{ key: 'yape', provider: 'mercadopago' }]
+                    : scenario === 'culqi-inline'
+                      ? [
+                          { key: 'card', provider: 'culqi' },
+                          { key: 'card', provider: 'mercadopago' },
+                        ]
                     : selectedCurrency === 'USD'
                       ? [{ key: 'paypal', provider: 'paypal' }]
                       : [{ key: 'card', provider: 'culqi' }];
@@ -221,9 +247,27 @@ test(
           }
           if (path.endsWith('/attempts') && method === 'POST') {
             window.__checkoutPostCount++;
-            if (scenario === 'hosted-state') {
+            if (scenario === 'culqi-inline') {
+              if (window.__uncertainCheckoutStart) return Promise.reject(new TypeError('Failed to fetch'));
               const body = JSON.parse(options[0]?.body || '{}');
               return reply({
+                uuid: '00000000-0000-4000-8000-000000000091',
+                template_id: 91,
+                template_price_id: 501,
+                idempotency_key: body.idempotency_key,
+                status: 'pending',
+                amount_minor: 1000,
+                currency: 'PEN',
+                provider: 'culqi',
+                payment_method: body.payment_method,
+                purchase_confirmed: false,
+              });
+            }
+            if (['hosted-state', 'hosted-failure'].includes(scenario)) {
+              const body = JSON.parse(options[0]?.body || '{}');
+              if (scenario === 'hosted-failure' && window.__checkoutPostCount === 1)
+                return reply({ message: 'The payment service is temporarily unavailable.' }, 503);
+              const response = {
                 uuid: '00000000-0000-4000-8000-000000000001',
                 template_id: 91,
                 template_price_id: 501,
@@ -236,12 +280,23 @@ test(
                 approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
                 purchase_confirmed: false,
                 preference_retry_available: false,
-              });
+              };
+              if (window.__holdCheckoutStart) {
+                return new Promise((resolve) => {
+                  window.__releaseCheckoutStart = () => {
+                    window.__holdCheckoutStart = false;
+                    resolve(reply(response));
+                  };
+                });
+              }
+              return reply(response);
             }
             return reply({ message: 'The purchased template must not start another payment.' }, 422);
           }
+          if (path.endsWith('/attempts/by-idempotency-key'))
+            return reply({ found: false, attempt: null });
           if (
-            scenario === 'hosted-state' &&
+            ['hosted-state', 'hosted-failure'].includes(scenario) &&
             path === '/api/v1/template-checkout/attempts/00000000-0000-4000-8000-000000000001'
           ) {
             return reply({
@@ -644,7 +699,7 @@ test(
           width === 390 ? '.experience-mobile-buy' : '.experience-purchase-callout button'
         await evaluate('document.querySelector(' + JSON.stringify(button) + ').click()')
         await waitFor(
-          () => evaluate("document.activeElement?.id === 'individual-license'"),
+          () => evaluate("Boolean(document.activeElement?.closest('#inline-template-checkout'))"),
           'focused checkout',
         )
         assert.equal(
@@ -919,8 +974,28 @@ test(
           ),
         'purchase action animation at ' + width,
       )
-      const purchaseCardHeight = await evaluate(
-        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
+      const purchaseCalloutHeight = await evaluate(
+        "document.querySelector('.experience-purchase-callout').getBoundingClientRect().height",
+      )
+      assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+        ),
+        0,
+        'the lower purchase details do not add a second checkout button',
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('.experience-purchase-callout .hosted-checkout').length",
+        ),
+        1,
+      )
+      assert.equal(
+        await evaluate(
+          "getComputedStyle(document.querySelector('.hosted-checkout__template-action')).minHeight",
+        ),
+        '0px',
       )
       assert.deepEqual(
         await evaluate(`(() => {
@@ -936,33 +1011,71 @@ test(
           : { duration: '160ms', animationDuration: '0.16s' },
       )
 
-      await evaluate(
-        "document.querySelector('.hosted-checkout__template-action--ready button').click()",
+      await evaluate(`(() => {
+        window.__holdCheckoutStart = true;
+        const button = document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button');
+        button.click();
+        button.click();
+      })()`)
+      await waitFor(
+        () => evaluate('window.__checkoutPostCount === 1'),
+        'one request after rapid repeated clicks at ' + width,
       )
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('.hosted-checkout__next-step')?.textContent.includes('Todo listo para pagar') && window.__checkoutPostCount === 1",
+            "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button')?.disabled === true",
+          ),
+        'the inline action to disable while preparing at ' + width,
+      )
+      assert.equal(await evaluate('window.__checkoutPostCount'), 1)
+      if (purchaseStateCaptures && width !== 320) {
+        const clip = await evaluate(`(() => {
+          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+          return { x, y: top + scrollY, width, height, scale: 1 }
+        })()`)
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip,
+        })
+        await writeFile(
+          join(purchaseStateCaptures, 'purchase-preparing-' + width + 'px.png'),
+          Buffer.from(data, 'base64'),
+        )
+      }
+      await evaluate('window.__releaseCheckoutStart()')
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.experience-purchase-callout .hosted-checkout__next-step')?.textContent.includes('Todo listo para pagar') && window.__checkoutPostCount === 1",
           ),
         'Mercado Pago attempt state at ' + width,
       )
       assert.equal(
         await evaluate(
-          "document.querySelector('.hosted-checkout__template-action--ready') === null",
+          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready') === null",
         ),
         true,
         'the purchase action is replaced in place after starting Mercado Pago',
       )
-      const pendingCardHeight = await evaluate(
-        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
-      )
       assert.ok(
-        pendingCardHeight <= purchaseCardHeight + 1,
-        `Mercado Pago state must not increase the card at ${width}px (${purchaseCardHeight} -> ${pendingCardHeight})`,
+        (await evaluate(
+          "document.querySelector('.experience-purchase-callout').getBoundingClientRect().height",
+        )) <
+          purchaseCalloutHeight + 180,
+        `the inline action should not reserve a large blank area at ${width}px`,
+      )
+      assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+        ),
+        0,
       )
 
       await evaluate(
-        "window.__hostedAttemptStatus = 'succeeded'; document.querySelector('.hosted-checkout__template-actions button').click()",
+        "window.__hostedAttemptStatus = 'succeeded'; document.querySelector('.experience-purchase-callout .hosted-checkout__template-actions button').click()",
       )
       await waitFor(
         () =>
@@ -971,16 +1084,9 @@ test(
           ),
         'confirmed payment state at ' + width,
       )
-      const confirmedCardHeight = await evaluate(
-        "document.querySelector('.individual-license-card').getBoundingClientRect().height",
-      )
-      assert.ok(
-        confirmedCardHeight <= purchaseCardHeight + 1,
-        `confirmation must not increase the card at ${width}px (${purchaseCardHeight} -> ${confirmedCardHeight})`,
-      )
       assert.equal(
         await evaluate(
-          "document.querySelector('.hosted-checkout__template-action--attempt') === null",
+          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--attempt') === null",
         ),
         true,
         'the Mercado Pago attempt message is replaced by confirmation in place',
@@ -989,14 +1095,14 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "getComputedStyle(document.querySelector('.hosted-checkout__template-action--confirmed')).opacity === '1'",
+            "getComputedStyle(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--confirmed')).opacity === '1'",
           ),
         'purchase state animation at ' + width,
       )
 
       if (purchaseStateCaptures) {
         const clip = await evaluate(`(() => {
-          const { x, top, width, height } = document.querySelector('.individual-license-card').getBoundingClientRect()
+          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
           return { x, y: top + scrollY, width, height, scale: 1 }
         })()`)
         const { data } = await send('Page.captureScreenshot', {
@@ -1010,6 +1116,249 @@ test(
         )
       }
     }
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=hosted-mercadopago-paypal&locale=es',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+      'the multiple-provider purchase offer',
+    )
+    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          'Boolean(document.querySelector(\'#inline-template-checkout select[aria-label="Medio de pago"]\'))',
+        ),
+      'the provider selector next to the inline checkout',
+    )
+    assert.match(
+      await evaluate(
+        "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').innerText",
+      ),
+      /Mercado Pago/,
+    )
+    await evaluate(`(() => {
+      const selector = document.querySelector('#inline-template-checkout select[aria-label="Medio de pago"]');
+      selector.value = 'paypal';
+      selector.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button')?.innerText.includes('PayPal')",
+        ),
+      'the continuation label to follow the selected provider',
+    )
+    const mobileProviderLayout = await evaluate(`(() => {
+      const selector = document.querySelector('#inline-template-checkout select[aria-label="Medio de pago"]').getBoundingClientRect();
+      const button = document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').getBoundingClientRect();
+      return {
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        selectorRight: selector.right,
+        buttonLeft: button.left,
+        sameRow: Math.abs(selector.top - button.top) < 12,
+        lowerCheckoutButtonCount: document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length,
+      };
+    })()`)
+    assert.ok(mobileProviderLayout.document <= mobileProviderLayout.viewport)
+    assert.ok(mobileProviderLayout.selectorRight <= mobileProviderLayout.buttonLeft + 1)
+    assert.equal(mobileProviderLayout.sameRow, true)
+    assert.equal(mobileProviderLayout.lowerCheckoutButtonCount, 0)
+    if (purchaseStateCaptures) {
+      const clip = await evaluate(`(() => {
+        const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+        return { x, y: top + scrollY, width, height, scale: 1 }
+      })()`)
+      const { data } = await send('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: true,
+        clip,
+      })
+      await writeFile(
+        join(purchaseStateCaptures, 'purchase-provider-selector-mobile.png'),
+        Buffer.from(data, 'base64'),
+      )
+    }
+
+    const captureInlineCulqiState = async (filename) => {
+      if (!purchaseStateCaptures) return
+      const clip = await evaluate(`(() => {
+        const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+        return { x, y: top + scrollY, width, height, scale: 1 }
+      })()`)
+      const { data } = await send('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: true,
+        clip,
+      })
+      await writeFile(join(purchaseStateCaptures, filename), Buffer.from(data, 'base64'))
+    }
+    const verifyInlineCulqiAtWidth = async (width) => {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 844,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      await send('Page.navigate', {
+        url: origin + '/catalog?template=purchased-gift&scenario=culqi-inline&locale=es',
+      })
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+        'Culqi inline offer at ' + width,
+      )
+      await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+      await waitFor(
+        () => evaluate("Boolean(document.querySelector('#inline-template-checkout select'))"),
+        'Culqi provider selector at ' + width,
+      )
+      await evaluate(`(() => {
+        window.__failCulqiOpen = true;
+        document.querySelector('#inline-template-checkout button').click();
+      })()`)
+      await waitFor(
+        () =>
+          evaluate(
+            "window.__culqiOpenCount === 1 && document.querySelector('#inline-template-checkout select')?.disabled === false",
+          ),
+        'Culqi setup failure unlocks the selector at ' + width,
+      )
+      assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+      await evaluate(`(() => {
+        window.__failCulqiOpen = false;
+        document.querySelector('#inline-template-checkout button').click();
+      })()`)
+      await waitFor(
+        () =>
+          evaluate(
+            "window.__culqiOpenCount === 2 && [...document.querySelectorAll('#inline-template-checkout button')].some(button => button.textContent.includes('Cancelar pago con tarjeta')) && document.querySelector('#inline-template-checkout select')?.disabled === true",
+          ),
+        'the cancellable Culqi form locks only the selector at ' + width,
+      )
+      const responsiveLayout = await evaluate(`(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        callout: document.querySelector('.experience-purchase-callout').getBoundingClientRect().height,
+        selector: document.querySelector('#inline-template-checkout select')?.getBoundingClientRect().right,
+      }))()`)
+      assert.ok(responsiveLayout.document <= responsiveLayout.viewport)
+      assert.ok(responsiveLayout.callout > 0)
+      assert.ok(responsiveLayout.selector <= responsiveLayout.viewport)
+      await captureInlineCulqiState('culqi-card-tokenizing-' + width + 'px.png')
+      const closesBeforeCancel = await evaluate('window.__culqiCloseCount')
+      await evaluate(`(() => {
+        [...document.querySelectorAll('#inline-template-checkout button')]
+          .find(button => button.textContent.includes('Cancelar pago con tarjeta'))
+          .click();
+      })()`)
+      await waitFor(
+        () =>
+          evaluate(
+            'window.__culqiCloseCount > ' +
+              closesBeforeCancel +
+              " && document.querySelector('#inline-template-checkout select')?.disabled === false",
+          ),
+        'cancelling the Culqi form unlocks selection at ' + width,
+      )
+      assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+    }
+    await verifyInlineCulqiAtWidth(1280)
+    await verifyInlineCulqiAtWidth(390)
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 1050,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=culqi-inline&locale=es',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+      'Culqi uncertain-result offer',
+    )
+    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#inline-template-checkout select'))"),
+      'Culqi provider selector before submission',
+    )
+    await evaluate("document.querySelector('#inline-template-checkout button').click()")
+    await waitFor(
+      () => evaluate('window.__culqiOpenCount === 1'),
+      'Culqi card form before the uncertain request',
+    )
+    await evaluate(`(() => {
+      window.__uncertainCheckoutStart = true;
+      window.__culqiInstance.token = { id: 'tkn_test_browser' };
+      window.__culqiInstance.culqi();
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "window.__checkoutPostCount === 1 && document.querySelector('#inline-template-checkout [role=alert]')?.textContent.includes('Failed to fetch') && document.querySelector('#inline-template-checkout select')?.disabled === true",
+        ),
+      'uncertain payment result keeps provider selection locked',
+    )
+    await captureInlineCulqiState('culqi-result-uncertain-1280px.png')
+
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=hosted-failure&locale=es',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+      'the retryable purchase offer',
+    )
+    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+        ),
+      'the initial inline continuation action',
+    )
+    await evaluate(
+      "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "window.__checkoutPostCount === 1 && Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+        ),
+      'the inline continuation action to return after a payment preparation failure',
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#inline-template-checkout').contains(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+      ),
+      true,
+      'retry stays in the original callout',
+    )
+    assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+      ),
+      0,
+    )
+    await evaluate(
+      "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "window.__checkoutPostCount === 2 && Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__next-step'))",
+        ),
+      'payment preparation to succeed when retried in the callout',
+    )
 
     await send('Page.navigate', {
       url: origin + '/catalog?template=purchased-gift&scenario=single&guest',

@@ -230,6 +230,46 @@
   display: grid;
   gap: 10px;
 }
+.experience-inline-checkout {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.experience-inline-checkout:has(> select) {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+}
+.experience-inline-checkout > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 12px;
+  border: 1px solid var(--experience-divider);
+  border-radius: 999px;
+  background: var(--experience-surface, #fff);
+  color: var(--experience-text, inherit);
+  font: inherit;
+}
+.experience-inline-checkout > .hosted-checkout,
+.experience-inline-checkout > .yape-checkout {
+  width: 100%;
+  min-width: 0;
+}
+.experience-inline-checkout .hosted-checkout__template-action {
+  min-height: 0;
+  align-content: flex-start;
+}
+.experience-inline-checkout .hosted-checkout__template-action--ready > .p-button,
+.experience-inline-checkout > .yape-checkout > .p-button,
+.experience-inline-checkout > .p-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+}
+.experience-inline-checkout > .p-message {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .experience-purchase-price {
   display: grid;
   gap: 3px;

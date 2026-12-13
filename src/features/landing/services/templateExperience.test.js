@@ -196,12 +196,16 @@ test('a stale card offer requires confirmation again and a current QR offer open
   let checkoutStatusReads = 0
   let rejectAsAlreadyPurchased = false
   let cardOfferChanged = false
+  let inlineCulqiScenario = false
+  let checkoutOpenFails = false
+  let uncertainInlineStart = false
   let productCatalogRequests = 0
   let purchaseOfferRequests = 0
   const checkoutRequests = []
   const purchaseOfferSelections = []
   let checkoutConfig
   let checkoutInstance
+  let checkoutCloses = 0
   let app
 
   try {
@@ -263,8 +267,11 @@ test('a stale card offer requires confirmation again and a current QR offer open
         }
         open() {
           checkoutOpens++
+          if (checkoutOpenFails) throw new Error('Culqi Checkout could not be opened.')
         }
-        close() {}
+        close() {
+          checkoutCloses++
+        }
       },
     }
     globalThis.fetch = async (url, options = {}) => {
@@ -386,7 +393,13 @@ test('a stale card offer requires confirmation again and a current QR offer open
                     },
                   },
                 ],
-                payment_methods: [{ key: 'qr', provider: 'culqi' }],
+                payment_methods: inlineCulqiScenario
+                  ? [
+                      { key: 'card', provider: 'culqi' },
+                      { key: 'qr', provider: 'culqi' },
+                      { key: 'card', provider: 'mercadopago' },
+                    ]
+                  : [{ key: 'qr', provider: 'culqi' }],
               },
               {
                 template_price_id: 10,
@@ -442,7 +455,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
               id: 103,
               product_type: 'page_addon',
               commercially_available: true,
-              prices: [{ currency: 'PEN', amount_minor: 200 }],
+              prices: [{ currency: 'PEN', amount_minor: 200, billing_mode: 'one_time' }],
               name: 'Custom music',
               tagline: null,
               is_recommended: false,
@@ -492,6 +505,9 @@ test('a stale card offer requires confirmation again and a current QR offer open
             { status: 422, headers: { 'Content-Type': 'application/json' } },
           )
         }
+        if (uncertainInlineStart && options.method === 'POST') {
+          throw new TypeError('Failed to fetch')
+        }
         return new Response(
           JSON.stringify({
             uuid: '00000000-0000-4000-8000-000000000001',
@@ -511,7 +527,42 @@ test('a stale card offer requires confirmation again and a current QR offer open
     }
 
     const renderer = createRenderer({
-      createElement: (type) => ({ type, props: {}, children: [], text: '' }),
+      createElement: (type) => {
+        const element = {
+          type,
+          props: {},
+          children: [],
+          text: '',
+          selectedIndex: -1,
+          addEventListener() {},
+          removeEventListener() {},
+          querySelector() {
+            return null
+          },
+          scrollIntoView() {},
+        }
+        Object.defineProperties(element, {
+          options: {
+            get() {
+              return this.children.filter((child) => child.type === 'option')
+            },
+          },
+          value: {
+            get() {
+              return this.props.value ?? ''
+            },
+            set(value) {
+              this.props.value = value
+            },
+          },
+          multiple: {
+            get() {
+              return Boolean(this.props.multiple)
+            },
+          },
+        })
+        return element
+      },
       createText: (text) => ({ type: '#text', text, children: [] }),
       createComment: (text) => ({ type: '#comment', text, children: [] }),
       setText: (node, text) => {
@@ -645,14 +696,14 @@ test('a stale card offer requires confirmation again and a current QR offer open
     assert.equal(checkoutMethodCount('card'), 0, 'an unconfirmed duration quote cannot enable card')
     assert.equal(checkoutMethodCount('qr'), 0, 'an unconfirmed duration quote cannot enable QR')
     assert.equal(
-      hostedCheckoutButtons().length,
-      0,
-      'hosted checkout is unavailable before price confirmation',
+      hostedCheckoutButtons().some((node) => !node.props.disabled),
+      false,
+      'hosted checkout stays disabled before price confirmation',
     )
     assert.equal(
-      yapeCheckoutButtons().length,
-      0,
-      'Yape checkout is unavailable before price confirmation',
+      yapeCheckoutButtons().some((node) => !node.props.disabled),
+      false,
+      'Yape checkout stays disabled before price confirmation',
     )
 
     retry.props.onClick({ preventDefault() {} })
@@ -947,6 +998,119 @@ test('a stale card offer requires confirmation again and a current QR offer open
           node.props['data-label'] === i18n.global.t('Go to My purchases'),
       ),
       'the top action links to purchases after Laravel reports existing access',
+    )
+
+    app.unmount()
+    inlineCulqiScenario = true
+    rejectAsAlreadyPurchased = false
+    root = { children: [] }
+    mountComponent()
+    const paymentProviderSelector = () =>
+      allNodes().find(
+        (node) =>
+          node.type === 'select' && node.props['aria-label'] === i18n.global.t('Payment provider'),
+      )
+    const inlineCardButton = () =>
+      allNodes().find(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === 'pi pi-credit-card' &&
+          [i18n.global.t('Continue with card'), i18n.global.t('Try again')].includes(
+            node.props['data-label'],
+          ),
+      )
+    let openPaymentButton
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      openPaymentButton = allNodes().find(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-icon'] === 'pi pi-shopping-cart' &&
+          node.props['data-label'] === i18n.global.t('gift.detail.buy'),
+      )
+      if (openPaymentButton && inlineCardButton()) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(openPaymentButton, 'the inline checkout entry point is available')
+    openPaymentButton.props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30 && !paymentProviderSelector(); turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(paymentProviderSelector(), 'the inline checkout exposes its provider selector')
+    assert.ok(inlineCardButton(), 'the inline card action is available')
+
+    checkoutOpenFails = true
+    let opensBeforePreparationFailure = checkoutOpens
+    inlineCardButton().props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      if (
+        checkoutOpens > opensBeforePreparationFailure &&
+        allNodes().some((node) => String(node.text).includes('Culqi Checkout could not be opened.'))
+      )
+        break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(
+      paymentProviderSelector().props.disabled,
+      false,
+      'a Culqi preparation failure before creating an attempt releases provider selection',
+    )
+
+    checkoutOpenFails = false
+    opensBeforePreparationFailure = checkoutOpens
+    inlineCardButton().props.onClick({ preventDefault() {} })
+    let cancelInlineCardButton
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      cancelInlineCardButton = allNodes().find(
+        (node) =>
+          node.type === 'button' &&
+          node.props['data-label'] === i18n.global.t('Cancel card payment'),
+      )
+      if (cancelInlineCardButton && checkoutOpens > opensBeforePreparationFailure) break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(cancelInlineCardButton, 'the inline card form can be cancelled in place')
+    assert.equal(paymentProviderSelector().props.disabled, true)
+    const closesBeforeCancel = checkoutCloses
+    cancelInlineCardButton.props.onClick({ preventDefault() {} })
+    await nextTick()
+    assert.equal(checkoutCloses, closesBeforeCancel + 1)
+    assert.equal(
+      paymentProviderSelector().props.disabled,
+      false,
+      'cancelling Culqi releases provider selection',
+    )
+
+    checkoutInstance = null
+    inlineCardButton().props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30 && !checkoutInstance?.culqi; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(paymentProviderSelector().props.disabled, true)
+    uncertainInlineStart = true
+    checkoutInstance.token = { id: 'tkn_test_component1' }
+    checkoutInstance.culqi()
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      if (
+        checkoutRequests.some((request) => request.method === 'POST') &&
+        allNodes().some((node) => String(node.text).includes('Failed to fetch'))
+      )
+        break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.ok(
+      checkoutRequests.some((request) => request.method === 'POST'),
+      'a tokenized payment reaches the attempt endpoint',
+    )
+    assert.equal(
+      paymentProviderSelector().props.disabled,
+      true,
+      'a network failure after submitting the attempt keeps provider selection locked',
     )
   } finally {
     app?.unmount()

@@ -145,6 +145,40 @@ test('all guest project requests carry the session device header', async () => {
   }
 })
 
+test('private guest template covers are fetched as image blobs with the guest device header', async () => {
+  const requests = []
+  globalThis.localStorage = fakeStorage()
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    return new Response(new Blob(['cover'], { type: 'image/webp' }), {
+      headers: { 'Content-Type': 'image/webp' },
+    })
+  }
+
+  const path = '/api/v1/guest/projects/9/template-cover/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const cover = await guestService.templateCover(path)
+
+  assert.equal(cover.type, 'image/webp')
+  assert.equal(requests[0].url, path)
+  assert.equal(requests[0].options.credentials, 'include')
+  assert.equal(requests[0].options.headers.Accept, 'image/*')
+  assert.equal(requests[0].options.headers['X-Guest-Device'], getGuestDeviceId())
+})
+
+test('guest template cover requests reject unrelated paths before sending a request', async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls++
+    return new Response(null, { status: 200 })
+  }
+
+  await assert.rejects(
+    guestService.templateCover('/api/v1/templates/example/cover/token'),
+    (error) => error instanceof ApiError && error.status === 422,
+  )
+  assert.equal(calls, 0)
+})
+
 test('recovery rejects an invalid token before sending a request', async () => {
   let calls = 0
   globalThis.fetch = async () => {

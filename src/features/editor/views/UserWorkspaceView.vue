@@ -451,7 +451,7 @@ onUnmounted(() => {
         </div>
         <div v-else-if="view === 'grid'" class="workspace-template-grid">
           <article v-for="item in items" :key="item.id" class="workspace-template-card">
-            <TemplateThumbnail :thumbnail="item.thumbnail" :name="item.name" />
+            <TemplateThumbnail :thumbnail="item.thumbnail" :cover="item.cover" :name="item.name" />
             <div class="workspace-card-body">
               <div class="workspace-card-meta">
                 <Tag
@@ -520,7 +520,11 @@ onUnmounted(() => {
             <Column :header="t('Name')">
               <template #body="{ data }">
                 <div class="workspace-list-name">
-                  <TemplateThumbnail :thumbnail="data.thumbnail" :name="data.name" />
+                  <TemplateThumbnail
+                    :thumbnail="data.thumbnail"
+                    :cover="data.cover"
+                    :name="data.name"
+                  />
                   <div>
                     <strong>{{ data.name }}</strong>
                     <Tag
