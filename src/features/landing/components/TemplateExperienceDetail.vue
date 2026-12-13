@@ -448,7 +448,8 @@ function isConfirmedDurationQuote(offer, selectedProductIds = selectedAddonIds(o
   if (!selectedDuration || !offeredDuration) return false
   const quotedDurationAmount = selectedDuration.optional_product?.amount_minor
   const durationProduct = individualProductsById.value.get(durationIds[0])
-  if (durationProduct?.prices?.length) {
+  // An included duration does not carry the standalone catalog price in the quote.
+  if (quotedDurationAmount !== undefined && durationProduct?.prices?.length) {
     const catalogDurationPrice = durationProduct.prices.find(
       (price) => String(price.currency).toUpperCase() === String(offer.currency).toUpperCase(),
     )

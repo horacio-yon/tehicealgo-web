@@ -152,8 +152,11 @@ test(
             name: '30 days',
             is_recommended: true,
             commercially_available: true,
-            price_state: 'pending',
-            prices: [],
+            price_state: 'confirmed',
+            prices: [
+              { id: 7011, currency: 'PEN', amount_minor: 590, billing_mode: 'one_time', version: 1 },
+              { id: 7012, currency: 'USD', amount_minor: 199, billing_mode: 'one_time', version: 1 },
+            ],
           }, {
             id: 702,
             key: 'music-addon',
