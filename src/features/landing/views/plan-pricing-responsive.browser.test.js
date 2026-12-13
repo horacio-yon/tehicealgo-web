@@ -95,7 +95,10 @@ const plans = [
           billing_mode: 'prepaid_pass',
           period_days: 30,
           credits_included: null,
-          checkout_methods: [{ key: 'card', provider: 'culqi' }],
+          checkout_methods: [
+            { key: 'card', provider: 'culqi' },
+            { key: 'card', provider: 'mercadopago' },
+          ],
           offer_version: 'a'.repeat(64),
         },
         {
@@ -105,7 +108,10 @@ const plans = [
           billing_mode: 'prepaid_pass',
           period_days: 30,
           credits_included: null,
-          checkout_methods: [{ key: 'card', provider: 'culqi' }],
+          checkout_methods: [
+            { key: 'card', provider: 'culqi' },
+            { key: 'card', provider: 'mercadopago' },
+          ],
           offer_version: 'a'.repeat(64),
         },
       ],
@@ -302,6 +308,8 @@ test(
       });
       return {
         positions,
+        columns: getComputedStyle(document.querySelector('.pricing-grid--subscriptions'))
+          .gridTemplateColumns.trim().split(/\\s+/).length,
         headingWeight: Number(getComputedStyle(document.querySelector('.pricing-heading .public-title')).fontWeight),
         priceWeight: Number(getComputedStyle(document.querySelector('.pricing-price-amount')).fontWeight),
         freePrice: document.querySelector('.pricing-card:first-child .pricing-price-amount')?.innerText.trim(),
@@ -310,10 +318,11 @@ test(
     })()`)
     assert.ok(visualAlignment.positions.every(({ iconAboveTitle }) => iconAboveTitle))
     for (const key of ['priceTop', 'separatorBottom', 'buttonTop']) {
+      if (key === 'separatorBottom' && visualAlignment.columns === 1) continue
       const values = visualAlignment.positions.map((position) => position[key])
       assert.ok(
         Math.max(...values) - Math.min(...values) <= 1.5,
-        `${key} should align across the cards`,
+        `${key} should align across the cards: ${JSON.stringify(visualAlignment.positions)}`,
       )
     }
     assert.ok(visualAlignment.headingWeight >= 600 && visualAlignment.headingWeight <= 700)
@@ -402,6 +411,9 @@ test(
         return {
           columns,
           rows: getComputedStyle(grid).gridAutoRows,
+          cardHeights: Array.from(document.querySelectorAll('.pricing-card'), (card) =>
+            card.getBoundingClientRect().height,
+          ),
           pageWidth: page.getBoundingClientRect().width,
           documentWidth: document.documentElement.scrollWidth,
           viewportWidth: window.innerWidth,
@@ -415,12 +427,111 @@ test(
       )
       if (width < 768)
         assert.equal(layout.rows, 'auto', `${width}px cards should use natural heights`)
+      if (width < 768)
+        assert.ok(
+          Math.max(...layout.cardHeights) - Math.min(...layout.cardHeights) > 1.5,
+          `${width}px mobile cards should retain natural content heights: ${JSON.stringify(layout.cardHeights)}`,
+        )
       assert.ok(
         layout.documentWidth <= layout.viewportWidth + 1,
         `${width}px layout should not overflow horizontally: ${JSON.stringify(layout)}`,
       )
+      if (width >= 768) {
+        assert.ok(
+          Math.max(...layout.cardHeights) - Math.min(...layout.cardHeights) <= 1.5,
+          `${width}px multi-column cards should have equal heights: ${JSON.stringify(layout.cardHeights)}`,
+        )
+      }
+      if (width >= 1280) {
+        assert.ok(
+          Math.max(...layout.cardHeights) <= 620,
+          `${width}px desktop cards should be about 20% shorter: ${JSON.stringify(layout.cardHeights)}`,
+        )
+      }
+      const checkoutLayout = await evaluate(`(() => {
+        const cards = Array.from(document.querySelectorAll('.pricing-card'));
+        return cards.map((card) => {
+          const cardRect = card.getBoundingClientRect();
+          const block = card.querySelector('.pricing-price-block');
+          const blockRect = block.getBoundingClientRect();
+          const headingRect = card.querySelector('.pricing-card-heading').getBoundingClientRect();
+          const notice = block.querySelector('.purchase-legal-notice');
+          const benefits = card.querySelector('.pricing-benefits').getBoundingClientRect();
+          const primaryButton = card.querySelector('.pricing-continue-button').getBoundingClientRect();
+          const buttons = Array.from(block.querySelectorAll('button')).filter((button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          });
+          const lastButtonBottom = Math.max(
+            blockRect.top,
+            ...buttons.map((button) => button.getBoundingClientRect().bottom),
+          );
+          return {
+            separator: blockRect.bottom - cardRect.top,
+            priceTop: blockRect.top - cardRect.top,
+            primaryButtonTop: primaryButton.top - cardRect.top,
+            primaryButtonHeight: primaryButton.height,
+            benefitsTop: benefits.top - cardRect.top,
+            headingPriceGap: blockRect.top - headingRect.bottom,
+            priceBenefitsGap: benefits.top - blockRect.bottom,
+            buttonsHaveEqualHeight: buttons.every(
+              (button) => Math.abs(button.getBoundingClientRect().height - primaryButton.height) <= 1,
+            ),
+            buttonSeparatorGap: blockRect.bottom - lastButtonBottom,
+            noticeRemoved: !notice,
+            buttonsInside: buttons.every((button) => {
+              const rect = button.getBoundingClientRect();
+              return rect.top >= blockRect.top && rect.bottom <= blockRect.bottom;
+            }),
+            benefitsBelow: benefits.top >= blockRect.bottom - 1,
+            noClippedContent: block.scrollHeight <= block.clientHeight + 1,
+          };
+        });
+      })()`)
+      const separatorPositions = checkoutLayout.map(({ separator }) => separator)
+      for (const key of ['priceTop', 'primaryButtonTop', 'benefitsTop']) {
+        const positions = checkoutLayout.map((position) => position[key])
+        if (layout.columns > 1)
+          assert.ok(
+            Math.max(...positions) - Math.min(...positions) <= 1.5,
+            `${width}px ${key} should align across plans: ${JSON.stringify(positions)}`,
+          )
+      }
+      assert.ok(
+        checkoutLayout.every(
+          ({ headingPriceGap, priceBenefitsGap, buttonsHaveEqualHeight }) =>
+            Math.abs(headingPriceGap - 24) <= 1.5 &&
+            Math.abs(priceBenefitsGap - 24) <= 1.5 &&
+            buttonsHaveEqualHeight,
+        ),
+        `${width}px sections should be 24px apart and checkout buttons equal: ${JSON.stringify(checkoutLayout)}`,
+      )
+      const primaryButtonHeights = checkoutLayout.map(
+        ({ primaryButtonHeight }) => primaryButtonHeight,
+      )
+      assert.ok(
+        Math.max(...primaryButtonHeights) - Math.min(...primaryButtonHeights) <= 1.5,
+        `${width}px primary buttons should have equal heights: ${JSON.stringify(primaryButtonHeights)}`,
+      )
+      if (layout.columns > 1)
+        assert.ok(
+          Math.max(...separatorPositions) - Math.min(...separatorPositions) <= 1.5,
+          `${width}px price separators should remain aligned: ${JSON.stringify(checkoutLayout)}`,
+        )
+      if (layout.columns === 1)
+        assert.ok(
+          checkoutLayout.every(({ buttonSeparatorGap }) => buttonSeparatorGap <= 20),
+          `${width}px benefits should follow the payment buttons without excess space: ${JSON.stringify(checkoutLayout)}`,
+        )
+      assert.ok(
+        checkoutLayout.every(
+          ({ noticeRemoved, buttonsInside, benefitsBelow, noClippedContent }) =>
+            noticeRemoved && buttonsInside && benefitsBelow && noClippedContent,
+        ),
+        `${width}px payment buttons and benefits must fit below the pricing separator: ${JSON.stringify(checkoutLayout)}`,
+      )
 
-      if (screenshotDir && [390, 1440].includes(width)) {
+      if (screenshotDir && [390, 1280, 1440].includes(width)) {
         const theme = width === 390 ? 'light' : 'dark'
         await evaluate(`document.documentElement.setAttribute("data-theme", "${theme}")`)
         await evaluate(

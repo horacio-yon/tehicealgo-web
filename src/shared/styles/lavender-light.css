@@ -437,33 +437,6 @@ html[data-theme='light'] .gift-final > span {
   color: var(--public-gold);
 }
 
-html[data-theme='light'] .public-footer {
-  position: relative;
-  inset: auto;
-  padding-top: 26px;
-  border-top: 0;
-  background: linear-gradient(
-    var(--public-soft),
-    var(--public-lavender-wash) 56%,
-    var(--public-soft)
-  );
-}
-
-html[data-theme='light'] .public-footer::before {
-  position: absolute;
-  inset: 0 0 auto;
-  height: clamp(20px, 4vw, 53px);
-  background:
-    radial-gradient(ellipse 55% 87% at 12% -16%, var(--public-bg) 98%, transparent),
-    radial-gradient(ellipse 57% 114% at 82% -47%, var(--public-bg) 98%, transparent);
-  content: '';
-  pointer-events: none;
-}
-
-html[data-theme='light'] .public-footer-main {
-  border-bottom-color: var(--public-border);
-}
-
 html[data-theme='light'] .auth-layout .auth-story {
   background: var(--public-wash);
 }

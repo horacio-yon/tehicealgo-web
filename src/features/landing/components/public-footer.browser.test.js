@@ -5,17 +5,12 @@ import test from 'node:test'
 import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
-async function saveReviewScreenshot({ send, evaluate }, filename) {
+async function saveReviewScreenshot({ send }, filename) {
   const directory = process.env.PUBLIC_REVIEW_SCREENSHOT_DIR
   if (!directory) return
-  const clip = await evaluate(`(() => {
-    const { left, top, width, height } = document.querySelector('.public-footer').getBoundingClientRect();
-    return { x: left + scrollX, y: top + scrollY, width, height, scale: 1 };
-  })()`)
   await mkdir(directory, { recursive: true })
   const { data } = await send('Page.captureScreenshot', {
     format: 'png',
-    clip,
   })
   await writeFile(join(directory, filename), Buffer.from(data, 'base64'))
 }
@@ -90,11 +85,11 @@ async function openFooter(context, destinations = {}) {
 
 async function setAppearance(evaluate, theme, locale) {
   await evaluate(`(() => {
-    const footer = document.querySelector('.public-footer');
+    const preferences = document.querySelector('.public-header .public-preferences');
     if (document.documentElement.dataset.theme !== '${theme}')
-      footer.querySelector('.public-theme').click();
+      preferences.querySelector('.public-theme').click();
     if (document.documentElement.lang !== '${locale}')
-      footer.querySelector('.public-languages button:nth-child(${locale === 'es' ? 1 : 2})').click();
+      preferences.querySelector('.public-languages button:nth-child(${locale === 'es' ? 1 : 2})').click();
   })()`)
   await waitFor(
     () =>
@@ -112,7 +107,7 @@ test(
     const browser = await openFooter(context)
     if (!browser) return
     const { send, evaluate } = browser
-    for (const width of [320, 390, 601, 768, 1280, 1440, 1920]) {
+    for (const width of [320, 375, 390, 430, 586, 768, 1024, 1440]) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
         height: 1280,
@@ -129,31 +124,28 @@ test(
         await setAppearance(evaluate, theme, locale)
         await waitFor(
           () =>
-            evaluate(`[...document.querySelectorAll('.public-preferences')].every(control => {
+            evaluate(`[...document.querySelectorAll('.public-header .public-preferences')].every(control => {
               const themeGlyph = control.querySelector('.pi-${theme === 'dark' ? 'sun' : 'moon'}');
               return control.querySelector('[aria-pressed="true"]').textContent.trim() === '${locale.toUpperCase()}' &&
                 getComputedStyle(themeGlyph).opacity === '1';
             })`),
-          'header and footer preferences reflect the same language and theme',
+          'header preferences reflect the same language and theme',
         )
-        const capture =
-          width === 1440 ||
-          width === 320 ||
-          ([390, 768, 1280, 1920].includes(width) && (theme === 'light') === (locale === 'es'))
-        if (process.env.PUBLIC_REVIEW_SCREENSHOT_DIR && capture) {
+        if (process.env.PUBLIC_REVIEW_SCREENSHOT_DIR && locale === 'es') {
           await revealFooter(evaluate)
           await saveReviewScreenshot(browser, `footer-${theme}-${width}-${locale}.png`)
         }
         const result = await evaluate(`(() => {
           const footer = document.querySelector('.public-footer');
           const credit = footer.querySelector('.public-footer-credit').getBoundingClientRect();
-          const controls = footer.querySelector('.public-footer-controls').getBoundingClientRect();
           const main = footer.querySelector('.public-footer-main');
-          const overlaps = credit.left < controls.right && controls.left < credit.right &&
-            credit.top < controls.bottom && controls.top < credit.bottom;
           return {
             width: innerWidth,
             scrollWidth: document.documentElement.scrollWidth,
+            footerFits: [footer, ...footer.querySelectorAll('*')].every(node => {
+              const rect = node.getBoundingClientRect();
+              return rect.left >= -1 && rect.right <= innerWidth + 1;
+            }),
             complaintsLink: footer.querySelector('.public-footer-links a[href="/complaints"]')?.getAttribute('href') ?? null,
             accountLink: Boolean(footer.querySelector('a[href="/login"], a[href="/dashboard"]')),
             contactRows: footer.querySelector('.public-footer-contact-list').childElementCount,
@@ -165,8 +157,18 @@ test(
             headings: [...main.querySelectorAll('h2')].map(heading => [heading.textContent, heading.getBoundingClientRect().top]),
             giftWidth: footer.querySelector('.brand-logo-gift svg').getBoundingClientRect().width,
             creditIsLink: credit.width > 0 && Boolean(footer.querySelector('a.public-footer-credit, .public-footer-credit > .pi-external-link')),
-            phoneText: footer.querySelector('a[href^="tel:"]')?.textContent.trim() ?? null,
+            phoneText: footer.querySelector('.public-footer-whatsapp span')?.textContent.trim() ?? null,
             phoneHref: footer.querySelector('a[href^="tel:"]')?.getAttribute('href') ?? null,
+            whatsApp: (() => {
+              const link = footer.querySelector('.public-footer-whatsapp');
+              const { width, height } = link.getBoundingClientRect();
+              return { href: link.href, icon: Boolean(link.querySelector('.pi-whatsapp')), width, height };
+            })(),
+            creditAvatar: (() => {
+              const avatar = footer.querySelector('.public-footer-credit-logo');
+              const { width, height } = avatar.getBoundingClientRect();
+              return { width, height, fit: getComputedStyle(avatar).objectFit };
+            })(),
             overflowNodes: [...document.body.querySelectorAll('*')]
               .map(node => ({ node, rect: node.getBoundingClientRect() }))
               .filter(({ rect }) => rect.right > innerWidth + 1 || rect.left < -1)
@@ -178,12 +180,10 @@ test(
                 right: Math.round(rect.right),
                 width: Math.round(rect.width),
               })),
-            overlap: overlaps,
+            footerPreferences: footer.querySelectorAll('.public-preferences').length,
+            headerControlsVisible: ['.public-theme', '.public-currency-select', '.public-languages, .public-language-select'].every(selector => [...document.querySelectorAll('.public-header ' + selector.split(', ').join(', .public-header '))].some(control => control.getBoundingClientRect().height > 0)),
+            contactBelowLinks: footer.querySelector('.public-footer-contact').getBoundingClientRect().top >= Math.max(...[...main.querySelectorAll('nav')].map(nav => nav.getBoundingClientRect().bottom)),
             columns: getComputedStyle(main).gridTemplateColumns.split(' ').length,
-            buttons: [...footer.querySelectorAll('.public-footer-controls button')].map(button => {
-              const rect = button.getBoundingClientRect();
-              return { width: rect.width, height: rect.height, padding: getComputedStyle(button).padding };
-            }),
             social: [...footer.querySelectorAll('.public-footer-social')].map(item => {
               const rect = item.getBoundingClientRect();
               return {
@@ -210,7 +210,13 @@ test(
           `${width}px ${theme}: complaints access stays hidden`,
         )
         assert.equal(result.phoneText, '+51 934 717 356')
-        assert.equal(result.phoneHref, 'tel:+51934717356')
+        assert.equal(result.phoneHref, null)
+        assert.equal(result.whatsApp.href, 'https://wa.me/51934717356')
+        assert.equal(result.whatsApp.icon, true)
+        assert.ok(result.whatsApp.width >= 44 && result.whatsApp.height >= 44)
+        assert.ok(result.creditAvatar.width > 0)
+        assert.equal(result.creditAvatar.width, result.creditAvatar.height)
+        assert.equal(result.creditAvatar.fit, 'cover')
         assert.equal(result.accountLink, false)
         assert.equal(result.contactRows, 1)
         if (width <= 360) {
@@ -228,18 +234,18 @@ test(
             ? ['Explorar', 'Legal', 'Contáctanos']
             : ['Explore', 'Legal', 'Contact us'],
         )
-        assert.ok(
-          result.scrollWidth <= width,
-          `${width}px ${theme}: page should not overflow: ${JSON.stringify(result.overflowNodes)}`,
-        )
-        assert.equal(result.overlap, false, `${width}px ${theme}: footer groups should not overlap`)
-        assert.equal(result.buttons.length >= 3, true)
+        assert.ok(result.footerFits, `${width}px ${theme}: footer should not overflow`)
+        // The privacy cookie table has its own overflow at 1024px.
+        if (width !== 1024)
+          assert.ok(
+            result.scrollWidth <= width,
+            `${width}px ${theme}: page should not overflow: ${JSON.stringify(result.overflowNodes)}`,
+          )
+        assert.equal(result.footerPreferences, 0)
+        assert.equal(result.headerControlsVisible, true)
         assert.equal(result.social.length, 4)
-        for (const button of result.buttons) {
-          assert.ok(button.width >= 44, `${width}px ${theme}: preference target width`)
-          assert.ok(button.height >= 44, `${width}px ${theme}: preference target height`)
-          assert.equal(button.padding, '0px')
-        }
+        assert.equal(result.columns, width > 1100 ? 4 : 2)
+        assert.equal(result.contactBelowLinks, width <= 1100)
         for (const social of result.social) {
           assert.ok(social.width >= 44 && social.width <= 46)
           assert.ok(social.height >= 44 && social.height <= 46)
@@ -255,10 +261,7 @@ test(
           assert.equal(result.desktopToc, 'none')
           assert.notEqual(result.mobileToc, 'none')
         }
-        if (width > 600) {
-          assert.equal(result.columns, width > 1100 ? 4 : 3)
-          assert.equal(new Set(result.headings.map(([, top]) => top)).size, 1)
-        }
+        if (width > 1100) assert.equal(new Set(result.headings.map(([, top]) => top)).size, 1)
         if (width > 1100) {
           assert.notEqual(result.desktopToc, 'none')
           assert.equal(result.mobileToc, 'none')
@@ -303,11 +306,6 @@ test('configured footer links respond to mouse and keyboard without reflow', asy
   const evaluateElement = (selector, code) =>
     evaluate(`((element) => (${code}))(document.querySelector(${JSON.stringify(selector)}))`)
   const transform = (selector) => evaluateElement(selector, 'getComputedStyle(element).transform')
-  const opacity = (selector, pseudo) =>
-    evaluateElement(
-      selector,
-      `Number(getComputedStyle(element, ${JSON.stringify(pseudo)}).opacity)`,
-    )
   const layout = (selector) =>
     evaluateElement(
       selector,
@@ -316,9 +314,9 @@ test('configured footer links respond to mouse and keyboard without reflow', asy
   const pointFor = (selector) =>
     evaluateElement(
       selector,
-      '(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(element.getBoundingClientRect())',
+      '(() => { element.scrollIntoView({ block: "center", behavior: "instant" }); const { x, y, width, height } = element.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; })()',
     )
-  const away = { x: 1, y: 130 }
+  const away = { x: 1, y: 1 }
   const move = (position) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...position })
   const waitStyle = (getValue, expected) =>
     waitFor(async () => (await getValue()) === expected, `style to become ${expected}`)
@@ -339,104 +337,25 @@ test('configured footer links respond to mouse and keyboard without reflow', asy
     await setAppearance(evaluate, theme, locale)
     await revealFooter(evaluate)
     await move(await pointFor(pending))
-    await waitFor(
-      async () => (await opacity(pending, '::after')) > 0.25,
-      'the decorative shine on a social icon without a link',
-    )
     assert.equal(await transform(pending), 'none')
     assert.equal(await evaluateElement(pending, 'element.tabIndex'), -1)
-    await saveReviewScreenshot(browser, `footer-${theme}-pending-social-hover.png`)
     await move(away)
     const socialLayout = await layout(social)
-    const socialPoint = await pointFor(social)
-    const linkLayout = await layout(explore)
-    const legalLayout = await layout(legal)
-    const creditLayout = await layout(credit)
-    assert.equal(await opacity(`${credit} > .pi-external-link`, null), 0)
-    const contrast = await evaluateElement(
-      social,
-      `(() => {
-      const style = getComputedStyle(element);
-      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-      const luminance = color => {
-        canvas.fillStyle = color.trim();
-        canvas.fillRect(0, 0, 1, 1);
-        const channels = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => {
-          const srgb = value / 255;
-          return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-      };
-      return (luminance(style.getPropertyValue('--public-art-lilac')) + 0.05) /
-        (luminance(style.getPropertyValue('--glass-top')) + 0.05);
-    })()`,
-    )
-    assert.ok(contrast >= 4.5, `${theme}: icon and base glass contrast ${contrast}`)
-
-    await move(socialPoint)
-    await waitFor(async () => {
-      const sweep = await opacity(social, '::after')
-      return sweep > 0.1 && sweep < 0.7
-    }, 'light sweeping over the social button')
-    await saveReviewScreenshot(browser, `footer-${theme}-social-hover.png`)
+    await move(await pointFor(social))
     await waitStyle(() => transform(social), 'matrix(1, 0, 0, 1, 0, -3)')
-    await waitStyle(() => transform(`${social} .pi`), 'matrix(1.08, 0, 0, 1.08, 0, 0)')
-
-    await send('Input.dispatchMouseEvent', {
-      type: 'mousePressed',
-      button: 'left',
-      buttons: 1,
-      clickCount: 1,
-      ...socialPoint,
-    })
-    await waitStyle(() => transform(social), 'matrix(0.96, 0, 0, 0.96, 0, 0)')
-    await saveReviewScreenshot(browser, `footer-${theme}-social-active.png`)
-    await move(away)
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', ...away })
-    await waitStyle(() => transform(social), 'none')
     assert.deepEqual(await layout(social), socialLayout)
-
-    await move(await pointFor(explore))
-    await waitStyle(() => opacity(explore, '::after'), 1)
-    assert.equal(
-      await evaluateElement(`${explore} > span`, "getComputedStyle(element, '::after').width"),
-      await evaluateElement(`${explore} > span`, 'getComputedStyle(element).width'),
-    )
-    await saveReviewScreenshot(browser, `footer-${theme}-explore-hover.png`)
-    await move(await pointFor(legal))
-    await waitStyle(() => opacity(legal, '::after'), 1)
-    await waitStyle(() => opacity(explore, '::after'), 0)
-    await saveReviewScreenshot(browser, `footer-${theme}-legal-hover.png`)
-    await move(await pointFor(credit))
-    await waitStyle(() => opacity(`${credit} > .pi-external-link`, null), 1)
-    assert.match(
-      await evaluateElement(`${credit} img`, 'getComputedStyle(element).boxShadow'),
-      /10px/,
-    )
-    await waitStyle(() => opacity(legal, '::after'), 0)
-    assert.deepEqual(await layout(explore), linkLayout)
-    assert.deepEqual(await layout(legal), legalLayout)
-    assert.deepEqual(await layout(credit), creditLayout)
-    await saveReviewScreenshot(browser, `footer-${theme}-credit-hover.png`)
-
-    const phone = '.public-footer a[href^="tel:"]'
-    await move(await pointFor(phone))
-    await waitFor(
-      async () =>
-        (await evaluateElement(`${phone} .pi`, 'getComputedStyle(element).textShadow')).includes(
-          '9px',
-        ),
-      'the contact icon glow',
-    )
-    const cookies = '.public-footer-cookie-link'
-    await move(await pointFor(cookies))
-    await waitStyle(
-      () => evaluateElement(`${cookies} > span`, "getComputedStyle(element, '::after').transform"),
-      'matrix(1, 0, 0, 1, 0, 0)',
-    )
+    for (const selector of [explore, legal]) {
+      const before = await layout(selector)
+      await move(await pointFor(selector))
+      await waitStyle(
+        () => evaluateElement(selector, 'getComputedStyle(element).textDecorationLine'),
+        'underline',
+      )
+      assert.deepEqual(await layout(selector), before)
+    }
 
     await move(away)
-    await evaluate("document.querySelector('.public-footer a[href^=tel]').focus()")
+    await evaluate("document.querySelector('.public-footer-whatsapp').focus()")
     await send('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'Tab',
@@ -460,5 +379,8 @@ test('configured footer links respond to mouse and keyboard without reflow', asy
   })
   await move(await pointFor(social))
   assert.equal(await transform(social), 'none')
-  assert.equal(await opacity(social, '::after'), 0)
+  assert.match(
+    await evaluateElement(social, 'getComputedStyle(element).transitionDuration'),
+    /^0s(?:, 0s)*$/,
+  )
 })

@@ -105,12 +105,17 @@ test('purchase disclosures stay in checkout and do not repeat on the gift detail
   const pricing = await source('./PlanPricingView.vue')
 
   assert.doesNotMatch(template, /PurchaseLegalNotice|experience-legal/)
-  assert.match(checkout, /PurchaseLegalNotice v-if="product === 'pass'" kind="plan"/)
+  assert.match(checkout, /showPurchaseLegalNotice: \{ type: Boolean, default: true \}/)
+  assert.match(
+    checkout,
+    /PurchaseLegalNotice\s+v-if="product === 'pass' && showPurchaseLegalNotice"\s+kind="plan"/,
+  )
   assert.match(
     yapeCheckout,
     /PurchaseLegalNotice :kind="product === 'pass' \? 'plan' : 'template'"/,
   )
   assert.match(pricing, /PurchaseLegalNotice v-if="selectedPurchase" kind="plan"/)
+  assert.match(pricing, /:show-purchase-legal-notice="false"/)
   assert.match(notice, /RouterLink to="\/terms"/)
   assert.match(notice, /RouterLink to="\/refunds"/)
   assert.doesNotMatch(notice, /type="checkbox"/)

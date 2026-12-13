@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
 import CookiePreferencesPanel from './CookiePreferencesPanel.vue'
-import PublicPreferences from './PublicPreferences.vue'
 import { publicFooterConfig } from '../config/publicFooter.js'
 
 defineProps({ plansAvailable: { type: Boolean, required: true } })
@@ -12,6 +11,7 @@ defineProps({ plansAvailable: { type: Boolean, required: true } })
 const { t } = useLocale()
 const route = useRoute()
 const cookiePanelVisible = ref(false)
+const phoneNumber = publicFooterConfig.phone.replace(/[^+\d]/g, '')
 
 const contactChannels = [
   {
@@ -22,7 +22,8 @@ const contactChannels = [
   {
     icon: 'pi pi-phone',
     value: publicFooterConfig.phone,
-    href: publicFooterConfig.phone ? `tel:${publicFooterConfig.phone.replace(/[^+\d]/g, '')}` : '',
+    href: phoneNumber ? `tel:${phoneNumber}` : '',
+    whatsappHref: phoneNumber.startsWith('+') ? `https://wa.me/${phoneNumber.slice(1)}` : '',
   },
 ].filter((channel) => channel.href)
 
@@ -44,8 +45,6 @@ const developerChannel = publicFooterConfig.developerChannel
           <BrandLogo id="footer-brand-name" size="large" />
         </RouterLink>
         <p class="public-footer-manifesto">{{ t('publicFooter.manifesto') }}</p>
-        <p class="public-footer-description">{{ t('gifts.footer') }}</p>
-        <p class="public-footer-belief">{{ t('publicFooter.belief') }}</p>
       </section>
 
       <nav
@@ -55,16 +54,18 @@ const developerChannel = publicFooterConfig.developerChannel
         <h2>{{ t('public.explore') }}</h2>
         <div class="public-footer-links">
           <RouterLink to="/catalog"
-            ><span>{{ t('Collection') }}</span></RouterLink
+            ><i class="pi pi-objects-column" aria-hidden="true"></i>
+            <span>{{ t('Collection') }}</span></RouterLink
           >
           <a
             href="/#how"
             :aria-current="route.path === '/' && route.hash === '#how' ? 'location' : undefined"
           >
+            <i class="pi pi-play" aria-hidden="true"></i>
             <span>{{ t('gifts.how') }}</span>
           </a>
           <RouterLink v-if="plansAvailable" to="/pricing"
-            ><span>{{ t('Plans') }}</span></RouterLink
+            ><i class="pi pi-gift" aria-hidden="true"></i> <span>{{ t('Plans') }}</span></RouterLink
           >
         </div>
       </nav>
@@ -73,12 +74,15 @@ const developerChannel = publicFooterConfig.developerChannel
         <h2>{{ t('public.legal') }}</h2>
         <div class="public-footer-links">
           <RouterLink to="/terms" :aria-current="route.path === '/terms' ? 'page' : undefined">
+            <i class="pi pi-file" aria-hidden="true"></i>
             <span>{{ t('public.terms') }}</span>
           </RouterLink>
           <RouterLink to="/privacy" :aria-current="route.path === '/privacy' ? 'page' : undefined">
+            <i class="pi pi-shield" aria-hidden="true"></i>
             <span>{{ t('legal.privacy.title') }}</span>
           </RouterLink>
           <RouterLink to="/refunds" :aria-current="route.path === '/refunds' ? 'page' : undefined">
+            <i class="pi pi-undo" aria-hidden="true"></i>
             <span>{{ t('legal.refunds.title') }}</span>
           </RouterLink>
           <!-- Temporarily hidden until the complaints workflow is operational. Keep this link for reactivation. -->
@@ -99,10 +103,28 @@ const developerChannel = publicFooterConfig.developerChannel
       >
         <h2 id="footer-contact-title">{{ t('publicFooter.contact') }}</h2>
         <div v-if="contactChannels.length" class="public-footer-contact-list">
-          <a v-for="channel in contactChannels" :key="channel.href" :href="channel.href">
-            <i :class="channel.icon" aria-hidden="true"></i>
-            <span>{{ channel.value }}</span>
-          </a>
+          <div
+            v-for="channel in contactChannels"
+            :key="channel.href"
+            class="public-footer-contact-row"
+          >
+            <a
+              v-if="channel.whatsappHref"
+              class="public-footer-whatsapp"
+              :href="channel.whatsappHref"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`WhatsApp ${channel.value} · ${t('publicFooter.opensNewTab')}`"
+            >
+              <i class="pi pi-whatsapp" aria-hidden="true"></i>
+              <span>{{ channel.value }}</span>
+              <i class="pi pi-external-link" aria-hidden="true"></i>
+            </a>
+            <a v-else :href="channel.href">
+              <i :class="channel.icon" aria-hidden="true"></i>
+              <span>{{ channel.value }}</span>
+            </a>
+          </div>
         </div>
 
         <div class="public-footer-social-block">
@@ -164,8 +186,6 @@ const developerChannel = publicFooterConfig.developerChannel
         </span>
         <i v-if="developerChannel" class="pi pi-external-link" aria-hidden="true"></i>
       </component>
-
-      <div class="public-footer-controls"><PublicPreferences /></div>
     </div>
     <CookiePreferencesPanel v-model:visible="cookiePanelVisible" />
   </footer>

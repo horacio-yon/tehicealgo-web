@@ -27,6 +27,7 @@ const props = defineProps({
   provider: { type: String, default: null },
   subscriptions: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
+  showPurchaseLegalNotice: { type: Boolean, default: true },
   beforeStart: { type: Function, default: null },
   onOfferConflict: { type: Function, default: null },
 })
@@ -507,7 +508,7 @@ onBeforeUnmount(() => {
         @click="start"
       />
     </div>
-    <PurchaseLegalNotice v-if="product === 'pass'" kind="plan" />
+    <PurchaseLegalNotice v-if="product === 'pass' && showPurchaseLegalNotice" kind="plan" />
   </div>
 </template>
 

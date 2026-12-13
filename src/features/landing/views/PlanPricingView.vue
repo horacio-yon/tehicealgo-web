@@ -972,6 +972,7 @@ onUnmounted(() => {
                       <HostedCheckout
                         :price="price"
                         product="pass"
+                        :show-purchase-legal-notice="false"
                         :plan-key="plan.key"
                         :action="pricingAction(plan) || 'purchase'"
                         :allowed="Boolean(pricingAction(plan))"
@@ -1351,7 +1352,7 @@ onUnmounted(() => {
   --pricing-plan-accent: var(--public-accent);
   position: relative;
   min-width: 0;
-  min-height: 574px;
+  min-height: 460px;
   height: 100%;
   overflow: visible;
   border: 1px solid var(--pricing-plan-border);
@@ -1420,15 +1421,16 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 23px 24px 24px;
+  gap: 24px;
+  padding: 18px 20px;
 }
 .pricing-card-heading {
-  min-height: 156px;
+  min-height: 96px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
-  gap: 8px;
-  padding-bottom: 14px;
+  gap: 12px;
+  padding-bottom: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 23%, var(--public-border));
 }
 .pricing-plan-icon {
@@ -1455,6 +1457,7 @@ onUnmounted(() => {
   stroke-width: 1.8;
 }
 .pricing-plan-copy {
+  flex: 1;
   min-width: 0;
 }
 .pricing-plan-title-row {
@@ -1496,11 +1499,11 @@ onUnmounted(() => {
   text-wrap: pretty;
 }
 .pricing-price-block {
-  min-height: 152px;
-  flex: 0 0 152px;
+  min-height: 172px;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  padding: 14px 0 16px;
+  padding: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 23%, var(--public-border));
 }
 .pricing-price-status {
@@ -1513,7 +1516,7 @@ onUnmounted(() => {
 }
 .pricing-price-list {
   display: flex;
-  flex: 1;
+  flex: 0 0 auto;
   flex-direction: column;
   gap: 12px;
 }
@@ -1527,7 +1530,7 @@ onUnmounted(() => {
 .pricing-price-entry {
   min-width: 0;
   display: flex;
-  flex: 1;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
@@ -1568,7 +1571,7 @@ onUnmounted(() => {
   width: 100%;
   min-height: 52px;
   justify-content: center;
-  margin-top: auto;
+  margin-top: 0;
   border: 1px solid var(--pricing-lavender-bright);
   border-radius: 13px;
   background: linear-gradient(
@@ -1588,6 +1591,25 @@ onUnmounted(() => {
     transform 200ms ease,
     filter 200ms ease,
     box-shadow 200ms ease;
+}
+.pricing-price-entry :deep(.hosted-checkout__state-content > .p-button) {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--pricing-lavender-bright) 65%, var(--public-border));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--pricing-lavender-bright) 16%, var(--public-surface));
+  color: var(--public-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+.pricing-price-entry :deep(.hosted-checkout__state-content > .p-button:not(:disabled):hover) {
+  border-color: var(--pricing-lavender-bright);
+  background: color-mix(in srgb, var(--pricing-lavender-bright) 24%, var(--public-surface));
+}
+.pricing-price-entry :deep(.hosted-checkout__state-content > .p-button:focus-visible) {
+  outline: 3px solid var(--public-accent);
+  outline-offset: 3px;
 }
 .pricing-card--recommended :deep(.pricing-continue-button) {
   border-color: color-mix(in srgb, white 18%, var(--pricing-gold-bright));
@@ -1702,14 +1724,14 @@ onUnmounted(() => {
 }
 .pricing-benefits {
   flex: 1;
-  padding-top: 17px;
+  padding-top: 0;
 }
 .pricing-benefits ul {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 .pricing-benefits li {
   min-width: 0;
@@ -1718,8 +1740,8 @@ onUnmounted(() => {
   gap: 10px;
   align-items: start;
   color: var(--public-text);
-  font-size: 15px;
-  line-height: 1.48;
+  font-size: 14px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .pricing-benefits li > i {
@@ -1864,24 +1886,30 @@ onUnmounted(() => {
     grid-auto-rows: auto;
     gap: 17px;
   }
-  .pricing-card {
+  .pricing-price-block {
     min-height: 0;
   }
+  .pricing-card {
+    min-height: 0;
+    height: auto;
+  }
+  .pricing-card :deep(.p-card-body),
   .pricing-card :deep(.p-card-content) {
-    padding: 21px 22px 23px;
+    height: auto;
+  }
+  .pricing-card :deep(.p-card-content) {
+    padding: 18px 22px 20px;
   }
   .pricing-card-heading {
-    min-height: 151px;
-  }
-  .pricing-price-block {
-    min-height: 145px;
-    flex-basis: 145px;
+    min-height: 0;
+    flex-direction: column;
+    gap: 8px;
   }
   .pricing-price-amount {
     font-size: clamp(36px, 10vw, 42px);
   }
   .pricing-benefits ul {
-    gap: 13px;
+    gap: 12px;
   }
 }
 @media (max-width: 420px) {
