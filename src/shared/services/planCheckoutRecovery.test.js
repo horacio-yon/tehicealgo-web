@@ -20,13 +20,14 @@ function memoryStorage(entries = {}) {
   }
 }
 
-test('plan recovery keys include provider, plan, price and action', () => {
+test('plan recovery keys include provider, payment method, plan, price and action', () => {
   const keys = [
-    planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'purchase', 'mercadopago'),
+    planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'purchase', 'mercadopago', 'card'),
     planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'renew', 'mercadopago'),
     planCheckoutStorageKey('hosted.', 7, 'plus', 19, 'purchase', 'mercadopago'),
     planCheckoutStorageKey('hosted.', 7, 'pro', 28, 'purchase', 'mercadopago'),
     planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'purchase', 'paypal'),
+    planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'purchase', 'mercadopago', 'yape'),
   ]
 
   assert.equal(new Set(keys).size, keys.length)
@@ -73,22 +74,42 @@ test('legacy uncertain recovery migrates without changing its key and only to th
 })
 
 test('recovery records and provider attempts are rejected when plan, price or action differs', () => {
-  const identity = { planKey: 'plus', priceId: 18, action: 'purchase', provider: 'mercadopago' }
+  const identity = {
+    planKey: 'plus',
+    priceId: 18,
+    action: 'purchase',
+    provider: 'mercadopago',
+    paymentMethod: 'card',
+  }
   const record = {
     planKey: 'plus',
     priceId: 18,
     action: 'purchase',
-    option: { provider: 'mercadopago' },
+    method: 'card',
+    option: { provider: 'mercadopago', key: 'card' },
   }
-  const attempt = { plan_key: 'plus', price_id: 18, action: 'purchase' }
+  const attempt = {
+    plan_key: 'plus',
+    price_id: 18,
+    action: 'purchase',
+    provider: 'mercadopago',
+    payment_method: 'card',
+  }
 
   assert.equal(planCheckoutRecordMatches(record, identity), true)
   assert.equal(planCheckoutRecordMatches({ ...record, priceId: 28 }, identity), false)
   assert.equal(planCheckoutRecordMatches({ ...record, action: 'renew' }, identity), false)
   assert.equal(planCheckoutRecordMatches({ ...record, planKey: 'pro' }, identity), false)
+  assert.equal(
+    planCheckoutRecordMatches({ ...record, option: { provider: 'paypal', key: 'card' } }, identity),
+    false,
+  )
+  assert.equal(planCheckoutRecordMatches({ ...record, method: 'yape' }, identity), false)
   assert.equal(planCheckoutAttemptMatches(attempt, identity), true)
   assert.equal(planCheckoutAttemptMatches({ ...attempt, plan_key: 'pro' }, identity), false)
   assert.equal(planCheckoutAttemptMatches({ ...attempt, action: 'renew' }, identity), false)
+  assert.equal(planCheckoutAttemptMatches({ ...attempt, provider: 'paypal' }, identity), false)
+  assert.equal(planCheckoutAttemptMatches({ ...attempt, payment_method: 'yape' }, identity), false)
 })
 
 test('uncertain recoveries for another price or action block a new plan attempt without moving the record', () => {
@@ -124,6 +145,84 @@ test('uncertain recoveries for another price or action block a new plan attempt 
 
   assert.equal(recovery.blocked, true)
   assert.equal(recovery.conflictKey, originalKey)
+  assert.deepEqual(recovery.record, record)
   assert.equal(storage.getItem(originalKey), JSON.stringify(record))
   assert.equal(storage.getItem(changedPriceKey), null)
+})
+
+test('provider and payment method conflicts retain the uncertain record for status lookup', () => {
+  const identity = {
+    planKey: 'plus',
+    priceId: 18,
+    action: 'purchase',
+    provider: 'mercadopago',
+    paymentMethod: 'card',
+  }
+  for (const option of [
+    { provider: 'paypal', key: 'card' },
+    { provider: 'mercadopago', key: 'yape' },
+  ]) {
+    const key = planCheckoutStorageKey(
+      'hosted.',
+      7,
+      'plus',
+      18,
+      'purchase',
+      option.provider,
+      option.key,
+    )
+    const record = {
+      planKey: 'plus',
+      priceId: 18,
+      action: 'purchase',
+      key: 'keep-until-resolved',
+      uuid: '00000000-0000-4000-8000-000000000001',
+      method: option.key,
+      option,
+      postMayHaveStarted: true,
+    }
+    const storage = memoryStorage({ [key]: JSON.stringify(record) })
+    const recovery = readPlanCheckoutRecovery({
+      storage,
+      scopedKey: planCheckoutStorageKey(
+        'hosted.',
+        7,
+        'plus',
+        18,
+        'purchase',
+        'mercadopago',
+        'card',
+      ),
+      legacyKey: 'hosted.7.pass.pass',
+      scopePrefix: 'hosted.7.pass.plus.',
+      ...identity,
+    })
+
+    assert.equal(recovery.blocked, true)
+    assert.equal(recovery.conflictKey, key)
+    assert.deepEqual(recovery.record, record)
+  }
+
+  const yapeKey = planCheckoutStorageKey('yape.', 7, 'plus', 18, 'purchase', 'mercadopago', 'yape')
+  const yapeRecord = {
+    planKey: 'plus',
+    priceId: 18,
+    action: 'purchase',
+    key: 'pending-yape-key',
+    uuid: '00000000-0000-4000-8000-000000000002',
+    method: 'yape',
+    option: { provider: 'mercadopago', key: 'yape' },
+    postMayHaveStarted: true,
+  }
+  const crossProviderRecovery = readPlanCheckoutRecovery({
+    storage: memoryStorage({ [yapeKey]: JSON.stringify(yapeRecord) }),
+    scopedKey: planCheckoutStorageKey('hosted.', 7, 'plus', 18, 'purchase', 'mercadopago', 'card'),
+    legacyKey: 'hosted.7.pass.pass',
+    scopePrefix: 'hosted.7.pass.plus.',
+    scopePrefixes: ['yape.7.pass.plus.'],
+    ...identity,
+  })
+  assert.equal(crossProviderRecovery.blocked, true)
+  assert.equal(crossProviderRecovery.conflictKey, yapeKey)
+  assert.deepEqual(crossProviderRecovery.record, yapeRecord)
 })

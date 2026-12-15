@@ -41,6 +41,9 @@ export function hostedStorageKey(
   priceId = null,
   action = 'purchase',
   provider = null,
+  purchaseKind = 'template',
+  projectId = null,
+  paymentMethod = null,
 ) {
   if (product === 'pass' && planKey) {
     return planCheckoutStorageKey(
@@ -50,9 +53,76 @@ export function hostedStorageKey(
       priceId,
       action,
       provider || 'default',
+      paymentMethod || 'default',
     )
   }
+  if (product === 'template' && purchaseKind === 'addon') {
+    return `manage-template.hosted.${Number(userId)}.template.addon.${Number(projectId)}.${Number(priceId)}.${provider || 'default'}`
+  }
   return `manage-template.hosted.${userId}.${product}.${templateId || 'pass'}`
+}
+
+export function findTemplateAddonRecovery({
+  storage = globalThis.sessionStorage,
+  namespace = 'hosted',
+  userId,
+  templateId,
+  projectId,
+  currentKey,
+  provider = null,
+  selectedAddonProductIds = [],
+}) {
+  if (
+    !storage ||
+    !['hosted', 'yape'].includes(namespace) ||
+    !Number.isSafeInteger(Number(userId)) ||
+    Number(userId) < 1 ||
+    !Number.isSafeInteger(Number(templateId)) ||
+    Number(templateId) < 1 ||
+    !Number.isSafeInteger(Number(projectId)) ||
+    Number(projectId) < 1 ||
+    !Array.isArray(selectedAddonProductIds)
+  )
+    return null
+
+  const prefix = `manage-template.${namespace}.${Number(userId)}.template.addon.${Number(projectId)}.`
+  const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
+  const candidates = []
+
+  try {
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index)
+      if (key !== currentKey && !key?.startsWith(prefix)) continue
+
+      try {
+        const record = JSON.parse(storage.getItem(key) || 'null')
+        if (
+          record?.purchaseKind !== 'addon' ||
+          Number(record.projectId) !== Number(projectId) ||
+          (record.templateId != null && Number(record.templateId) !== Number(templateId)) ||
+          (provider && record.option?.provider && record.option.provider !== provider) ||
+          (!record.uuid && record.postMayHaveStarted !== true) ||
+          JSON.stringify(
+            [...(record.selectedAddonProductIds || [])].map(Number).sort((a, b) => a - b),
+          ) !== JSON.stringify(selectedIds)
+        )
+          continue
+
+        candidates.push({ key, record })
+      } catch {
+        /* A malformed unrelated entry must not block recovery for this project. */
+      }
+    }
+  } catch {
+    return null
+  }
+
+  return (
+    candidates.find((candidate) => candidate.key === currentKey) ||
+    candidates.find((candidate) => candidate.record.uuid) ||
+    candidates.at(-1) ||
+    null
+  )
 }
 
 export function hostedOptions(price) {
@@ -109,7 +179,7 @@ export function hostedAttempt(product, uuid) {
   )
 }
 
-export function hostedAttemptByIdempotencyKey(product, templateId, key) {
+export function hostedAttemptByIdempotencyKey(product, templateId, key, context = {}) {
   if (
     !['pass', 'template'].includes(product) ||
     typeof key !== 'string' ||
@@ -126,7 +196,12 @@ export function hostedAttemptByIdempotencyKey(product, templateId, key) {
     product === 'pass'
       ? '/api/v1/checkout/attempts/by-idempotency-key'
       : `/api/v1/templates/${Number(templateId)}/checkout/attempts/by-idempotency-key`
-  return api(`${path}?idempotency_key=${encodeURIComponent(key)}`)
+  const query = new URLSearchParams({ idempotency_key: key })
+  if (product === 'template' && context.purchaseKind === 'addon') {
+    query.set('purchase_kind', 'addon')
+    query.set('project_id', String(context.projectId))
+  }
+  return api(`${path}?${query}`)
 }
 
 export function captureHostedAttempt(product, uuid) {
@@ -146,6 +221,8 @@ export function startHostedAttempt({
   retryExisting = false,
   action = 'purchase',
   subscriptionLink = null,
+  purchaseKind = 'template',
+  projectId = null,
 }) {
   if (
     !['pass', 'template'].includes(product) ||
@@ -173,6 +250,15 @@ export function startHostedAttempt({
       new Set(selectedAddonProductIds.map(Number)).size !== selectedAddonProductIds.length)
   )
     throw new TypeError('Selected add-ons must be distinct valid catalog products.')
+  if (
+    product === 'template' &&
+    ((purchaseKind !== 'template' && purchaseKind !== 'addon') ||
+      (purchaseKind === 'addon' &&
+        (!Number.isSafeInteger(Number(projectId)) ||
+          Number(projectId) < 1 ||
+          selectedAddonProductIds.length !== 1)))
+  )
+    throw new TypeError('A project and one selected add-on are required for an add-on purchase.')
   const body = {
     [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
     idempotency_key: key,
@@ -181,6 +267,10 @@ export function startHostedAttempt({
   if (offerVersion) body.offer_version = offerVersion
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
+  if (product === 'template' && purchaseKind === 'addon') {
+    body.purchase_kind = 'addon'
+    body.project_id = Number(projectId)
+  }
   if (product === 'pass') {
     body.action = action
     if (action === 'renew') body.logical_subscription_id = subscriptionLink

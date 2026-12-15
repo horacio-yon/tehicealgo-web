@@ -336,6 +336,14 @@ function productMetadata(benefit) {
   return individualProductsById.value.get(Number(benefit?.optional_product_id)) || null
 }
 
+function templateConfiguredAddonAmount(templatePrice, productId) {
+  return (templatePrice?.benefits || []).find(
+    (benefit) =>
+      benefit.assignment_type === 'optional' &&
+      Number(benefit.optional_product_id) === Number(productId),
+  )?.addon_amount_minor
+}
+
 function optionalBenefitsByType(offer, productType) {
   return optionalBenefits(offer).filter(
     (benefit) => productMetadata(benefit)?.product_type === productType,
@@ -403,16 +411,25 @@ function prepareDurationSelection(currency = commercial.currency) {
   )
   const availableProducts = optionalProductIds
     .map((id) => individualProductsById.value.get(id))
-    .filter(
-      (product) =>
-        product?.commercially_available === true &&
-        (product.product_type === 'page_package' ||
-          product.prices?.some(
-            (price) =>
-              String(price.currency).toUpperCase() === String(currency).toUpperCase() &&
-              price.billing_mode === 'one_time',
-          )),
-    )
+    .filter((product) => {
+      if (product?.commercially_available !== true) return false
+      if (product.product_type === 'page_package') return true
+
+      const templateAddonAmount = templateConfiguredAddonAmount(templatePrice, product.id)
+      const hasTemplatePricedMusic =
+        product.key === 'music_addon' &&
+        Number.isSafeInteger(templateAddonAmount) &&
+        templateAddonAmount > 0
+
+      return (
+        hasTemplatePricedMusic ||
+        product.prices?.some(
+          (price) =>
+            String(price.currency).toUpperCase() === String(currency).toUpperCase() &&
+            price.billing_mode === 'one_time',
+        )
+      )
+    })
   const durationProducts = availableProducts.filter(
     (product) => product.product_type === 'page_package',
   )
@@ -495,14 +512,32 @@ function isConfirmedDurationQuote(offer, selectedProductIds = selectedAddonIds(o
     return false
 
   const currency = String(offer.currency).toUpperCase()
+  const templatePrice = (props.template.prices || []).find(
+    (price) => Number(price.id) === Number(offer.template_price_id),
+  )
   const selectedProductPricesAreConfirmed = normalizedSelection.every((id) => {
     if (id === durationIds[0]) return true
 
     const snapshot = snapshots.find((benefit) => Number(benefit.optional_product_id) === id)
+    const metadata = individualProductsById.value.get(id)
+    const quotedAmount = snapshot?.optional_product?.amount_minor
+
+    if (metadata?.key === 'music_addon') {
+      const configuredAmount = templateConfiguredAddonAmount(templatePrice, id)
+
+      return (
+        Number.isSafeInteger(quotedAmount) &&
+        quotedAmount > 0 &&
+        Number.isSafeInteger(configuredAmount) &&
+        configuredAmount > 0 &&
+        quotedAmount === configuredAmount &&
+        String(snapshot?.optional_product?.currency).toUpperCase() === currency
+      )
+    }
+
     const catalogPrice = individualProductsById.value
       .get(id)
       ?.prices?.find((price) => String(price.currency).toUpperCase() === currency)
-    const quotedAmount = snapshot?.optional_product?.amount_minor
 
     return (
       Number.isSafeInteger(quotedAmount) &&
@@ -809,6 +844,18 @@ const includedRights = computed(() => {
     offers.value.every((offer) => offer.rights?.[right.key] === true),
   )
 })
+const includesCustomMusic = computed(
+  () =>
+    offers.value.length > 0 &&
+    offers.value.every((offer) =>
+      (offer.included_benefit_snapshot || []).some(
+        (benefit) =>
+          benefit.key === 'music_enabled' &&
+          benefit.assignment_type === 'included' &&
+          benefit.value === true,
+      ),
+    ),
+)
 
 const failedPaymentBrands = ref([])
 const loadedPaymentBrands = ref([])
@@ -1689,6 +1736,10 @@ watch(
             <li>
               <i class="pi pi-check-circle" aria-hidden="true"></i>
               <strong>{{ t('gift.detail.digitalTemplate') }}</strong>
+            </li>
+            <li v-if="includesCustomMusic">
+              <i class="pi pi-check-circle" aria-hidden="true"></i>
+              <strong>{{ t('gift.detail.includes.customMusic') }}</strong>
             </li>
             <li v-for="right in includedRights" :key="right.key">
               <i class="pi pi-check-circle" aria-hidden="true"></i>

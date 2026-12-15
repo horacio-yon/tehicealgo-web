@@ -325,7 +325,7 @@ onBeforeUnmount(() => {
             <div class="admin-purchase-history-product">
               <strong>{{ data.product_name }}</strong>
               <small>{{ t('adminPurchases.type.' + data.purchase_type) }}</small>
-              <small v-if="data.purchase_type === 'plan'">{{
+              <small v-if="data.purchase_type === 'plan' || data.purchase_action === 'addon'">{{
                 purchaseActionLabel(data.purchase_action)
               }}</small>
             </div>
@@ -451,9 +451,10 @@ onBeforeUnmount(() => {
           <div class="admin-purchase-history-card-product">
             <strong>{{ purchase.product_name }}</strong>
             <span>{{ t('adminPurchases.type.' + purchase.purchase_type) }}</span>
-            <span v-if="purchase.purchase_type === 'plan'">{{
-              purchaseActionLabel(purchase.purchase_action)
-            }}</span>
+            <span
+              v-if="purchase.purchase_type === 'plan' || purchase.purchase_action === 'addon'"
+              >{{ purchaseActionLabel(purchase.purchase_action) }}</span
+            >
           </div>
           <dl>
             <div>

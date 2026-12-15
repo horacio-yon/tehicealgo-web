@@ -22,6 +22,7 @@ import {
   checkoutPurchaseForAttempt,
   isCardCheckoutAvailable,
   isYapeCheckoutAvailable,
+  planPaymentAttemptMatchesSelection,
   pricingPath,
   preselectedSubscriptionLink,
   readCheckoutAttempt,
@@ -33,6 +34,7 @@ import {
   templateCheckoutAttemptStorageKey,
   templateCheckoutMethodAvailable,
   templateCheckoutPayload,
+  uniquePlanSubscriptions,
 } from './checkout.js'
 import {
   isCulqiTestPublicKey,
@@ -268,14 +270,65 @@ test('generic subscription links select renewal for the matching plan and purcha
   assert.equal(checkoutActionForPlan('free', noLinks), null)
   assert.equal(checkoutActionForPlan('plus', oneLink), 'renew')
   assert.equal(checkoutActionForPlan('pro', oneLink), 'purchase')
-  assert.equal(checkoutActionForPlan('plus', manyLinks), 'renew')
+  assert.equal(checkoutActionForPlan('plus', manyLinks), null)
+  assert.equal(checkoutActionForPlan('plus', { ...manyLinks, conflicts: ['plus'] }), null)
   assert.equal(checkoutActionForPlan('plus', null), null)
   assert.equal(preselectedSubscriptionLink(oneLink.subscriptions, 'plus'), 'plus-one')
   assert.equal(preselectedSubscriptionLink(manyLinks.subscriptions, 'plus'), null)
+  const multiplePeriods = [
+    { plan_key: 'plus', logical_subscription_id: 'plus-one', paid_until: '2027-01-01T00:00:00Z' },
+    { plan_key: 'plus', logical_subscription_id: 'plus-one', paid_until: '2027-02-01T00:00:00Z' },
+  ]
+  assert.equal(checkoutActionForPlan('plus', { subscriptions: multiplePeriods }), 'renew')
+  assert.equal(preselectedSubscriptionLink(multiplePeriods, 'plus'), 'plus-one')
+  assert.equal(uniquePlanSubscriptions(multiplePeriods, 'plus').length, 1)
 
   assert.equal(checkoutKeyClosureConfirmed({ closed: true, found: false, attempt: null }), true)
   assert.equal(
     checkoutKeyClosureConfirmed({ closed: false, found: true, attempt: { uuid: 'attempt' } }),
+    false,
+  )
+})
+
+test('Culqi recovery requires the selected plan, price, action, provider and payment method', () => {
+  const selection = {
+    plan: { key: 'plus' },
+    price: { id: 18 },
+    action: 'renew',
+    subscriptionLink: 'plus-logical-subscription',
+  }
+  const attempt = {
+    plan_key: 'plus',
+    price_id: 18,
+    action: 'renew',
+    logical_subscription_id: 'plus-logical-subscription',
+    provider: 'culqi',
+    payment_method: 'card',
+  }
+
+  assert.equal(planPaymentAttemptMatchesSelection(attempt, selection), true)
+  assert.equal(
+    planPaymentAttemptMatchesSelection({ ...attempt, plan_key: 'pro' }, selection),
+    false,
+  )
+  assert.equal(planPaymentAttemptMatchesSelection({ ...attempt, price_id: 28 }, selection), false)
+  assert.equal(
+    planPaymentAttemptMatchesSelection({ ...attempt, action: 'purchase' }, selection),
+    false,
+  )
+  assert.equal(
+    planPaymentAttemptMatchesSelection({ ...attempt, provider: 'mercadopago' }, selection),
+    false,
+  )
+  assert.equal(
+    planPaymentAttemptMatchesSelection({ ...attempt, payment_method: 'yape' }, selection),
+    false,
+  )
+  assert.equal(
+    planPaymentAttemptMatchesSelection(
+      { ...attempt, logical_subscription_id: 'another-logical-subscription' },
+      selection,
+    ),
     false,
   )
 })

@@ -116,7 +116,7 @@ test(
         '  if (path === "/api/v1/auth/me") return response({ data: { id: 64, name: "Renewal Buyer", email: "renewal@example.test", permissions: {}, roles: ["user"] } });',
         '  if (path === "/api/v1/plans/availability") return response({ available: true });',
         '  if (path === "/api/v1/plans") return response({ data: planCatalog });',
-        '  if (path === "/api/v1/checkout/subscription-options") return response({ subscriptions: renewalOptions.slice(0, Number(query.get("count") || 0)) });',
+        '  if (path === "/api/v1/checkout/subscription-options") { const count = Number(query.get("count") || 0); return response({ subscriptions: count === 2 ? [] : renewalOptions.slice(0, count), conflicts: count === 2 ? ["plus"] : [] }); }',
         '  if (path.startsWith("/api/v1/")) return response({ data: [] });',
         '  return nativeFetch(request, ...options);',
         '};',
@@ -167,30 +167,42 @@ test(
         'pricing card entrance animations to finish',
       )
       const actionLabel = scenario.count === 0 ? 'Obtener Plus' : 'Renovar Plus'
-      await waitFor(
-        () =>
-          evaluate(
-            'document.querySelector(".pricing-card:nth-child(2) .pricing-continue-button")?.innerText.trim() === ' +
-              JSON.stringify(actionLabel),
-          ),
-        'PLUS ' + actionLabel + ' label (' + scenario.count + ' subscriptions)',
-      )
+      if (scenario.count === 2) {
+        await waitFor(
+          () =>
+            evaluate(
+              '!document.querySelector(".pricing-card:nth-child(2) .pricing-continue-button") && Boolean(document.querySelector(".pricing-card:nth-child(2) .pricing-checkout-pending"))',
+            ),
+          'PLUS duplicate subscription conflict (' + scenario.theme + ', ' + scenario.width + 'px)',
+        )
+      } else {
+        await waitFor(
+          () =>
+            evaluate(
+              'document.querySelector(".pricing-card:nth-child(2) .pricing-continue-button")?.innerText.trim() === ' +
+                JSON.stringify(actionLabel),
+            ),
+          'PLUS ' + actionLabel + ' label (' + scenario.count + ' subscriptions)',
+        )
+      }
 
       const layout = await evaluate(
-        "(() => { const cards = Array.from(document.querySelectorAll('.pricing-card')); const plus = cards[1]; return { label: plus.querySelector('.pricing-continue-button')?.innerText.trim() || '', selectors: plus.querySelectorAll('.hosted-checkout select').length, summary: plus.querySelector('.pricing-current-plan')?.innerText.trim() || '', cardRows: cards.map((card) => { const button = card.querySelector('.pricing-continue-button').getBoundingClientRect(); const benefits = card.querySelector('.pricing-benefits').getBoundingClientRect(); return { buttonTop: button.top, buttonBottom: button.bottom, benefitsTop: benefits.top }; }), scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }; })()",
+        "(() => { const cards = Array.from(document.querySelectorAll('.pricing-card')); const plus = cards[1]; return { label: plus.querySelector('.pricing-continue-button')?.innerText.trim() || '', selectors: plus.querySelectorAll('.hosted-checkout select, .yape-checkout select').length, summary: plus.querySelector('.pricing-current-plan')?.innerText.trim() || '', conflict: plus.querySelector('.pricing-checkout-pending')?.innerText.trim() || '', cardRows: cards.map((card) => { const button = card.querySelector('.pricing-continue-button')?.getBoundingClientRect(); const benefits = card.querySelector('.pricing-benefits').getBoundingClientRect(); return { buttonTop: button?.top ?? null, buttonBottom: button?.bottom ?? null, benefitsTop: benefits.top }; }), scrollWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }; })()",
       )
-      assert.equal(layout.label, actionLabel)
+      assert.equal(layout.label, scenario.count === 2 ? '' : actionLabel)
       assert.equal(layout.selectors, 0)
-      assert.equal(Boolean(layout.summary), scenario.count > 0)
+      assert.equal(Boolean(layout.summary), scenario.count === 1)
       if (scenario.count === 1) assert.match(layout.summary, /Tu plan actual.*13 ene\.? 2027/)
-      if (scenario.count > 1) assert.equal(layout.summary, 'Tu plan actual')
+      if (scenario.count === 2) assert.match(layout.conflict, /más de una suscripción/i)
       assert.ok(layout.scrollWidth <= layout.viewportWidth + 1)
       assert.ok(
-        layout.cardRows.every(({ buttonBottom, benefitsTop }) => buttonBottom <= benefitsTop),
+        layout.cardRows.every(
+          ({ buttonBottom, benefitsTop }) => buttonBottom === null || buttonBottom <= benefitsTop,
+        ),
       )
       if (scenario.width >= 768) {
         for (const key of ['buttonTop', 'benefitsTop']) {
-          const positions = layout.cardRows.map((row) => row[key])
+          const positions = layout.cardRows.map((row) => row[key]).filter(Number.isFinite)
           assert.ok(
             Math.max(...positions) - Math.min(...positions) <= 3,
             key +
@@ -248,12 +260,22 @@ test(
         'provider pricing card entrance animations to finish',
       )
 
+      if (count > 1) {
+        const conflictedCard = await evaluate(
+          "(() => { const card = document.querySelectorAll('.pricing-card')[1]; return { conflict: card.querySelector('.pricing-checkout-pending')?.innerText.trim() || '', actions: card.querySelectorAll('.pricing-continue-button, .hosted-checkout button, .yape-checkout > button').length, selectors: card.querySelectorAll('select').length }; })()",
+        )
+        assert.match(conflictedCard.conflict, /más de una suscripción/i)
+        assert.equal(conflictedCard.actions, 0)
+        assert.equal(conflictedCard.selectors, 0)
+        continue
+      }
+
       const hostedState = await evaluate(
         "(() => { const cards = Array.from(document.querySelectorAll('.pricing-card')); const card = cards[1]; return { hostedLabel: card.querySelector('.hosted-checkout button')?.innerText.trim() || '', hostedSelectorCount: card.querySelectorAll('.hosted-checkout select').length, cardSummary: card.querySelector('.pricing-current-plan')?.innerText.trim() || '', yapeLabel: card.querySelector('.yape-checkout > button')?.innerText.trim() || '', cardRows: cards.map((entry) => { const button = entry.querySelector('.pricing-continue-button').getBoundingClientRect(); const benefits = entry.querySelector('.pricing-benefits').getBoundingClientRect(); return { buttonTop: button.top, benefitsTop: benefits.top }; }) }; })()",
       )
       assert.equal(hostedState.hostedLabel, 'Renovar Plus')
       assert.equal(hostedState.yapeLabel, 'Renovar Plus')
-      assert.equal(hostedState.hostedSelectorCount, count > 1 ? 1 : 0)
+      assert.equal(hostedState.hostedSelectorCount, 0)
       assert.equal(Boolean(hostedState.cardSummary), true)
       if (count === 1) assert.match(hostedState.cardSummary, /Tu plan actual.*13 ene\.? 2027/)
       const buttonPositions = hostedState.cardRows.map((row) => row.buttonTop)
@@ -264,13 +286,6 @@ test(
           ' renewals: ' +
           JSON.stringify(hostedState.cardRows),
       )
-
-      if (count > 1) {
-        const selectedHostedSubscription = await evaluate(
-          "(() => { const select = document.querySelector('.pricing-card:nth-child(2) .hosted-checkout select'); select.value = '22222222-2222-4222-8222-222222222222'; select.dispatchEvent(new Event('change', { bubbles: true })); return select.value; })()",
-        )
-        assert.equal(selectedHostedSubscription, '22222222-2222-4222-8222-222222222222')
-      }
 
       await evaluate(
         "document.querySelector('.pricing-card:nth-child(2) .yape-checkout > button')?.click()",
@@ -283,16 +298,8 @@ test(
       const yapeDialog = await evaluate(
         "(() => ({ selectorCount: document.querySelectorAll('.yape-checkout-dialog .yape-field select').length, summary: document.querySelector('.yape-checkout-dialog .renewal-current-plan')?.innerText.trim() || '', optionLabels: Array.from(document.querySelectorAll('.yape-checkout-dialog .yape-field option'), (option) => option.textContent.trim()) }))()",
       )
-      assert.equal(yapeDialog.selectorCount, count > 1 ? 1 : 0)
+      assert.equal(yapeDialog.selectorCount, 0)
       if (count === 1) assert.match(yapeDialog.summary, /Tu plan actual.*13 ene\.? 2027/)
-      if (count > 1) {
-        assert.match(yapeDialog.optionLabels[1], /Tu plan actual.*13 ene\.? 2027/)
-        assert.match(yapeDialog.optionLabels[2], /Tu plan actual.*13 feb\.? 2027/)
-        const selectedYapeSubscription = await evaluate(
-          "(() => { const select = document.querySelector('.yape-checkout-dialog .yape-field select'); select.value = '22222222-2222-4222-8222-222222222222'; select.dispatchEvent(new Event('change', { bubbles: true })); return select.value; })()",
-        )
-        assert.equal(selectedYapeSubscription, '22222222-2222-4222-8222-222222222222')
-      }
       await evaluate(
         "document.querySelector('.yape-checkout-dialog .p-dialog-close-button')?.click()",
       )
@@ -323,17 +330,9 @@ test(
       const cardCheckout = await evaluate(
         "(() => ({ selectorCount: document.querySelectorAll('.checkout-panel .checkout-subscription-link select').length, summary: document.querySelector('.checkout-renewal-summary')?.innerText.trim() || '', optionLabels: Array.from(document.querySelectorAll('.checkout-subscription-link option'), (option) => option.textContent.trim()) }))()",
       )
-      assert.equal(cardCheckout.selectorCount, count > 1 ? 1 : 0)
+      assert.equal(cardCheckout.selectorCount, 0)
       assert.equal(Boolean(cardCheckout.summary), count === 1)
       if (count === 1) assert.match(cardCheckout.summary, /Tu plan actual.*13 ene\.? 2027/)
-      if (count > 1) {
-        assert.match(cardCheckout.optionLabels[1], /Tu plan actual.*13 ene\.? 2027/)
-        assert.match(cardCheckout.optionLabels[2], /Tu plan actual.*13 feb\.? 2027/)
-        const selectedCardSubscription = await evaluate(
-          "(() => { const select = document.querySelector('.checkout-panel .checkout-subscription-link select'); select.value = '22222222-2222-4222-8222-222222222222'; select.dispatchEvent(new Event('change', { bubbles: true })); return select.value; })()",
-        )
-        assert.equal(selectedCardSubscription, '22222222-2222-4222-8222-222222222222')
-      }
     }
 
     await vite.close()

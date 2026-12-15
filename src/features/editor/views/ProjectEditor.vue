@@ -45,6 +45,7 @@ const project = ref(null),
   device = ref('desktop'),
   selected = ref(''),
   propertiesOpen = ref(false),
+  mobileViewport = ref(false),
   publicationOpen = ref(false),
   conflict = ref(false)
 const paymentConfirmation = ref(null)
@@ -347,6 +348,28 @@ async function removeAudio() {
 async function published() {
   await load()
 }
+async function musicAddonConfirmed() {
+  const projectId = project.value?.id
+  if (!projectId) return
+  try {
+    const response = await workspaceService.project(projectId)
+    if (Number(project.value?.id) !== Number(projectId)) return
+    project.value = { ...project.value, ...response.data }
+    await refreshPreview()
+    toast.add({ severity: 'success', summary: t('Music upload is now available.'), life: 4000 })
+  } catch (failure) {
+    toast.add({
+      severity: 'warn',
+      summary: t('The add-on payment is confirmed.'),
+      detail:
+        t('Reload the editor to refresh the music upload permission.') + ' ' + failure.message,
+      life: 7000,
+    })
+  }
+}
+function updateMobileViewport() {
+  mobileViewport.value = window.matchMedia('(max-width: 900px)').matches
+}
 async function onMessage(event) {
   if (
     event.source !== iframe.value?.contentWindow ||
@@ -382,8 +405,10 @@ watch(
   },
 )
 onMounted(() => {
+  updateMobileViewport()
   paymentConfirmation.value = consumeCheckoutConfirmation(route.path)
   load()
+  window.addEventListener('resize', updateMobileViewport)
   window.addEventListener('message', onMessage)
   window.addEventListener('beforeunload', beforeUnload)
   refreshTimer = setInterval(() => {
@@ -397,6 +422,7 @@ onUnmounted(() => {
   clearInterval(refreshTimer)
   window.removeEventListener('message', onMessage)
   window.removeEventListener('beforeunload', beforeUnload)
+  window.removeEventListener('resize', updateMobileViewport)
 })
 </script>
 <template>
@@ -490,6 +516,7 @@ onUnmounted(() => {
       <aside class="editor-properties">
         <ProjectAudioPanel
           :project-id="project.id"
+          :template-id="project.template_id"
           :track="project.audio?.track"
           :max-size-mb="project.audio?.max_size_mb || 0"
           :can-upload="project.rights.upload_audio"
@@ -498,9 +525,11 @@ onUnmounted(() => {
           :disabled="busy"
           :uploading="audioUploading"
           :progress="audioProgress"
+          :show-addon-checkout="!mobileViewport"
           id-prefix="desktop-audio"
           @upload="uploadAudio"
           @remove="confirmRemoveAudio"
+          @music-addon-confirmed="musicAddonConfirmed"
         />
         <EditorProperties
           :name="form.name"
@@ -619,6 +648,7 @@ onUnmounted(() => {
       ><ProjectAudioPanel
         v-if="project"
         :project-id="project.id"
+        :template-id="project.template_id"
         :track="project.audio?.track"
         :max-size-mb="project.audio?.max_size_mb || 0"
         :can-upload="project.rights.upload_audio"
@@ -627,9 +657,11 @@ onUnmounted(() => {
         :disabled="busy"
         :uploading="audioUploading"
         :progress="audioProgress"
+        :show-addon-checkout="mobileViewport && propertiesOpen"
         id-prefix="mobile-audio"
         @upload="uploadAudio"
-        @remove="confirmRemoveAudio" /><EditorProperties
+        @remove="confirmRemoveAudio"
+        @music-addon-confirmed="musicAddonConfirmed" /><EditorProperties
         v-if="project"
         :name="form.name"
         :overrides="form.overrides"

@@ -75,6 +75,9 @@ const form = reactive(defaults())
 const commercialFeatures = ref([])
 const availableCommercialFeatures = ref([])
 const optionalBenefitProducts = ref([])
+const musicMode = ref('none')
+const musicLimits = reactive({ maxFiles: 1, maxSizeMb: 20 })
+const musicAddonPrices = reactive({ PEN: '', USD: '' })
 const availableDurationPackages = ref([])
 const durationPackageKeys = ref(['page_permanent'])
 const showAdditionalDurationPackages = ref(false)
@@ -151,6 +154,28 @@ const tierOptions = computed(() => [
   { value: 'premium', label: t('Premium') },
 ])
 const decimalSeparator = computed(() => decimalSeparatorForLocale(locale.value))
+const musicFeatureKeys = ['music_enabled', 'max_music_files', 'max_music_size_mb']
+const musicFeatureIds = computed(() =>
+  Object.fromEntries(
+    availableCommercialFeatures.value
+      .filter((feature) => musicFeatureKeys.includes(feature.key))
+      .map((feature) => [feature.key, feature.id]),
+  ),
+)
+const nonMusicCommercialFeatures = computed(() =>
+  availableCommercialFeatures.value.filter((feature) => !musicFeatureKeys.includes(feature.key)),
+)
+const musicAddonProduct = computed(
+  () => optionalBenefitProducts.value.find((product) => product.key === 'music_addon') || null,
+)
+const musicModeOptions = computed(() => [
+  { value: 'none', label: t('Do not offer own MP3 uploads') },
+  { value: 'included', label: t('Include customizable music in the template price') },
+  { value: 'addon', label: t('Offer customizable music as a paid add-on') },
+])
+const musicAddonErrorPrefix = computed(
+  () => `commercial_features.${commercialFeatures.value.length}.addon_prices.`,
+)
 const offerRights = ['can_customize', 'can_publish', 'can_download']
 const commercialPrices = reactive({})
 
@@ -277,25 +302,127 @@ function featureLabel(feature) {
 }
 
 function commercialFeaturePayload() {
-  return commercialFeatures.value.map((assignment) => {
-    const feature = availableCommercialFeatures.value.find(
-      (entry) => entry.id === assignment.feature_id,
-    )
-    const value =
-      feature?.value_type === 'boolean'
-        ? true
-        : feature?.value_type === 'number' || feature?.value_type === 'duration'
-          ? Number(assignment.value)
-          : assignment.value
+  const musicIds = new Set(Object.values(musicFeatureIds.value))
+  const payload = commercialFeatures.value
+    .filter((assignment) => !musicIds.has(assignment.feature_id))
+    .map((assignment) => {
+      const feature = availableCommercialFeatures.value.find(
+        (entry) => entry.id === assignment.feature_id,
+      )
+      const value =
+        feature?.value_type === 'boolean'
+          ? true
+          : feature?.value_type === 'number' || feature?.value_type === 'duration'
+            ? Number(assignment.value)
+            : assignment.value
 
-    return {
-      feature_id: assignment.feature_id,
-      assignment_type: assignment.assignment_type,
-      optional_product_id:
-        assignment.assignment_type === 'optional' ? assignment.optional_product_id : null,
-      value,
+      return {
+        feature_id: assignment.feature_id,
+        assignment_type: assignment.assignment_type,
+        optional_product_id:
+          assignment.assignment_type === 'optional' ? assignment.optional_product_id : null,
+        value,
+      }
+    })
+
+  if (form.is_premium && form.allows_mp3_upload && musicMode.value === 'included') {
+    const limits = [
+      ['music_enabled', true],
+      ['max_music_files', Number(musicLimits.maxFiles)],
+      ['max_music_size_mb', Number(musicLimits.maxSizeMb)],
+    ]
+    if (
+      limits.some(
+        ([key, value]) => !musicFeatureIds.value[key] || (key !== 'music_enabled' && value < 1),
+      )
+    ) {
+      formError.value = t('Set positive music file and size limits before saving.')
+      return null
     }
-  })
+    payload.push(
+      ...limits.map(([key, value]) => ({
+        feature_id: musicFeatureIds.value[key],
+        assignment_type: 'included',
+        optional_product_id: null,
+        value,
+      })),
+    )
+  }
+
+  if (form.is_premium && form.allows_mp3_upload && musicMode.value === 'addon') {
+    if (!musicFeatureIds.value.music_enabled || !musicAddonProduct.value) {
+      formError.value = t('The music add-on is not available in the benefit catalog.')
+      return null
+    }
+    const addonPrices = {}
+    for (const currency of commercialCurrencies) {
+      if (!commercialPrices[currency]?.active) continue
+      const parsed = parseMajorAmountToMinor(
+        musicAddonPrices[currency],
+        currency,
+        decimalSeparator.value,
+      )
+      if (!parsed.valid || parsed.amountMinor < 1 || parsed.amountMinor > 999999999) {
+        errors.value[musicAddonErrorPrefix.value + currency] = [
+          t('Enter a valid music add-on price for each active currency.'),
+        ]
+        return null
+      }
+      addonPrices[currency] = parsed.amountMinor
+    }
+    if (!Object.keys(addonPrices).length) {
+      formError.value = t('Activate a template price before configuring the music add-on.')
+      return null
+    }
+    payload.push({
+      feature_id: musicFeatureIds.value.music_enabled,
+      assignment_type: 'optional',
+      optional_product_id: musicAddonProduct.value.id,
+      value: true,
+      addon_prices: addonPrices,
+    })
+  }
+
+  return payload
+}
+
+function loadMusicSettings(item) {
+  musicMode.value = 'none'
+  musicLimits.maxFiles = 1
+  musicLimits.maxSizeMb = 20
+  for (const currency of commercialCurrencies) musicAddonPrices[currency] = ''
+  const offers = (item?.prices || []).filter((price) => price.is_active)
+  const assignments = offers.flatMap((price) =>
+    (price.benefits || []).map((benefit) => ({ ...benefit, currency: price.currency })),
+  )
+  const enabled = assignments.find((benefit) => benefit.key === 'music_enabled')
+  if (enabled?.assignment_type === 'included') {
+    musicMode.value = 'included'
+    musicLimits.maxFiles =
+      assignments.find((benefit) => benefit.key === 'max_music_files')?.value ?? 1
+    musicLimits.maxSizeMb =
+      assignments.find((benefit) => benefit.key === 'max_music_size_mb')?.value ?? 20
+  } else if (
+    enabled?.assignment_type === 'optional' &&
+    optionalBenefitProducts.value.some(
+      (product) => product.id === enabled.optional_product_id && product.key === 'music_addon',
+    )
+  ) {
+    musicMode.value = 'addon'
+    for (const currency of commercialCurrencies) {
+      const price = offers.find((offer) => offer.currency === currency)
+      const addon = price?.benefits?.find(
+        (benefit) => benefit.key === 'music_enabled' && benefit.assignment_type === 'optional',
+      )
+      if (addon?.addon_amount_minor) {
+        musicAddonPrices[currency] = formatMinorAmountForInput(
+          addon.addon_amount_minor,
+          currency,
+          decimalSeparator.value,
+        )
+      }
+    }
+  }
 }
 
 async function loadCommercialBenefitOptions() {
@@ -399,6 +526,10 @@ async function edit(item = null) {
   versionLoading.value = false
   Object.assign(form, defaults())
   commercialFeatures.value = []
+  musicMode.value = 'none'
+  musicLimits.maxFiles = 1
+  musicLimits.maxSizeMb = 20
+  for (const currency of commercialCurrencies) musicAddonPrices[currency] = ''
   durationPackageKeys.value = ['page_permanent']
   showAdditionalDurationPackages.value = false
   loadCommercialPrices(item)
@@ -427,6 +558,7 @@ async function edit(item = null) {
         optional_product_id: benefit.optional_product_id,
         value: benefit.value,
       }))
+      loadMusicSettings(item)
       if (item.category && !categories.value.some((category) => category.id === item.category.id))
         categories.value.push(item.category)
       for (const tag of item.tags)
@@ -937,6 +1069,8 @@ async function save() {
   try {
     const prices = isTemplates.value ? commercialPricePayload() : null
     if (isTemplates.value && prices === null) return
+    const features = isTemplates.value ? commercialFeaturePayload() : null
+    if (isTemplates.value && features === null) return
     const result = await adminService.save(
       props.mode,
       editing.value,
@@ -944,7 +1078,7 @@ async function save() {
         ? {
             ...form,
             commercial_prices: prices,
-            commercial_features: commercialFeaturePayload(),
+            commercial_features: features,
             ...(form.is_premium ? { duration_package_keys: durationPackagePayload() } : {}),
           }
         : { name: form.name, slug: form.slug },
@@ -1441,6 +1575,11 @@ onUnmounted(() => {
               input-id="template-allows-mp3-upload"
               binary
               :disabled="busy"
+              @update:model-value="
+                (enabled) => {
+                  if (!enabled) musicMode = 'none'
+                }
+              "
             />
             <label for="template-allows-mp3-upload">
               <strong>{{ t('Allow own MP3 uploads') }}</strong>
@@ -1600,8 +1739,85 @@ onUnmounted(() => {
               {{ t('No implemented benefits are currently available for template offers.') }}
             </Message>
             <div v-else class="template-benefit-list">
+              <article class="template-benefit-row template-music-benefit-settings">
+                <div class="template-benefit-choice">
+                  <div>
+                    <strong>{{ t('Own MP3 upload benefit') }}</strong>
+                    <small>{{
+                      form.allows_mp3_upload
+                        ? t(
+                            'Choose whether buyers get music with the template or can purchase it separately.',
+                          )
+                        : t('Own MP3 uploads are disabled by this template’s technical setting.')
+                    }}</small>
+                  </div>
+                </div>
+                <div class="template-benefit-controls">
+                  <Select
+                    v-model="musicMode"
+                    :options="musicModeOptions"
+                    option-label="label"
+                    option-value="value"
+                    :disabled="busy || !form.allows_mp3_upload"
+                    :aria-label="t('Own MP3 upload benefit')"
+                  />
+                </div>
+                <div
+                  v-if="musicMode === 'included' && form.allows_mp3_upload"
+                  class="music-benefit-limits"
+                >
+                  <label>
+                    <span>{{ t('MP3 files per project') }}</span>
+                    <InputNumber
+                      v-model="musicLimits.maxFiles"
+                      :min="1"
+                      :max="1"
+                      :use-grouping="false"
+                      :disabled="busy"
+                    />
+                  </label>
+                  <label>
+                    <span>{{ t('Maximum MP3 size (MiB)') }}</span>
+                    <InputNumber
+                      v-model="musicLimits.maxSizeMb"
+                      :min="1"
+                      :max="20"
+                      :use-grouping="false"
+                      :disabled="busy"
+                    />
+                  </label>
+                  <small>{{
+                    t('The current editor accepts one MP3 file per project, up to 20 MiB.')
+                  }}</small>
+                </div>
+                <div
+                  v-if="musicMode === 'addon' && form.allows_mp3_upload"
+                  class="music-benefit-limits"
+                >
+                  <template
+                    v-for="currency in commercialCurrencies"
+                    :key="'music-addon-' + currency"
+                  >
+                    <label v-if="commercialPrices[currency]?.active">
+                      <span>{{ t('Music add-on price') }} · {{ currency }}</span>
+                      <InputText
+                        v-model="musicAddonPrices[currency]"
+                        inputmode="decimal"
+                        :invalid="Boolean(errors[musicAddonErrorPrefix + currency])"
+                        :aria-label="t('Music add-on price') + ' ' + currency"
+                      />
+                      <small v-if="errors[musicAddonErrorPrefix + currency]" role="alert">
+                        {{ errors[musicAddonErrorPrefix + currency][0] }}
+                      </small>
+                    </label>
+                  </template>
+                  <small>{{
+                    t('Set a separate add-on price for every active template currency.')
+                  }}</small>
+                </div>
+              </article>
               <article
-                v-for="feature in availableCommercialFeatures"
+                v-for="feature in nonMusicCommercialFeatures"
                 :key="feature.id"
                 class="template-benefit-row"
               >

@@ -1,11 +1,21 @@
 const checkoutActions = new Set(['purchase', 'renew', 'upgrade'])
 
-export function planCheckoutStorageKey(prefix, userId, planKey, priceId, action, provider = null) {
+export function planCheckoutStorageKey(
+  prefix,
+  userId,
+  planKey,
+  priceId,
+  action,
+  provider = null,
+  paymentMethod = null,
+) {
   const id = Number(userId)
   const catalogPriceId = Number(priceId)
   const normalizedPlan = typeof planKey === 'string' ? planKey.trim().toLowerCase() : ''
   const normalizedAction = typeof action === 'string' ? action : ''
   const normalizedProvider = provider == null ? 'default' : String(provider).trim().toLowerCase()
+  const normalizedMethod =
+    paymentMethod == null ? 'default' : String(paymentMethod).trim().toLowerCase()
 
   if (
     typeof prefix !== 'string' ||
@@ -16,15 +26,19 @@ export function planCheckoutStorageKey(prefix, userId, planKey, priceId, action,
     !Number.isSafeInteger(catalogPriceId) ||
     catalogPriceId < 1 ||
     !checkoutActions.has(normalizedAction) ||
-    !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(normalizedProvider)
+    !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(normalizedProvider) ||
+    !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(normalizedMethod)
   ) {
     throw new TypeError('A valid plan checkout context is required.')
   }
 
-  return `${prefix}${id}.pass.${normalizedPlan}.${catalogPriceId}.${normalizedAction}.${normalizedProvider}`
+  return `${prefix}${id}.pass.${normalizedPlan}.${catalogPriceId}.${normalizedAction}.${normalizedProvider}.${normalizedMethod}`
 }
 
-export function planCheckoutRecordMatches(record, { planKey, priceId, action, provider = null }) {
+export function planCheckoutRecordMatches(
+  record,
+  { planKey, priceId, action, provider = null, paymentMethod = null },
+) {
   const expectedPlan = String(planKey || '')
     .trim()
     .toLowerCase()
@@ -34,6 +48,7 @@ export function planCheckoutRecordMatches(record, { planKey, priceId, action, pr
   const recordPriceId = Number(record?.priceId)
   const recordAction = record?.action || 'purchase'
   const recordProvider = record?.option?.provider || null
+  const recordMethod = record?.method || record?.option?.key || null
 
   return (
     expectedPlan.length > 0 &&
@@ -44,7 +59,8 @@ export function planCheckoutRecordMatches(record, { planKey, priceId, action, pr
     recordPriceId === expectedPriceId &&
     (recordPlan === null || recordPlan === expectedPlan) &&
     recordAction === expectedAction &&
-    (!provider || !recordProvider || recordProvider === provider)
+    (provider == null || recordProvider === provider) &&
+    (paymentMethod == null || recordMethod === paymentMethod)
   )
 }
 
@@ -67,9 +83,11 @@ export function readPlanCheckoutRecovery({
   priceId,
   action,
   provider = null,
+  paymentMethod = null,
   scopePrefix = null,
+  scopePrefixes = [],
 }) {
-  const identity = { planKey, priceId, action, provider }
+  const identity = { planKey, priceId, action, provider, paymentMethod }
   if (!storage || !scopedKey || !legacyKey) {
     return { record: null, storageKey: scopedKey, blocked: false }
   }
@@ -79,7 +97,10 @@ export function readPlanCheckoutRecovery({
     if (scopedRaw !== null) {
       const record = parseRecord(scopedRaw)
       if (!planCheckoutRecordMatches(record, identity)) {
-        return { record: null, storageKey: scopedKey, blocked: true }
+        const unresolved = record?.postMayHaveStarted === true || Boolean(record?.uuid)
+        return unresolved
+          ? { record, storageKey: scopedKey, blocked: true, conflictKey: scopedKey }
+          : { record: null, storageKey: scopedKey, blocked: false }
       }
       return { record, storageKey: scopedKey, blocked: false }
     }
@@ -115,21 +136,37 @@ export function readPlanCheckoutRecovery({
         belongsToPlan &&
         (legacyRecord?.postMayHaveStarted === true || Boolean(legacyRecord?.uuid))
       ) {
-        return { record: null, storageKey: scopedKey, blocked: true, conflictKey: legacyKey }
+        return {
+          record: legacyRecord,
+          storageKey: legacyKey,
+          blocked: true,
+          conflictKey: legacyKey,
+        }
       }
     }
 
-    if (scopePrefix && typeof storage.length === 'number' && typeof storage.key === 'function') {
+    const recoveryPrefixes = [scopePrefix, ...scopePrefixes].filter(
+      (prefix) => typeof prefix === 'string' && prefix.length > 0,
+    )
+    if (
+      recoveryPrefixes.length &&
+      typeof storage.length === 'number' &&
+      typeof storage.key === 'function'
+    ) {
       for (let index = 0; index < storage.length; index++) {
         const key = storage.key(index)
-        if (!key?.startsWith(scopePrefix) || key === scopedKey) continue
+        if (!key || !recoveryPrefixes.some((prefix) => key.startsWith(prefix)) || key === scopedKey)
+          continue
         const record = parseRecord(storage.getItem(key))
+        const belongsToPlan =
+          record?.planKey === String(planKey).trim().toLowerCase() ||
+          planPriceIds.map(Number).includes(Number(record?.priceId))
         if (
           record &&
-          (record.postMayHaveStarted === true || Boolean(record.uuid)) &&
-          record.planKey === String(planKey).trim().toLowerCase()
+          belongsToPlan &&
+          (record.postMayHaveStarted === true || Boolean(record.uuid))
         ) {
-          return { record: null, storageKey: scopedKey, blocked: true, conflictKey: key }
+          return { record, storageKey: key, blocked: true, conflictKey: key }
         }
       }
     }
@@ -140,11 +177,16 @@ export function readPlanCheckoutRecovery({
   }
 }
 
-export function planCheckoutAttemptMatches(attempt, { planKey, priceId, action }) {
+export function planCheckoutAttemptMatches(
+  attempt,
+  { planKey, priceId, action, provider = null, paymentMethod = null },
+) {
   return (
     typeof attempt?.plan_key === 'string' &&
     attempt.plan_key.toLowerCase() === String(planKey || '').toLowerCase() &&
     Number(attempt?.price_id) === Number(priceId) &&
-    attempt?.action === action
+    attempt?.action === action &&
+    (provider == null || attempt?.provider === provider) &&
+    (paymentMethod == null || attempt?.payment_method === paymentMethod)
   )
 }

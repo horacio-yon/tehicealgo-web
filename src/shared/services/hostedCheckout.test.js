@@ -4,6 +4,7 @@ import {
   hostedOption,
   hostedOptions,
   hostedStorageKey,
+  findTemplateAddonRecovery,
   safeHostedUrl,
   hostedAttemptByIdempotencyKey,
   startHostedAttempt,
@@ -73,6 +74,198 @@ test('hosted plan recovery keys isolate plan, price, action and provider while r
   assert.equal(hostedStorageKey(7, 'template', 12), 'manage-template.hosted.7.template.12')
 })
 
+test('hosted add-on recovery keys isolate project, price and provider', () => {
+  const first = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+  )
+  const anotherProject = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    124,
+  )
+  const anotherPrice = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    9,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+  )
+  const anotherProvider = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'paypal',
+    'addon',
+    123,
+  )
+
+  assert.equal(new Set([first, anotherProject, anotherPrice, anotherProvider]).size, 4)
+  assert.equal(first, 'manage-template.hosted.7.template.addon.123.8.mercadopago')
+})
+
+test('uncertain add-on recovery survives price changes but stays project and provider scoped', () => {
+  const oldKey = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+  )
+  const unrelatedProjectKey = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    124,
+  )
+  const currentKey = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    9,
+    'purchase',
+    'paypal',
+    'addon',
+    123,
+  )
+  const yapeOldKey = 'manage-template.yape.7.template.addon.123.8.mercadopago'
+  const entries = new Map([
+    [
+      oldKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 123,
+        templateId: 12,
+        priceId: 8,
+        selectedAddonProductIds: [9],
+        option: { provider: 'mercadopago' },
+        postMayHaveStarted: true,
+        key: 'uncertain-key',
+      }),
+    ],
+    [
+      unrelatedProjectKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 124,
+        templateId: 12,
+        priceId: 8,
+        selectedAddonProductIds: [9],
+        option: { provider: 'mercadopago' },
+        postMayHaveStarted: true,
+        key: 'other-project-key',
+      }),
+    ],
+    [
+      yapeOldKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 123,
+        templateId: 12,
+        priceId: 8,
+        selectedAddonProductIds: [9],
+        option: { provider: 'mercadopago' },
+        postMayHaveStarted: true,
+        key: 'uncertain-yape-key',
+      }),
+    ],
+    [
+      currentKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 123,
+        templateId: 12,
+        priceId: 9,
+        selectedAddonProductIds: [9],
+        key: 'unsent-current-key',
+      }),
+    ],
+  ])
+  const storage = {
+    get length() {
+      return entries.size
+    },
+    key: (index) => [...entries.keys()][index] ?? null,
+    getItem: (key) => entries.get(key) ?? null,
+  }
+
+  assert.deepEqual(
+    findTemplateAddonRecovery({
+      storage,
+      namespace: 'hosted',
+      userId: 7,
+      templateId: 12,
+      projectId: 123,
+      currentKey,
+      provider: 'mercadopago',
+      selectedAddonProductIds: [9],
+    }),
+    {
+      key: oldKey,
+      record: JSON.parse(entries.get(oldKey)),
+    },
+  )
+  assert.equal(
+    findTemplateAddonRecovery({
+      storage,
+      namespace: 'hosted',
+      userId: 7,
+      templateId: 12,
+      projectId: 123,
+      currentKey,
+      provider: 'paypal',
+      selectedAddonProductIds: [9],
+    }),
+    null,
+  )
+  assert.deepEqual(
+    findTemplateAddonRecovery({
+      storage,
+      namespace: 'yape',
+      userId: 7,
+      templateId: 12,
+      projectId: 123,
+      currentKey,
+      provider: 'mercadopago',
+      selectedAddonProductIds: [9],
+    }),
+    {
+      key: yapeOldKey,
+      record: JSON.parse(entries.get(yapeOldKey)),
+    },
+  )
+})
+
 test('idempotency-key recovery uses authenticated GET endpoints for passes and owned templates', async () => {
   const originalFetch = globalThis.fetch
   const originalDocument = globalThis.document
@@ -87,11 +280,16 @@ test('idempotency-key recovery uses authenticated GET endpoints for passes and o
   try {
     await hostedAttemptByIdempotencyKey('pass', null, 'same key')
     await hostedAttemptByIdempotencyKey('template', 7, 'same-key')
+    await hostedAttemptByIdempotencyKey('template', 7, 'addon-key', {
+      purchaseKind: 'addon',
+      projectId: 123,
+    })
     assert.deepEqual(
       requests.map(({ url }) => url),
       [
-        '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=same%20key',
+        '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=same+key',
         '/api/v1/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=same-key',
+        '/api/v1/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=addon-key&purchase_kind=addon&project_id=123',
       ],
     )
     assert.ok(requests.every(({ options }) => (options.method || 'GET') === 'GET'))
@@ -123,6 +321,17 @@ test('hosted checkout sends only the catalog reference, method and original key;
       offerVersion: 'c'.repeat(64),
       selectedAddonProductIds: [12, 5],
     })
+    await startHostedAttempt({
+      product: 'template',
+      templateId: 12,
+      priceId: 8,
+      key: 'music-addon-key',
+      method: 'paypal',
+      offerVersion: 'd'.repeat(64),
+      selectedAddonProductIds: [9],
+      purchaseKind: 'addon',
+      projectId: 123,
+    })
     await captureHostedAttempt('pass', '00000000-0000-4000-8000-000000000001')
     const posts = requests.filter(({ options }) => options.method === 'POST')
     assert.deepEqual(JSON.parse(posts[0].options.body), {
@@ -138,8 +347,17 @@ test('hosted checkout sends only the catalog reference, method and original key;
       offer_version: 'c'.repeat(64),
       selected_addon_product_ids: [5, 12],
     })
-    assert.equal(posts[2].options.body, undefined)
-    assert.match(posts[2].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
+    assert.deepEqual(JSON.parse(posts[2].options.body), {
+      template_price_id: 8,
+      idempotency_key: 'music-addon-key',
+      payment_method: 'paypal',
+      offer_version: 'd'.repeat(64),
+      selected_addon_product_ids: [9],
+      purchase_kind: 'addon',
+      project_id: 123,
+    })
+    assert.equal(posts[3].options.body, undefined)
+    assert.match(posts[3].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
   } finally {
     globalThis.fetch = originalFetch
     globalThis.document = originalDocument

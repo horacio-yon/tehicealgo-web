@@ -62,6 +62,23 @@ export function formatSubscriptionPaidUntil(value, language = 'es') {
   }).format(instant)
 }
 
+export function uniquePlanSubscriptions(subscriptions, planKey) {
+  if (!Array.isArray(subscriptions) || typeof planKey !== 'string') return []
+
+  const matching = new Map()
+  subscriptions.forEach((subscription, index) => {
+    if (subscription?.plan_key !== planKey) return
+    const id = subscription.logical_subscription_id
+    const key = typeof id === 'string' && id ? id : `missing-id-${index}`
+    const current = matching.get(key)
+    const currentEnd = Date.parse(current?.paid_until || '') || 0
+    const candidateEnd = Date.parse(subscription.paid_until || '') || 0
+    if (!current || candidateEnd > currentEnd) matching.set(key, subscription)
+  })
+
+  return [...matching.values()]
+}
+
 export function checkoutPayload(
   priceId,
   method,
@@ -131,16 +148,18 @@ export function checkoutKeyClosureConfirmed(result) {
 
 export function checkoutActionForPlan(planKey, options) {
   if (!Array.isArray(options?.subscriptions) || !planKey || planKey === 'free') return null
+  if (Array.isArray(options?.conflicts) && options.conflicts.includes(planKey)) return null
 
-  return options.subscriptions.some((subscription) => subscription?.plan_key === planKey)
-    ? 'renew'
-    : 'purchase'
+  const matching = uniquePlanSubscriptions(options.subscriptions, planKey)
+  const ids = matching.map((subscription) => subscription?.logical_subscription_id)
+  const logicalIds = new Set(ids)
+  if (ids.some((id) => typeof id !== 'string' || !id) || logicalIds.size > 1) return null
+
+  return matching.length ? 'renew' : 'purchase'
 }
 
 export function preselectedSubscriptionLink(subscriptions, planKey) {
-  const matching = Array.isArray(subscriptions)
-    ? subscriptions.filter((subscription) => subscription?.plan_key === planKey)
-    : []
+  const matching = uniquePlanSubscriptions(subscriptions, planKey)
   return matching.length === 1 ? matching[0]?.logical_subscription_id || null : null
 }
 
@@ -378,7 +397,31 @@ export function resolveCheckoutIdempotencyKey({
 export function checkoutPurchaseForAttempt(prices, attempt) {
   const priceId = Number(attempt?.price_id)
   if (!Array.isArray(prices) || !Number.isSafeInteger(priceId) || priceId < 1) return null
-  return prices.find((entry) => Number(entry.price?.id) === priceId) || null
+  const purchase = prices.find((entry) => Number(entry.price?.id) === priceId) || null
+  if (!purchase || (attempt?.plan_key && purchase.plan?.key !== attempt.plan_key)) return null
+
+  return {
+    ...purchase,
+    action: ['purchase', 'renew', 'upgrade'].includes(attempt?.action)
+      ? attempt.action
+      : 'purchase',
+    subscriptionLink:
+      typeof attempt?.logical_subscription_id === 'string' ? attempt.logical_subscription_id : null,
+  }
+}
+
+export function planPaymentAttemptMatchesSelection(attempt, selection) {
+  if (!attempt || !selection?.plan || !selection?.price) return false
+
+  const expectedAction = selection.action || 'purchase'
+  return (
+    attempt.plan_key === selection.plan.key &&
+    Number(attempt.price_id) === Number(selection.price.id) &&
+    (attempt.action || 'purchase') === expectedAction &&
+    attempt.provider === (selection.provider || 'culqi') &&
+    attempt.payment_method === (selection.paymentMethod || 'card') &&
+    (expectedAction !== 'renew' || attempt.logical_subscription_id === selection.subscriptionLink)
+  )
 }
 
 export function checkoutAttemptStorageKey(userId) {
@@ -400,6 +443,24 @@ export function readCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
     )
       return null
     if (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string') return null
+    if (value.action !== undefined && !['purchase', 'renew', 'upgrade'].includes(value.action))
+      return null
+    if (
+      value.plan_key !== undefined &&
+      (typeof value.plan_key !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(value.plan_key))
+    )
+      return null
+    if (
+      value.provider !== undefined &&
+      !['culqi', 'mercadopago', 'paypal'].includes(value.provider)
+    )
+      return null
+    if (
+      value.logical_subscription_id !== undefined &&
+      (typeof value.logical_subscription_id !== 'string' ||
+        value.logical_subscription_id.length > 64)
+    )
+      return null
     return value
   } catch {
     return null
@@ -415,6 +476,19 @@ export function saveCheckoutAttempt(userId, attempt, storage = sessionStorageOrN
       : 'card',
     idempotency_key: attempt.idempotency_key,
     attempt_uuid: attempt.attempt_uuid || null,
+    ...(typeof attempt.plan_key === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(attempt.plan_key)
+      ? { plan_key: attempt.plan_key }
+      : {}),
+    ...(['purchase', 'renew', 'upgrade'].includes(attempt.action)
+      ? { action: attempt.action }
+      : {}),
+    ...(['culqi', 'mercadopago', 'paypal'].includes(attempt.provider)
+      ? { provider: attempt.provider }
+      : {}),
+    ...(typeof attempt.logical_subscription_id === 'string' &&
+    attempt.logical_subscription_id.length <= 64
+      ? { logical_subscription_id: attempt.logical_subscription_id }
+      : {}),
   }
   try {
     const key = checkoutAttemptStorageKey(userId)

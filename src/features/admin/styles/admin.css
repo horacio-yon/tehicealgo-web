@@ -628,6 +628,27 @@ form.admin-editor-form {
   color: var(--p-text-muted-color);
   line-height: 1.45;
 }
+.template-music-benefit-settings {
+  align-items: start;
+}
+.template-music-benefit-settings .template-benefit-choice > div {
+  display: grid;
+  gap: 4px;
+}
+.music-benefit-limits {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+}
+.music-benefit-limits label {
+  display: grid;
+  gap: 6px;
+}
+.music-benefit-limits small {
+  color: var(--p-text-muted-color);
+  line-height: 1.45;
+}
 .template-benefit-controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

@@ -31,6 +31,15 @@ test('Yape plan recovery keys isolate plan, price and action while retaining tem
   assert.equal(yapeStorageKey(7, 'template', 12), 'manage-template.yape.7.template.12')
 })
 
+test('Yape add-on recovery keys isolate project and price', () => {
+  const first = yapeStorageKey(7, 'template', 12, null, 8, 'purchase', 'addon', 123)
+  const anotherProject = yapeStorageKey(7, 'template', 12, null, 8, 'purchase', 'addon', 124)
+  const anotherPrice = yapeStorageKey(7, 'template', 12, null, 9, 'purchase', 'addon', 123)
+
+  assert.equal(new Set([first, anotherProject, anotherPrice]).size, 3)
+  assert.equal(first, 'manage-template.yape.7.template.addon.123.8.mercadopago')
+})
+
 test('startYapeAttempt posts token and offer confirmation and clearConfirmedYapeAttempt only clears confirmed UUID', async () => {
   const originalFetch = globalThis.fetch
   const originalDocument = globalThis.document
@@ -59,6 +68,17 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       offerVersion: 'c'.repeat(64),
       selectedAddonProductIds: [12, 5],
     })
+    await startYapeAttempt({
+      product: 'template',
+      templateId: 12,
+      priceId: 8,
+      key: 'music-addon-yape-key',
+      sourceId: 'yape_tok_11223344',
+      offerVersion: 'd'.repeat(64),
+      selectedAddonProductIds: [9],
+      purchaseKind: 'addon',
+      projectId: 123,
+    })
     const posts = requests.filter(({ options }) => options.method === 'POST')
     assert.equal(posts[0].url, '/api/v1/checkout/attempts')
     assert.deepEqual(JSON.parse(posts[0].options.body), {
@@ -77,6 +97,16 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       source_id: 'yape_tok_87654321',
       offer_version: 'c'.repeat(64),
       selected_addon_product_ids: [5, 12],
+    })
+    assert.deepEqual(JSON.parse(posts[2].options.body), {
+      template_price_id: 8,
+      idempotency_key: 'music-addon-yape-key',
+      payment_method: 'yape',
+      source_id: 'yape_tok_11223344',
+      offer_version: 'd'.repeat(64),
+      selected_addon_product_ids: [9],
+      purchase_kind: 'addon',
+      project_id: 123,
     })
   } finally {
     globalThis.fetch = originalFetch

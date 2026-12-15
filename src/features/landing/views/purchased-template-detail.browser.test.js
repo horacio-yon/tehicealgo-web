@@ -94,6 +94,12 @@ test(
         localStorage.setItem('manage-template.commercial-currency', currency);
         const gift = ${JSON.stringify(template)};
         if (zeroBase) gift.prices.forEach((price) => { price.amount_minor = 0; });
+        if (scenario === 'music-addon-configured') {
+          gift.prices.forEach((price) => {
+            const musicBenefit = price.benefits.find((benefit) => benefit.optional_product_id === 702);
+            if (musicBenefit) musicBenefit.addon_amount_minor = 350;
+          });
+        }
         if (scenario === 'quote-refresh-slow') {
           gift.prices.forEach((price) => price.duration_packages.push({
             id: 703,
@@ -198,12 +204,12 @@ test(
             ],
           }] : []), {
             id: 702,
-            key: 'music-addon',
+            key: scenario === 'music-addon-configured' ? 'music_addon' : 'music-addon',
             product_type: 'page_addon',
             name: 'Custom music',
             commercially_available: true,
             price_state: addonPriceMissing ? 'pending' : 'confirmed',
-            prices: addonPriceMissing
+            prices: addonPriceMissing || scenario === 'music-addon-configured'
               ? []
               : [
                   { id: 7021, currency: 'PEN', amount_minor: 250, billing_mode: 'one_time', version: 1 },
@@ -237,14 +243,17 @@ test(
               optional_product: durationPackage,
             };
             const benefitRows = [{
+              key: 'music_enabled',
+              label: 'Música personalizable',
+              label_en: 'Customizable music',
               assignment_type: 'optional',
               optional_product_id: 702,
               optional_product: {
                 id: 702,
-                key: 'music-addon',
+                key: scenario === 'music-addon-configured' ? 'music_addon' : 'music-addon',
                 name: 'Custom music',
                 product_type: 'page_addon',
-                amount_minor: 250,
+                amount_minor: scenario === 'music-addon-configured' ? 350 : 250,
                 currency: selectedCurrency,
                 version: 1,
               },
@@ -274,12 +283,22 @@ test(
               amount_minor:
                 (zeroBase ? 0 : 1000) +
                 (selectDuration
-                  ? selectedAddonIds.reduce((total, id) => total + (id === 702 ? 250 : 0), 0)
+                  ? selectedAddonIds.reduce(
+                      (total, id) =>
+                        total +
+                        (id === 702 ? (scenario === 'music-addon-configured' ? 350 : 250) : 0),
+                      0,
+                    )
                   : 0),
               currency: price.currency,
               offer_version: '${'a'.repeat(64)}',
               rights: { customize: true, publish: true, download: true },
               benefits: benefitRows,
+              included_benefit_snapshot: scenario === 'included' ? [{
+                key: 'music_enabled',
+                assignment_type: 'included',
+                value: true,
+              }] : [],
               duration_packages: offeredDurationPackages,
               selected_addon_snapshot: selectDuration
                 ? [
@@ -984,6 +1003,59 @@ test(
     )
     assert.equal(await evaluate('window.__checkoutPostCount'), 0)
 
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 960,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=music-addon-configured&currency=PEN&locale=es',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+      'the template offer with a per-template music add-on price',
+    )
+    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.template-offer-extras input[type=checkbox]')) && !document.querySelector('#individual-license')?.hidden",
+        ),
+      'the selectable music add-on despite having no global product price',
+    )
+    const initialMusicAddonState = await evaluate(`({
+      key: window.__purchaseOfferRequests.at(-1)?.selectedAddonIds || [],
+      total: document.querySelector('.experience-purchase-total')?.textContent || '',
+    })`)
+    assert.equal(initialMusicAddonState.key.includes(702), false)
+
+    const musicAddonQuoteCount = await evaluate('window.__purchaseOfferRequests.length')
+    await evaluate("document.querySelector('.template-offer-extras input[type=checkbox]').click()")
+    await waitFor(
+      () => evaluate(`window.__purchaseOfferRequests.length > ${musicAddonQuoteCount}`),
+      'the updated quote for the configured music add-on',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === true && document.querySelector('.experience-purchase-total')?.textContent.includes('13.50')",
+        ),
+      'the add-on selection and its per-template price in the confirmed total',
+    )
+    assert.equal(
+      await evaluate('window.__purchaseOfferRequests.at(-1)?.selectedAddonIds.includes(702)'),
+      true,
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#individual-license [role=alert], .experience-purchase-callout [role=alert]') !== null",
+      ),
+      false,
+    )
+
     for (const [scenario, currency, expectedBrands, cardsAccepted, locale = 'es'] of [
       ['hosted-mercadopago', 'PEN', ['mercadopago', 'yape'], 'Tarjetas de crédito y débito'],
       [
@@ -1555,6 +1627,12 @@ test(
         false,
       )
       if (scenario === 'included') {
+        assert.ok(
+          await evaluate(
+            "document.querySelector('.experience-gift-includes')?.innerText.includes('Música personalizable incluida')",
+          ),
+          'the detail page lists personalizable music as an included offer benefit',
+        )
         assert.equal(await evaluate("!!document.querySelector('#individual-license')"), false)
         assert.equal(
           await evaluate("!!document.querySelector('.experience-purchased-card')"),

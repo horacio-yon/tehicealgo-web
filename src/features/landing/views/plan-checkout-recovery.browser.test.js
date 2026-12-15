@@ -6,7 +6,7 @@ import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
 test(
-  'a pending PLUS Mercado Pago or Yape attempt remains only in PLUS and keeps its recovery key',
+  'a pending PLUS Mercado Pago or Yape attempt stays recoverable and blocks other plan charges',
   { timeout: 45_000 },
   async (context) => {
     const browser = await openChromiumPage(context)
@@ -43,6 +43,7 @@ test(
         sessionStorage.setItem(${JSON.stringify(yapeStorageKey(userId, 'pass'))}, ${JSON.stringify(JSON.stringify(pending(yapeUuid, yapeKey, 'yape')))});
         const nativeFetch = window.fetch.bind(window);
         window.__checkoutPosts = [];
+        window.__checkoutGets = [];
         const plans = [
           { key: 'plus', name: 'PLUS', type: 'subscription', description: 'PLUS plan', icon: 'pi pi-bolt', is_recommended: false, price_state: 'confirmed', benefits: [], prices: [
             { id: 18, currency: 'PEN', amount_minor: 2000, billing_mode: 'prepaid_pass', period_days: 30, credits_included: null, offer_version: '${'a'.repeat(64)}', checkout_methods: [{ key: 'card', provider: 'mercadopago' }, { key: 'yape', provider: 'mercadopago' }] },
@@ -64,7 +65,11 @@ test(
           if (path.startsWith('/api/v1/checkout/attempts/') && path !== '/api/v1/checkout/attempts/by-idempotency-key') {
             const uuid = path.split('/').pop();
             const yape = uuid === '${yapeUuid}';
-            return response({ uuid, price_id: 18, plan_key: 'plus', action: 'purchase', provider: 'mercadopago', payment_method: yape ? 'yape' : 'card', status: 'pending', amount_minor: 2000, currency: 'PEN', terminal_confirmed: false, manual_review_required: false, approval_url: null, idempotency_key: yape ? '${yapeKey}' : '${hostedKey}' });
+            window.__checkoutGets.push({ uuid, yape });
+            const mismatch = new URL(location.href).searchParams.get('mismatch');
+            const provider = mismatch === 'provider' && !yape ? 'paypal' : 'mercadopago';
+            const paymentMethod = mismatch === 'method' && yape ? 'card' : yape ? 'yape' : 'card';
+            return response({ uuid, price_id: 18, plan_key: 'plus', action: 'purchase', provider, payment_method: paymentMethod, status: 'pending', amount_minor: 2000, currency: 'PEN', terminal_confirmed: false, requires_reconciliation: true, manual_review_required: false, approval_url: null, idempotency_key: yape ? '${yapeKey}' : '${hostedKey}' });
           }
           if (path === '/api/v1/checkout/attempts' && method === 'POST') {
             window.__checkoutPosts.push(JSON.parse(options[0]?.body || '{}'));
@@ -101,10 +106,11 @@ test(
         proHostedStatus: Boolean(pro?.querySelector('.hosted-checkout__state-content [role=status]')),
         plusYapeAction: plus?.querySelector('.yape-checkout button')?.textContent.trim() || '',
         proYapeAction: pro?.querySelector('.yape-checkout button')?.textContent.trim() || '',
-        hostedRecovery: JSON.parse(sessionStorage.getItem(${JSON.stringify(hostedStorageKey(userId, 'pass', null, 'plus', 18, 'purchase', 'mercadopago'))}) || 'null'),
-        yapeRecovery: JSON.parse(sessionStorage.getItem(${JSON.stringify(yapeStorageKey(userId, 'pass', null, 'plus', 18, 'purchase'))}) || 'null'),
-        proHostedRecovery: sessionStorage.getItem(${JSON.stringify(hostedStorageKey(userId, 'pass', null, 'pro', 28, 'purchase', 'mercadopago'))}),
-        proYapeRecovery: sessionStorage.getItem(${JSON.stringify(yapeStorageKey(userId, 'pass', null, 'pro', 28, 'purchase'))}),
+        proCheckoutActionCount: pro?.querySelectorAll('.hosted-checkout button, .yape-checkout > button, .pricing-continue-button').length || 0,
+        hostedRecovery: JSON.parse(sessionStorage.getItem(${JSON.stringify(hostedStorageKey(userId, 'pass', null, 'plus', 18, 'purchase', 'mercadopago', 'template', null, 'card'))}) || 'null'),
+        yapeRecovery: JSON.parse(sessionStorage.getItem(${JSON.stringify(yapeStorageKey(userId, 'pass', null, 'plus', 18, 'purchase', 'template', null, 'yape'))}) || 'null'),
+        proHostedRecovery: sessionStorage.getItem(${JSON.stringify(hostedStorageKey(userId, 'pass', null, 'pro', 28, 'purchase', 'mercadopago', 'template', null, 'card'))}),
+        proYapeRecovery: sessionStorage.getItem(${JSON.stringify(yapeStorageKey(userId, 'pass', null, 'pro', 28, 'purchase', 'template', null, 'yape'))}),
         checkoutPosts: window.__checkoutPosts,
       };
     })()`)
@@ -112,7 +118,8 @@ test(
     assert.equal(states.plusHostedStatus, true)
     assert.equal(states.proHostedStatus, false)
     assert.match(states.plusYapeAction, /Check Yape/i)
-    assert.match(states.proYapeAction, /(Get|Obtener) Pro/i)
+    assert.equal(states.proYapeAction, '')
+    assert.equal(states.proCheckoutActionCount, 0)
     assert.equal(states.hostedRecovery?.uuid, hostedUuid)
     assert.equal(states.hostedRecovery?.key, hostedKey)
     assert.equal(states.yapeRecovery?.uuid, yapeUuid)
@@ -120,5 +127,39 @@ test(
     assert.equal(states.proHostedRecovery, null)
     assert.equal(states.proYapeRecovery, null)
     assert.deepEqual(states.checkoutPosts, [])
+
+    for (const mismatch of ['provider', 'method']) {
+      await send('Page.navigate', { url: origin + '/pricing?mismatch=' + mismatch })
+      await waitFor(
+        () =>
+          evaluate(
+            '(() => { const plus = document.querySelectorAll(".pricing-card")[0]; return Boolean(plus && [...plus.querySelectorAll(".hosted-checkout [role=status], .yape-checkout [role=alert]")].some(message => message.textContent.includes("An unresolved payment does not match"))); })()',
+          ),
+        'plan checkout recovery selection mismatch (' + mismatch + ')',
+      )
+      const conflictState = await evaluate(
+        "(() => { const plus = document.querySelectorAll('.pricing-card')[0]; const hostedWarning = [...plus.querySelectorAll('.hosted-checkout [role=status], .hosted-checkout [role=alert]')].map(message => message.textContent.trim()).find(text => text.includes('An unresolved payment does not match')) || ''; const yapeWarning = [...plus.querySelectorAll('.yape-checkout [role=alert]')].map(message => message.textContent.trim()).find(text => text.includes('An unresolved payment does not match')) || ''; return { hostedWarning, yapeWarning, hostedStatusButton: [...plus.querySelectorAll('.hosted-checkout button')].some(button => button.textContent.includes('Check payment status')), yapeStatusButton: [...plus.querySelectorAll('.yape-checkout button')].some(button => button.textContent.includes('Check payment status')), yapeDialog: Boolean(document.querySelector('.yape-checkout-dialog')), posts: window.__checkoutPosts, gets: window.__checkoutGets.length }; })()",
+      )
+      if (mismatch === 'provider') {
+        assert.match(conflictState.hostedWarning, /unresolved payment does not match/i)
+        assert.equal(conflictState.hostedStatusButton, true)
+      } else {
+        assert.equal(conflictState.hostedWarning, '')
+        assert.match(conflictState.yapeWarning, /unresolved payment does not match/i)
+        assert.equal(conflictState.yapeStatusButton, true)
+      }
+      assert.equal(conflictState.yapeDialog, false)
+      assert.deepEqual(conflictState.posts, [])
+
+      const selector = mismatch === 'provider' ? '.hosted-checkout' : '.yape-checkout'
+      await evaluate(
+        `(() => { const root = document.querySelector('.pricing-card:nth-child(1) ${selector}'); const button = [...root.querySelectorAll('button')].find(item => item.textContent.includes('Check payment status')); button?.click(); })()`,
+      )
+      await waitFor(
+        () => evaluate(`window.__checkoutGets.length > ${conflictState.gets}`),
+        'status lookup for mismatched ' + mismatch + ' attempt',
+      )
+      assert.equal(await evaluate('window.__checkoutPosts.length'), 0)
+    }
   },
 )

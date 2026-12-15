@@ -35,12 +35,14 @@ import {
   formatPlanDisplayName,
   formatSubscriptionPaidUntil,
   isCardCheckoutAvailable,
+  planPaymentAttemptMatchesSelection,
   preselectedSubscriptionLink,
   readCheckoutAttempt,
   resolveCheckoutIdempotencyKey,
   saveCheckoutAttempt,
   saveCheckoutConfirmation,
   terminalCheckoutAttempt,
+  uniquePlanSubscriptions,
   consumeCheckoutConfirmation,
 } from '@/shared/services/checkout.js'
 import { openCulqiCardCheckout } from '../services/culqiCheckout.js'
@@ -74,9 +76,12 @@ const selectedPurchase = ref(null)
 const subscriptionOptions = ref({ subscriptions: [] })
 const subscriptionOptionsState = ref('idle')
 const subscriptions = computed(() => subscriptionOptions.value.subscriptions)
+const selectedPurchaseHasSubscriptionConflict = computed(() =>
+  hasSubscriptionConflict(selectedPurchase.value?.plan?.key),
+)
 const selectedPurchaseSubscriptions = computed(() =>
   selectedPurchase.value?.action === 'renew'
-    ? subscriptions.value.filter((entry) => entry.plan_key === selectedPurchase.value?.plan?.key)
+    ? uniquePlanSubscriptions(subscriptions.value, selectedPurchase.value?.plan?.key)
     : [],
 )
 const selectedPurchaseSubscription = computed(
@@ -111,6 +116,9 @@ const checkoutBusy = ref(false)
 const checkoutState = ref('idle')
 const checkoutMessage = ref('')
 const checkoutAttempt = ref(null)
+const checkoutRecoveryConflict = ref(false)
+const requestedRecoverySelection = ref(null)
+const planCheckoutLocks = ref(new Set())
 const returnConfirmation = ref(null)
 const state = computed(() =>
   planPricingState({
@@ -182,7 +190,7 @@ function renewalSubscriptionLabel(subscription) {
 function renewalCardSummary(plan) {
   if (pricingAction(plan) !== 'renew') return ''
 
-  const matches = subscriptions.value.filter((entry) => entry.plan_key === plan.key)
+  const matches = uniquePlanSubscriptions(subscriptions.value, plan.key)
   if (!matches.length) return ''
 
   return matches.length === 1 ? renewalSubscriptionLabel(matches[0]) : t('Your current plan')
@@ -195,6 +203,35 @@ function pricingAction(plan) {
   if (subscriptionOptionsState.value !== 'ready') return null
 
   return checkoutActionForPlan(plan.key, subscriptionOptions.value)
+}
+
+function hasSubscriptionConflict(planKey) {
+  if (!planKey) return false
+  if (subscriptionOptions.value.conflicts?.includes(planKey)) return true
+
+  const matching = uniquePlanSubscriptions(subscriptions.value, planKey)
+  const logicalIds = matching.map((entry) => entry.logical_subscription_id)
+  return logicalIds.some((id) => typeof id !== 'string' || !id) || new Set(logicalIds).size > 1
+}
+
+function setPlanCheckoutLock(key, locked) {
+  const locks = new Set(planCheckoutLocks.value)
+  if (locked) locks.add(key)
+  else locks.delete(key)
+  planCheckoutLocks.value = locks
+}
+
+function isPlanCheckoutLocked(exceptKey = null) {
+  if (
+    checkoutBusy.value ||
+    checkoutOpen.value ||
+    checkoutRequestMayHaveReachedLaravel ||
+    checkoutRecoveryConflict.value ||
+    checkoutState.value === 'pending'
+  )
+    return true
+
+  return [...planCheckoutLocks.value].some((key) => key !== exceptKey)
 }
 
 const planDescriptionKeys = {
@@ -254,6 +291,8 @@ function directPricingConfirmation(attempt, plan) {
   activeIdempotencyKey = null
   checkoutRequestMayHaveReachedLaravel = false
   checkoutAttempt.value = null
+  checkoutRecoveryConflict.value = false
+  requestedRecoverySelection.value = null
   void loadSubscriptionOptions()
   const returnTo = allowedCheckoutReturnPath(route.query.return_to)
   if (returnTo) {
@@ -276,6 +315,29 @@ function failedPayment(attempt) {
   clearCheckoutAttempt(auth.user?.id)
 }
 
+function clearResolvedConflictingAttempt(attempt) {
+  if (!terminalCheckoutAttempt(attempt)) return false
+
+  clearCheckoutAttempt(auth.user?.id)
+  activeIdempotencyKey = null
+  checkoutRequestMayHaveReachedLaravel = false
+  checkoutAttempt.value = null
+  checkoutRecoveryConflict.value = false
+  requestedRecoverySelection.value = null
+  if (attempt.status === 'succeeded') {
+    const resolvedPurchase = checkoutPurchaseForAttempt(allPrices(), attempt)
+    directPricingConfirmation(attempt, resolvedPurchase?.plan || null)
+  } else {
+    selectedPurchase.value = null
+    checkoutVisible.value = false
+    checkoutState.value = 'idle'
+    checkoutMessage.value = ''
+    void loadSubscriptionOptions()
+  }
+
+  return true
+}
+
 function scheduleAttemptCheck() {
   clearTimeout(pollTimer)
   if (pollCount >= 8) return
@@ -286,23 +348,61 @@ function scheduleAttemptCheck() {
 }
 
 function applyAttempt(attempt, plan) {
-  const saved = auth.user?.id ? readCheckoutAttempt(auth.user.id) : null
-  const expectedPriceId =
-    saved?.price_id ?? checkoutAttempt.value?.price_id ?? selectedPurchase.value?.price.id
+  let saved = auth.user?.id ? readCheckoutAttempt(auth.user.id) : null
   const expectedKey =
     saved?.idempotency_key ?? checkoutAttempt.value?.idempotency_key ?? activeIdempotencyKey
   if (
-    (attempt.price_id !== undefined &&
-      expectedPriceId !== undefined &&
-      Number(attempt.price_id) !== Number(expectedPriceId)) ||
-    (attempt.idempotency_key !== undefined &&
-      expectedKey &&
-      attempt.idempotency_key !== expectedKey)
+    requestedRecoverySelection.value &&
+    planPaymentAttemptMatchesSelection(attempt, requestedRecoverySelection.value) &&
+    (!expectedKey || attempt.idempotency_key === expectedKey)
   ) {
+    selectedPurchase.value = requestedRecoverySelection.value
+    saved = {
+      ...saved,
+      price_id: Number(requestedRecoverySelection.value.price.id),
+      plan_key: requestedRecoverySelection.value.plan.key,
+      action: requestedRecoverySelection.value.action,
+      provider: 'culqi',
+      payment_method: 'card',
+      logical_subscription_id: requestedRecoverySelection.value.subscriptionLink || null,
+      idempotency_key: expectedKey,
+      attempt_uuid: attempt.uuid,
+    }
+    if (auth.user?.id) saveCheckoutAttempt(auth.user.id, saved)
+    requestedRecoverySelection.value = null
+    checkoutRecoveryConflict.value = false
+  }
+  const expectedSelection = selectedPurchase.value
+    ? {
+        ...selectedPurchase.value,
+        plan: {
+          ...selectedPurchase.value.plan,
+          key: saved?.plan_key || selectedPurchase.value.plan.key,
+        },
+        price: {
+          ...selectedPurchase.value.price,
+          id: saved?.price_id ?? selectedPurchase.value.price.id,
+        },
+        action: saved?.action || selectedPurchase.value.action || 'purchase',
+        subscriptionLink:
+          saved?.logical_subscription_id ?? selectedPurchase.value.subscriptionLink ?? null,
+      }
+    : null
+  const identityMatches =
+    planPaymentAttemptMatchesSelection(attempt, expectedSelection) &&
+    (!saved?.provider || attempt.provider === saved.provider) &&
+    (!saved?.payment_method || attempt.payment_method === saved.payment_method) &&
+    (attempt.idempotency_key === undefined ||
+      !expectedKey ||
+      attempt.idempotency_key === expectedKey)
+
+  if (!identityMatches || checkoutRecoveryConflict.value) {
+    checkoutAttempt.value = attempt
     checkoutState.value = 'lookup_error'
-    checkoutMessage.value = t(
-      'A saved payment attempt did not match its original price and key. Check its status before continuing.',
-    )
+    checkoutMessage.value = t('pricing.paymentRecoveryMismatch')
+    checkoutRecoveryConflict.value = true
+    if (clearResolvedConflictingAttempt(attempt)) return
+    scheduleAttemptCheck()
     return
   }
 
@@ -332,6 +432,10 @@ function applyAttempt(attempt, plan) {
     const record = saved || {
       price_id: Number(attempt.price_id),
       payment_method: 'card',
+      plan_key: attempt.plan_key,
+      action: attempt.action || 'purchase',
+      provider: attempt.provider,
+      logical_subscription_id: attempt.logical_subscription_id,
       idempotency_key: attempt.idempotency_key,
     }
     saveCheckoutAttempt(auth.user.id, { ...record, attempt_uuid: attempt.uuid })
@@ -385,6 +489,8 @@ async function checkAttemptByIdempotencyKey() {
         checkoutAttempt.value = null
         activeIdempotencyKey = null
         checkoutRequestMayHaveReachedLaravel = false
+        checkoutRecoveryConflict.value = false
+        requestedRecoverySelection.value = null
         checkoutState.value = 'not_found'
         checkoutMessage.value = t(
           'Laravel confirmed that no payment attempt exists and closed its key. Choose a plan to start a new payment.',
@@ -420,6 +526,10 @@ async function checkAttemptByIdempotencyKey() {
     saveCheckoutAttempt(userId, {
       price_id: Number(attempt.price_id),
       payment_method: 'card',
+      plan_key: attempt.plan_key,
+      action: attempt.action || 'purchase',
+      provider: attempt.provider,
+      logical_subscription_id: attempt.logical_subscription_id,
       idempotency_key: idempotencyKey,
       attempt_uuid: attempt.uuid,
     })
@@ -434,7 +544,7 @@ async function checkAttemptByIdempotencyKey() {
 
 async function sendToken(token) {
   const purchase = selectedPurchase.value
-  if (!purchase || checkoutBusy.value) return
+  if (!purchase || checkoutBusy.value || checkoutRecoveryConflict.value) return
   const stored = auth.user?.id ? readCheckoutAttempt(auth.user.id) : null
   const lockedPriceId = stored?.price_id ?? checkoutAttempt.value?.price_id
   const lockedKey = stored?.idempotency_key ?? checkoutAttempt.value?.idempotency_key
@@ -474,6 +584,10 @@ async function sendToken(token) {
   const record = {
     price_id: purchase.price.id,
     payment_method: 'card',
+    plan_key: purchase.plan.key,
+    action: purchase.action,
+    provider: 'culqi',
+    logical_subscription_id: purchase.subscriptionLink || null,
     idempotency_key: idempotencyKey,
     attempt_uuid: stored?.price_id === purchase.price.id ? stored.attempt_uuid : null,
   }
@@ -549,6 +663,13 @@ async function startPayment(price, plan, requestedAction = null) {
     return
   }
 
+  if (hasSubscriptionConflict(plan.key)) {
+    checkoutVisible.value = true
+    checkoutState.value = 'token_error'
+    checkoutMessage.value = t('pricing.multipleLogicalSubscriptions')
+    return
+  }
+
   const action = checkoutActionForPlan(plan.key, subscriptionOptions.value)
   if (
     !action ||
@@ -562,17 +683,27 @@ async function startPayment(price, plan, requestedAction = null) {
     return
   }
 
+  const subscriptionLink =
+    action === 'renew' ? preselectedSubscriptionLink(subscriptions.value, plan.key) : null
+  const requestedSelection = { plan, price, action, subscriptionLink }
   const existing = readCheckoutAttempt(auth.user.id)
   if (existing) {
     activeIdempotencyKey = existing.idempotency_key
     checkoutRequestMayHaveReachedLaravel = true
-    selectedPurchase.value = checkoutPurchaseForAttempt(allPrices(), existing)
+    const matchesCurrentSelection = planPaymentAttemptMatchesSelection(existing, requestedSelection)
+    requestedRecoverySelection.value = matchesCurrentSelection ? null : requestedSelection
+    checkoutRecoveryConflict.value = !matchesCurrentSelection
+    selectedPurchase.value = matchesCurrentSelection
+      ? requestedSelection
+      : checkoutPurchaseForAttempt(allPrices(), existing)
     checkoutAttempt.value = { ...existing, uuid: existing.attempt_uuid }
     checkoutVisible.value = true
     checkoutState.value = 'pending'
-    checkoutMessage.value = t(
-      'A payment attempt is still being verified. Check its status before starting another plan.',
-    )
+    checkoutMessage.value = matchesCurrentSelection
+      ? t(
+          'A payment attempt is still being verified. Check its status before starting another plan.',
+        )
+      : t('pricing.paymentRecoveryMismatch')
     if (existing.attempt_uuid) await checkAttempt()
     else await checkAttemptByIdempotencyKey()
     return
@@ -582,9 +713,10 @@ async function startPayment(price, plan, requestedAction = null) {
     plan,
     price,
     action,
-    subscriptionLink:
-      action === 'renew' ? preselectedSubscriptionLink(subscriptions.value, plan.key) : null,
+    subscriptionLink,
   }
+  checkoutRecoveryConflict.value = false
+  requestedRecoverySelection.value = null
   pollCount = 0
   checkoutVisible.value = true
   checkoutAttempt.value = existing
@@ -611,6 +743,7 @@ async function startPayment(price, plan, requestedAction = null) {
 }
 
 async function openCardForm() {
+  if (selectedPurchaseHasSubscriptionConflict.value || checkoutRecoveryConflict.value) return
   if (checkoutBusy.value || checkoutState.value === 'pending') return
   if (!isCardCheckoutAvailable(selectedPurchase.value?.price)) return
   if (selectedPurchase.value.action === 'renew' && !selectedPurchase.value.subscriptionLink) return
@@ -710,6 +843,8 @@ function startNewPayment() {
   checkoutAttempt.value = null
   activeIdempotencyKey = null
   checkoutRequestMayHaveReachedLaravel = false
+  checkoutRecoveryConflict.value = false
+  requestedRecoverySelection.value = null
   checkoutState.value = 'idle'
   checkoutMessage.value = ''
   closeCheckout()
@@ -974,7 +1109,9 @@ onUnmounted(() => {
                         :label="purchaseLabel(plan)"
                         icon="pi pi-arrow-right"
                         icon-pos="right"
-                        :disabled="checkoutBusy || checkoutState === 'pending'"
+                        :disabled="
+                          checkoutBusy || checkoutState === 'pending' || isPlanCheckoutLocked()
+                        "
                         @click="startPayment(price, plan)"
                       />
                       <Button
@@ -983,9 +1120,17 @@ onUnmounted(() => {
                         "
                         class="pricing-continue-button"
                         :label="renewalButtonLabel(plan)"
-                        :disabled="checkoutBusy || checkoutState === 'pending'"
+                        :disabled="
+                          checkoutBusy || checkoutState === 'pending' || isPlanCheckoutLocked()
+                        "
                         @click="startPayment(price, plan, 'renew')"
                       />
+                      <small
+                        v-else-if="hasSubscriptionConflict(plan.key)"
+                        class="pricing-checkout-pending"
+                        role="alert"
+                        >{{ t('pricing.multipleLogicalSubscriptions') }}</small
+                      >
                       <small
                         v-else-if="
                           isCardCheckoutAvailable(price) && subscriptionOptionsState === 'loading'
@@ -1015,9 +1160,16 @@ onUnmounted(() => {
                         :plan-name="plan.name"
                         :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
-                        :allowed="Boolean(pricingAction(plan))"
+                        :allowed="
+                          Boolean(pricingAction(plan)) &&
+                          !isPlanCheckoutLocked(`hosted:${plan.key}:${price.id}`)
+                        "
                         :subscriptions="subscriptions"
                         :on-offer-conflict="refreshAfterOfferConflict"
+                        @lock-change="
+                          (locked) => setPlanCheckoutLock(`hosted:${plan.key}:${price.id}`, locked)
+                        "
+                        @recovery-resolved="loadSubscriptionOptions"
                       />
                       <MercadoPagoYapeCheckout
                         :price="price"
@@ -1026,9 +1178,19 @@ onUnmounted(() => {
                         :plan-name="plan.name"
                         :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
-                        :allowed="Boolean(pricingAction(plan))"
+                        :allowed="
+                          Boolean(pricingAction(plan)) &&
+                          !isPlanCheckoutLocked(`yape:${plan.key}:${price.id}`)
+                        "
                         :subscriptions="subscriptions"
                         :on-offer-conflict="refreshAfterOfferConflict"
+                        @selection-locked="
+                          setPlanCheckoutLock(`yape:${plan.key}:${price.id}`, true)
+                        "
+                        @selection-unlocked="
+                          setPlanCheckoutLock(`yape:${plan.key}:${price.id}`, false)
+                        "
+                        @recovery-resolved="loadSubscriptionOptions"
                       />
                       <small
                         v-if="
@@ -1107,6 +1269,14 @@ onUnmounted(() => {
           }}</small>
         </p>
         <PurchaseLegalNotice v-if="selectedPurchase" kind="plan" />
+        <Message
+          v-if="selectedPurchaseHasSubscriptionConflict"
+          severity="error"
+          :closable="false"
+          role="alert"
+        >
+          {{ t('pricing.multipleLogicalSubscriptions') }}
+        </Message>
         <label
           v-if="selectedPurchase?.action === 'renew' && selectedPurchaseSubscriptions.length > 1"
           class="checkout-subscription-link"

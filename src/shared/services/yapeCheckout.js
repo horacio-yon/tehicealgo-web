@@ -14,6 +14,9 @@ export function yapeStorageKey(
   planKey = null,
   priceId = null,
   action = 'purchase',
+  purchaseKind = 'template',
+  projectId = null,
+  paymentMethod = 'yape',
 ) {
   if (product === 'pass' && planKey) {
     return planCheckoutStorageKey(
@@ -23,7 +26,11 @@ export function yapeStorageKey(
       priceId,
       action,
       'mercadopago',
+      paymentMethod,
     )
+  }
+  if (product === 'template' && purchaseKind === 'addon') {
+    return `manage-template.yape.${Number(userId)}.template.addon.${Number(projectId)}.${Number(priceId)}.mercadopago`
   }
   return `manage-template.yape.${Number(userId)}.${product}.${product === 'template' ? Number(templateId) : 'pass'}`
 }
@@ -68,6 +75,8 @@ export function startYapeAttempt({
   selectedAddonProductIds = [],
   action = 'purchase',
   subscriptionLink = null,
+  purchaseKind = 'template',
+  projectId = null,
 }) {
   if (
     !['pass', 'template'].includes(product) ||
@@ -91,6 +100,15 @@ export function startYapeAttempt({
       new Set(selectedAddonProductIds.map(Number)).size !== selectedAddonProductIds.length)
   )
     throw new TypeError('Selected add-ons must be distinct valid catalog products.')
+  if (
+    product === 'template' &&
+    ((purchaseKind !== 'template' && purchaseKind !== 'addon') ||
+      (purchaseKind === 'addon' &&
+        (!Number.isSafeInteger(Number(projectId)) ||
+          Number(projectId) < 1 ||
+          selectedAddonProductIds.length !== 1)))
+  )
+    throw new TypeError('A project and one selected add-on are required for an add-on purchase.')
 
   if (
     product === 'template' &&
@@ -113,6 +131,10 @@ export function startYapeAttempt({
   }
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
+  if (product === 'template' && purchaseKind === 'addon') {
+    body.purchase_kind = 'addon'
+    body.project_id = Number(projectId)
+  }
 
   if (product === 'pass') {
     body.action = action

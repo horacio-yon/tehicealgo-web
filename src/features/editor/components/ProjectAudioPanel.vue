@@ -4,9 +4,11 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useLocale } from '@/core/i18n.js'
 import { workspaceService } from '@/shared/services/workspace.js'
+import ProjectMusicAddonCheckout from './ProjectMusicAddonCheckout.vue'
 
 const props = defineProps({
   projectId: { type: [Number, String], required: true },
+  templateId: { type: [Number, String], default: null },
   track: { type: Object, default: null },
   maxSizeMb: { type: Number, default: 0 },
   canUpload: { type: Boolean, default: false },
@@ -16,12 +18,14 @@ const props = defineProps({
   uploading: { type: Boolean, default: false },
   progress: { type: Number, default: 0 },
   idPrefix: { type: String, default: 'audio' },
+  showAddonCheckout: { type: Boolean, default: false },
 })
-const emit = defineEmits(['upload', 'remove'])
+const emit = defineEmits(['upload', 'remove', 'music-addon-confirmed'])
 const { t } = useLocale()
 const fileInput = ref(null)
 const selectedFile = ref(null)
 const rightsAccepted = ref(false)
+const addonState = ref({ loading: true, eligible: false, error: false })
 const uploadDisabled = computed(
   () =>
     props.disabled ||
@@ -63,9 +67,25 @@ watch(
       <i class="pi pi-volume-up" aria-hidden="true"></i>
     </div>
 
-    <Message v-if="!canUpload && !track" severity="secondary" :closable="false">
+    <Message
+      v-if="
+        !canUpload &&
+        !track &&
+        (!showAddonCheckout || (!addonState.loading && !addonState.eligible && !addonState.error))
+      "
+      severity="secondary"
+      :closable="false"
+    >
       {{ t('Music upload is not available for this project.') }}
     </Message>
+
+    <ProjectMusicAddonCheckout
+      v-if="showAddonCheckout && !canUpload && !track && templateId"
+      :project-id="Number(projectId)"
+      :template-id="Number(templateId)"
+      @availability="addonState = $event"
+      @confirmed="emit('music-addon-confirmed', $event)"
+    />
 
     <div v-if="track" class="project-audio-track">
       <span class="project-audio-name">{{ track.name }}</span>

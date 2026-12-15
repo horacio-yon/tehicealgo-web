@@ -45,7 +45,7 @@ test(
           {
             id: 'template:1', purchase_type: 'template', buyer_name: 'Ana Buyer',
             buyer_email: 'ana@example.test', product_name: 'Winter Gift',
-            purchase_action: 'purchase', amount_minor: 2500, currency: 'PEN',
+            purchase_action: 'addon', amount_minor: 2500, currency: 'PEN',
             purchased_at: '2026-12-12T12:00:00.000Z', access_status: 'active',
             rights: { customize: true, publish: false, download: true },
             benefits: [{ key: 'music_addon', label: 'Música personalizada', label_en: 'Personalized music' }],
@@ -166,6 +166,7 @@ test(
     assert.match(desktopLayout.text, /Personalización/)
     assert.match(desktopLayout.text, /Ver intento/)
     assert.match(desktopLayout.text, /Sin intento asociado/)
+    assert.match(desktopLayout.text, /Complemento de m/)
     const attemptHref = await evaluate(
       "document.querySelector('.admin-purchase-history-desktop-table tbody a')?.getAttribute('href')",
     )
@@ -282,6 +283,12 @@ test(
     assert.ok(mobileLayout.contentScrollWidth <= mobileLayout.contentWidth + 1)
     assert.equal(mobileLayout.tableDisplay, 'none')
     assert.equal(mobileLayout.cardCount, 3)
+    assert.ok(
+      await evaluate(
+        "document.querySelector('.admin-purchase-history-card')?.innerText.includes('Complemento de m')",
+      ),
+      'the mobile purchase card identifies the add-on separately from the template purchase',
+    )
     await captureScreenshot(browser, 'mobile-light.png')
 
     await evaluate("document.querySelector('.admin-topbar .pi-moon')?.closest('button')?.click()")

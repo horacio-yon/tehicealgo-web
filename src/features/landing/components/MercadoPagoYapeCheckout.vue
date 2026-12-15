@@ -8,12 +8,14 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
 import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import { formatPrice } from '@/shared/services/catalog.js'
+import { findTemplateAddonRecovery } from '@/shared/services/hostedCheckout.js'
 import {
   checkoutServiceCloseIdempotencyKey,
   checkoutKeyClosureConfirmed,
   createCheckoutIdempotencyKey,
   formatPlanDisplayName,
   formatSubscriptionPaidUntil,
+  uniquePlanSubscriptions,
 } from '@/shared/services/checkout.js'
 import {
   clearConfirmedYapeAttempt,
@@ -40,6 +42,8 @@ const props = defineProps({
   price: { type: Object, required: true },
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
+  projectId: { type: Number, default: null },
+  purchaseKind: { type: String, default: 'template' },
   planKey: { type: String, default: null },
   planName: { type: String, default: null },
   planPriceIds: { type: Array, default: () => [] },
@@ -50,7 +54,12 @@ const props = defineProps({
   onOfferConflict: { type: Function, default: null },
   publicKey: { type: String, default: () => import.meta.env?.VITE_MERCADOPAGO_PUBLIC_KEY || '' },
 })
-const emit = defineEmits(['selection-locked', 'selection-unlocked'])
+const emit = defineEmits([
+  'selection-locked',
+  'selection-unlocked',
+  'confirmed',
+  'recovery-resolved',
+])
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -58,15 +67,19 @@ const { t, locale } = useLocale()
 
 const dialogVisible = ref(false)
 const busy = ref(false)
+const quoteRetrying = ref(false)
 const error = ref('')
+const musicAddonQuoteError =
+  'We could not confirm the current music add-on price. The displayed amount may be outdated; retry the quote before paying.'
 const manualReviewBlocked = ref(false)
 const recoveryConflict = ref(false)
 const attempt = ref(null)
+const conflictingAttempt = ref(null)
 const savedRecord = ref(null)
 const activeStorageKey = ref(null)
 const subscriptionLink = ref(null)
 const matchingSubscriptions = computed(() =>
-  props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
+  uniquePlanSubscriptions(props.subscriptions, props.planKey),
 )
 const selectedSubscriptionLink = computed(() =>
   matchingSubscriptions.value.length === 1
@@ -93,6 +106,19 @@ function renewalSubscriptionLabel(subscription) {
 const phoneNumber = ref('')
 const otp = ref('')
 
+async function retryMusicAddonQuote() {
+  if (quoteRetrying.value || !props.beforeStart) return
+  quoteRetrying.value = true
+  try {
+    const refreshed = await props.beforeStart(props.price)
+    if (refreshed) error.value = ''
+  } catch {
+    // Keep the retry action available if the quote callback cannot complete.
+  } finally {
+    quoteRetrying.value = false
+  }
+}
+
 let generation = 0
 let pollTimer = null
 let pollCount = 0
@@ -118,7 +144,7 @@ const checkoutButtonLabel = computed(() => {
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const context = computed(
   () =>
-    `${auth.user?.id}:${props.product}:${props.templateId}:${props.planKey || ''}:${priceId.value}:${props.action}:mercadopago`,
+    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.planKey || ''}:${priceId.value}:${props.action}:mercadopago`,
 )
 const storageKey = computed(() =>
   yapeStorageKey(
@@ -128,6 +154,8 @@ const storageKey = computed(() =>
     props.planKey,
     priceId.value,
     props.action,
+    props.purchaseKind,
+    props.projectId,
   ),
 )
 const legacyStorageKey = computed(() =>
@@ -165,6 +193,21 @@ const formLocked = computed(
     Boolean(attempt.value?.uuid) ||
     recoveryPending.value,
 )
+const lockedForOtherCheckouts = computed(
+  () =>
+    dialogVisible.value ||
+    busy.value ||
+    Boolean(attempt.value?.uuid && attempt.value?.terminal_confirmed !== true) ||
+    pending.value ||
+    recoveryPending.value ||
+    recoveryConflict.value ||
+    manualReviewBlocked.value,
+)
+watch(
+  lockedForOtherCheckouts,
+  (locked) => emit(locked ? 'selection-locked' : 'selection-unlocked'),
+  { immediate: true },
+)
 
 function clearSecrets() {
   phoneNumber.value = ''
@@ -184,6 +227,9 @@ function recoveredRecord(record, value) {
     priceId: value.price_id || value.template_price_id || record.priceId,
     planKey: value.plan_key || record.planKey || props.planKey || undefined,
     action: value.action || record.action || props.action,
+    purchaseKind: value.purchase_kind || record.purchaseKind || props.purchaseKind,
+    projectId: value.project_id ?? record.projectId ?? props.projectId,
+    templateId: value.template_id ?? record.templateId ?? props.templateId,
     method: 'yape',
     option: { key: 'yape', provider: 'mercadopago' },
     postMayHaveStarted: false,
@@ -191,6 +237,19 @@ function recoveredRecord(record, value) {
 }
 
 function recordMatchesCard(record) {
+  if (props.product === 'template' && props.purchaseKind === 'addon') {
+    const hasUncertainAttempt = Boolean(record.uuid || record.postMayHaveStarted)
+
+    return (
+      record.purchaseKind === 'addon' &&
+      Number(record.projectId) === Number(props.projectId) &&
+      (record.templateId == null || Number(record.templateId) === Number(props.templateId)) &&
+      (!record.option?.provider || record.option.provider === 'mercadopago') &&
+      (hasUncertainAttempt || Number(record.priceId) === priceId.value) &&
+      JSON.stringify(record.selectedAddonProductIds || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
+    )
+  }
   return (
     props.product !== 'pass' ||
     !props.planKey ||
@@ -199,11 +258,22 @@ function recordMatchesCard(record) {
       priceId: priceId.value,
       action: props.action,
       provider: 'mercadopago',
+      paymentMethod: 'yape',
     })
   )
 }
 
 function attemptMatchesCard(value) {
+  if (props.product === 'template' && props.purchaseKind === 'addon') {
+    return (
+      value?.purchase_kind === 'addon' &&
+      Number(value.project_id) === Number(props.projectId) &&
+      Number(value.template_id) === Number(props.templateId) &&
+      value.provider === 'mercadopago' &&
+      JSON.stringify(value.selected_addon_product_ids || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
+    )
+  }
   return (
     props.product !== 'pass' ||
     !props.planKey ||
@@ -211,8 +281,33 @@ function attemptMatchesCard(value) {
       planKey: props.planKey,
       priceId: priceId.value,
       action: props.action,
+      provider: 'mercadopago',
+      paymentMethod: 'yape',
     })
   )
+}
+
+function clearResolvedRecovery(value, keyName) {
+  if (value?.terminal_confirmed !== true || value?.requires_reconciliation === true) return false
+
+  if (keyName) sessionStorage.removeItem(keyName)
+  savedRecord.value = null
+  conflictingAttempt.value = null
+  activeStorageKey.value = null
+  recoveryConflict.value = false
+  if (props.product === 'pass') emit('recovery-resolved', value)
+  return true
+}
+
+function markRecoveryConflict(value, record, keyName) {
+  recoveryConflict.value = true
+  attempt.value = null
+  conflictingAttempt.value = value?.uuid ? value : record?.uuid ? { uuid: record.uuid } : null
+  if (record) savedRecord.value = record
+  activeStorageKey.value = keyName
+  clearResolvedRecovery(value, keyName)
+  clearPoll()
+  return false
 }
 
 function schedulePoll(current, originalContext) {
@@ -228,11 +323,10 @@ function schedulePoll(current, originalContext) {
 
 function applyAttempt(value, record, keyName, current, originalContext) {
   if (!attemptMatchesCard(value)) {
-    recoveryConflict.value = true
-    attempt.value = null
-    clearPoll()
-    return false
+    return markRecoveryConflict(value, record, keyName)
   }
+  recoveryConflict.value = false
+  conflictingAttempt.value = null
   attempt.value = value
   const updated = recoveredRecord(record, value)
   sessionStorage.setItem(keyName, JSON.stringify(updated))
@@ -241,6 +335,7 @@ function applyAttempt(value, record, keyName, current, originalContext) {
   if (isConfirmedYapeAttempt(props.product, value)) {
     clearPoll()
     clearConfirmedYapeAttempt(auth.user.id, props.product, value, sessionStorage, keyName)
+    if (props.purchaseKind === 'addon') emit('confirmed', value)
     return true
   }
 
@@ -262,7 +357,7 @@ async function check(isAutomatic = false) {
   const originalContext = context.value
   const keyName = activeStorageKey.value || storageKey.value
   const record = savedRecord.value
-  const uuid = attempt.value?.uuid
+  const uuid = attempt.value?.uuid || conflictingAttempt.value?.uuid
   if (busy.value) return
   if (!uuid && !record?.postMayHaveStarted) return
   if (!isAutomatic) {
@@ -272,7 +367,12 @@ async function check(isAutomatic = false) {
   busy.value = true
   try {
     if (!uuid) {
-      const result = await yapeAttemptByIdempotencyKey(props.product, props.templateId, record.key)
+      const result = await yapeAttemptByIdempotencyKey(
+        props.product,
+        props.templateId,
+        record.key,
+        { purchaseKind: props.purchaseKind, projectId: props.projectId },
+      )
       if (disposed || generation !== current || originalContext !== context.value) return
       if (result?.found === true && result.attempt?.uuid) {
         applyAttempt(result.attempt, record, keyName, current, originalContext)
@@ -289,6 +389,14 @@ async function check(isAutomatic = false) {
               'Laravel could not confirm that this payment key is closed. Keep it saved and try again.',
             )
           }
+        }
+        if (recoveryConflict.value) {
+          sessionStorage.removeItem(keyName)
+          savedRecord.value = null
+          conflictingAttempt.value = null
+          recoveryConflict.value = false
+          emit('recovery-resolved', null)
+          return
         }
         sessionStorage.removeItem(keyName)
         savedRecord.value = null
@@ -322,11 +430,12 @@ function openYapeModal() {
   if (!auth.user) {
     return router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
   }
-  if (!option.value || !props.allowed) return
+  if (!option.value) return
   if (attempt.value?.uuid || savedRecord.value?.postMayHaveStarted) {
     if (!busy.value) void check()
     return
   }
+  if (!props.allowed) return
   emit('selection-locked')
   error.value = ''
   dialogVisible.value = true
@@ -371,7 +480,18 @@ async function submitYape() {
     let activeOffer = props.price
     if (props.product === 'template' && props.beforeStart) {
       const refreshed = await props.beforeStart(props.price)
-      if (!refreshed || disposed || generation !== current || originalContext !== context.value) {
+      if (!refreshed) {
+        if (
+          props.purchaseKind === 'addon' &&
+          !disposed &&
+          generation === current &&
+          originalContext === context.value
+        ) {
+          error.value = musicAddonQuoteError
+        }
+        return
+      }
+      if (disposed || generation !== current || originalContext !== context.value) {
         return
       }
       activeOffer = refreshed
@@ -406,12 +526,15 @@ async function submitYape() {
       saved.action === props.action &&
       saved.subscriptionLink === selectedSubscriptionLink.value &&
       JSON.stringify(saved.selectedAddonProductIds || []) ===
-        JSON.stringify(activeOffer.selected_addon_product_ids || [])
+        JSON.stringify(activeOffer.selected_addon_product_ids || []) &&
+      saved.purchaseKind === props.purchaseKind &&
+      Number(saved.projectId) === Number(props.projectId)
 
     const record = sameQuote
       ? saved
       : {
           priceId: Number(activeOffer.id || activeOffer.template_price_id),
+          templateId: props.templateId,
           planKey: props.planKey || undefined,
           offerVersion: activeOffer.offer_version,
           method: 'yape',
@@ -420,6 +543,8 @@ async function submitYape() {
           action: props.action,
           subscriptionLink: selectedSubscriptionLink.value,
           selectedAddonProductIds: activeOffer.selected_addon_product_ids || [],
+          purchaseKind: props.purchaseKind,
+          projectId: props.projectId,
         }
 
     const sending = { ...record, postMayHaveStarted: true }
@@ -436,6 +561,8 @@ async function submitYape() {
       selectedAddonProductIds: record.selectedAddonProductIds || [],
       action: record.action,
       subscriptionLink: record.subscriptionLink,
+      purchaseKind: props.purchaseKind,
+      projectId: props.projectId,
     })
     if (disposed || generation !== current || originalContext !== context.value) return
     if (typeof value?.uuid !== 'string') {
@@ -453,9 +580,13 @@ async function submitYape() {
     if (failure.status === 409 && !savedRecord.value?.uuid) {
       sessionStorage.removeItem(keyName)
       savedRecord.value = null
-      if (props.onOfferConflict) await props.onOfferConflict()
+      const refreshedOffer = props.onOfferConflict ? await props.onOfferConflict() : null
       error.value =
-        props.product === 'template' ? 'gift.detail.offerChanged' : 'pricing.planOfferChanged'
+        props.purchaseKind === 'addon' && !refreshedOffer
+          ? musicAddonQuoteError
+          : props.product === 'template'
+            ? 'gift.detail.offerChanged'
+            : 'pricing.planOfferChanged'
       return
     }
     if (savedRecord.value?.postMayHaveStarted && !attempt.value?.uuid) {
@@ -464,6 +595,7 @@ async function submitYape() {
           props.product,
           props.templateId,
           savedRecord.value.key,
+          { purchaseKind: props.purchaseKind, projectId: props.projectId },
         )
         if (!disposed && generation === current && originalContext === context.value) {
           if (recovered?.found === true && recovered.attempt?.uuid) {
@@ -500,6 +632,7 @@ watch(
     error.value = ''
     manualReviewBlocked.value = false
     recoveryConflict.value = false
+    conflictingAttempt.value = null
     busy.value = false
     dialogVisible.value = false
     subscriptionLink.value =
@@ -516,24 +649,50 @@ watch(
           scopedKey: storageKey.value,
           legacyKey: legacyStorageKey.value,
           scopePrefix: storageScopePrefix.value,
+          scopePrefixes: props.planKey
+            ? [`manage-template.hosted.${auth.user?.id}.pass.${props.planKey.toLowerCase()}.`]
+            : [],
           planKey: props.planKey,
           planPriceIds: props.planPriceIds,
           priceId: priceId.value,
           action: props.action,
           provider: 'mercadopago',
+          paymentMethod: 'yape',
         })
         if (recovery.blocked) {
-          recoveryConflict.value = true
+          keyName = recovery.storageKey || recovery.conflictKey || storageKey.value
+          saved = recovery.record
+          activeStorageKey.value = keyName
+          markRecoveryConflict(null, saved, keyName)
+          if (saved?.uuid || saved?.postMayHaveStarted) void check()
           return
         }
         keyName = recovery.storageKey || storageKey.value
         saved = recovery.record
       } else {
-        saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
+        if (props.product === 'template' && props.purchaseKind === 'addon') {
+          const recovery = findTemplateAddonRecovery({
+            storage: sessionStorage,
+            namespace: 'yape',
+            userId: auth.user.id,
+            templateId: props.templateId,
+            projectId: props.projectId,
+            currentKey: keyName,
+            provider: 'mercadopago',
+            selectedAddonProductIds: props.price.selected_addon_product_ids || [],
+          })
+          if (recovery) {
+            keyName = recovery.key
+            saved = recovery.record
+          }
+        } else {
+          saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
+        }
       }
       activeStorageKey.value = keyName
       if (saved && !recordMatchesCard(saved)) {
-        recoveryConflict.value = true
+        markRecoveryConflict(null, saved, keyName)
+        if (saved.uuid || saved.postMayHaveStarted) void check()
         return
       }
       if (saved) {
@@ -563,22 +722,50 @@ onBeforeUnmount(() => {
     <Message v-if="recoveryConflict" severity="warn" :closable="false" role="alert">
       {{ t('pricing.paymentRecoveryMismatch') }}
     </Message>
+    <Button
+      v-if="recoveryConflict && (conflictingAttempt?.uuid || savedRecord?.postMayHaveStarted)"
+      :label="t('Check payment status')"
+      :loading="busy"
+      :disabled="busy"
+      text
+      @click="check()"
+    />
     <Message v-if="confirmed" severity="success" :closable="false">
-      {{ t('Your payment is confirmed and your access period is active.') }}
+      {{
+        t(
+          purchaseKind === 'addon'
+            ? 'Your custom music add-on is active.'
+            : 'Your payment is confirmed and your access period is active.',
+        )
+      }}
     </Message>
     <RouterLink
       v-if="confirmed"
-      :to="product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
-      >{{ t(product === 'template' ? 'Go to My purchases' : 'View subscription') }}</RouterLink
+      :to="
+        purchaseKind === 'addon'
+          ? `/editor/projects/${projectId}`
+          : product === 'template'
+            ? '/dashboard/purchases'
+            : '/dashboard/subscription'
+      "
+      >{{
+        t(
+          purchaseKind === 'addon'
+            ? 'Return to the editor'
+            : product === 'template'
+              ? 'Go to My purchases'
+              : 'View subscription',
+        )
+      }}</RouterLink
     >
-    <template v-else-if="!recoveryConflict">
+    <template v-else-if="!recoveryConflict && (allowed || pending || recoveryPending)">
       <Button
         :label="checkoutButtonLabel"
         icon="pi pi-mobile"
         severity="secondary"
         outlined
         :loading="busy"
-        :disabled="busy || !allowed"
+        :disabled="busy || (!allowed && !pending && !recoveryPending)"
         @click="openYapeModal"
       />
     </template>
@@ -619,6 +806,15 @@ onBeforeUnmount(() => {
         <Message v-if="error" severity="error" :closable="false" role="alert">
           {{ t(error) }}
         </Message>
+        <Button
+          v-if="error === musicAddonQuoteError && purchaseKind === 'addon'"
+          :label="t('Retry quote')"
+          :loading="quoteRetrying"
+          :disabled="quoteRetrying"
+          data-testid="music-addon-retry-quote"
+          text
+          @click="retryMusicAddonQuote"
+        />
 
         <template v-if="confirmed">
           <Message severity="success" :closable="false" role="status">
@@ -704,7 +900,7 @@ onBeforeUnmount(() => {
             :label="t('Pay with Yape')"
             icon="pi pi-mobile"
             :loading="busy"
-            :disabled="busy || (action !== 'purchase' && !selectedSubscriptionLink)"
+            :disabled="busy || !allowed || (action !== 'purchase' && !selectedSubscriptionLink)"
           />
         </form>
 

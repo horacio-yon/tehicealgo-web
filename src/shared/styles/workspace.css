@@ -405,6 +405,28 @@ body:has(.project-editor) {
   gap: 12px;
   font-size: 12px;
 }
+.project-music-addon {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--p-content-border-color);
+}
+.project-music-addon h4,
+.project-music-addon p {
+  margin: 0;
+}
+.project-music-addon__field {
+  display: grid;
+  gap: 6px;
+}
+.project-music-addon__field select {
+  min-height: 42px;
+  width: 100%;
+}
+.project-music-addon__price {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
 .project-audio-heading {
   display: flex;
   justify-content: space-between;
