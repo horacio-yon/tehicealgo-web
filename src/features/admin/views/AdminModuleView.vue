@@ -7,7 +7,9 @@ import { useRoute } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useTheme } from '@/core/theme.js'
 import AdminRuleCatalogView from './AdminRuleCatalogView.vue'
+import AdminPaymentAttemptsView from './AdminPaymentAttemptsView.vue'
 import AdminPaymentReviewView from './AdminPaymentReviewView.vue'
+import AdminPurchaseHistoryView from './AdminPurchaseHistoryView.vue'
 import AdminPaymentProviderSettings from '../components/AdminPaymentProviderSettings.vue'
 const props = defineProps({ section: String })
 const route = useRoute()
@@ -25,7 +27,6 @@ const descriptions = {
   users: 'User administration is not available yet.',
   roles:
     'The current Admin role grants template management. A permission-matrix editor is not available yet.',
-  purchases: 'Orders and purchase history will be available when checkout is enabled.',
   payments: 'Payment providers and verified transactions are not connected yet.',
 }
 </script>
@@ -35,6 +36,8 @@ const descriptions = {
     :attempt-uuid="paymentAttemptUuid"
     :product-type="paymentProductType"
   />
+  <AdminPaymentAttemptsView v-else-if="section === 'payments'" />
+  <AdminPurchaseHistoryView v-else-if="section === 'purchases'" />
   <AdminRuleCatalogView v-else-if="section === 'plans'" />
   <section v-else class="admin-page">
     <div class="page-heading">

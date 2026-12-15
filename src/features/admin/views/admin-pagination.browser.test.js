@@ -64,6 +64,7 @@ test(
           description: '',
           status: 'published',
           is_premium: false,
+          allows_mp3_upload: true,
           prices: [],
           tags: [],
           category: null,
@@ -204,6 +205,74 @@ test(
       () => evaluate("Boolean(document.querySelector('#item-slug-preview code'))"),
       'configured template link preview',
     )
+    await waitFor(
+      () => evaluate("document.querySelector('#app-boot') === null"),
+      'the initial splash to finish before reviewing the template form',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#template-allows-mp3-upload')?.checked"),
+      false,
+      'new templates do not allow custom MP3 uploads by default',
+    )
+    assert.ok(
+      await evaluate(
+        "document.querySelector('label[for=template-allows-mp3-upload]')?.textContent.includes('MP3')",
+      ),
+      'the form explains the template MP3 upload permission',
+    )
+    await evaluate("document.querySelector('#template-allows-mp3-upload').click()")
+    await waitFor(
+      () => evaluate("document.querySelector('#template-allows-mp3-upload')?.checked === true"),
+      'enable custom MP3 upload permission',
+    )
+    const audioPermissionDirectory = resolve(
+      process.cwd(),
+      'review-artifacts',
+      'template-audio-upload',
+    )
+    await mkdir(audioPermissionDirectory, { recursive: true })
+    await evaluate(
+      "document.querySelector('.template-audio-upload-choice').scrollIntoView({ block: 'center' })",
+    )
+    const desktopAudioPermissionScreenshot = await send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(
+      resolve(audioPermissionDirectory, 'desktop.png'),
+      Buffer.from(desktopAudioPermissionScreenshot.data, 'base64'),
+    )
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    const mobileAudioPermissionLayout = await evaluate(`(() => {
+      const viewport = document.querySelector('.admin-editor-dialog').getBoundingClientRect();
+      const choice = document.querySelector('.template-audio-upload-choice').getBoundingClientRect();
+      return {
+        viewportWidth: window.innerWidth,
+        visualViewportWidth: window.visualViewport?.width,
+        dialogWidth: viewport.width,
+        choiceWidth: choice.width,
+      };
+    })()`)
+    assert.equal(mobileAudioPermissionLayout.viewportWidth, 390)
+    assert.equal(mobileAudioPermissionLayout.visualViewportWidth, 390)
+    assert.ok(mobileAudioPermissionLayout.dialogWidth <= mobileAudioPermissionLayout.viewportWidth)
+    assert.ok(mobileAudioPermissionLayout.choiceWidth <= mobileAudioPermissionLayout.dialogWidth)
+    await evaluate(
+      "document.querySelector('.template-audio-upload-choice').scrollIntoView({ block: 'center' })",
+    )
+    const mobileAudioPermissionScreenshot = await send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(
+      resolve(audioPermissionDirectory, 'mobile.png'),
+      Buffer.from(mobileAudioPermissionScreenshot.data, 'base64'),
+    )
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1366,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await evaluate("document.documentElement.dataset.theme = 'dark'")
     assert.deepEqual(
       await evaluate(`['.p-datatable-paginator-bottom', '.p-datatable-paginator-bottom .p-paginator'].map(selector => {
@@ -335,9 +404,9 @@ test(
     )
     assert.ok(
       await evaluate(
-        "[...document.querySelectorAll('[role=status]')].some(message => message.textContent.includes('USD'))",
+        "document.querySelector('.template-currency-help')?.textContent.includes('USD')",
       ),
-      'the form explains that USD needs confirmed duration prices before it can be saved',
+      'the form explains that PEN and USD can both be active',
     )
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.template-duration-settings'))"),
@@ -471,6 +540,11 @@ test(
     assert.equal(
       await evaluate("document.querySelector('#item-slug-preview code')?.textContent"),
       'https://tehicealgo.test/catalog?template=pagination-fixture',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('#template-allows-mp3-upload')?.checked"),
+      true,
+      'editing a template loads its saved MP3 upload permission',
     )
     await evaluate(`(() => {
       const input = document.querySelector('#item-slug');

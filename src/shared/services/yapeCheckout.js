@@ -1,12 +1,30 @@
 import { api } from '@/core/api.js'
 import { hostedAttempt, hostedAttemptByIdempotencyKey } from './hostedCheckout.js'
+import { planCheckoutStorageKey } from './planCheckoutRecovery.js'
 
 export function yapeOption(price) {
   const methods = price?.checkout_methods || price?.payment_methods || []
   return methods.find((entry) => entry?.key === 'yape' && entry?.provider === 'mercadopago') || null
 }
 
-export function yapeStorageKey(userId, product, templateId = null) {
+export function yapeStorageKey(
+  userId,
+  product,
+  templateId = null,
+  planKey = null,
+  priceId = null,
+  action = 'purchase',
+) {
+  if (product === 'pass' && planKey) {
+    return planCheckoutStorageKey(
+      'manage-template.yape.',
+      userId,
+      planKey,
+      priceId,
+      action,
+      'mercadopago',
+    )
+  }
   return `manage-template.yape.${Number(userId)}.${product}.${product === 'template' ? Number(templateId) : 'pass'}`
 }
 
@@ -24,9 +42,10 @@ export function clearConfirmedYapeAttempt(
   product,
   attempt,
   storage = globalThis.sessionStorage,
+  keyOverride = null,
 ) {
   if (!isConfirmedYapeAttempt(product, attempt) || !storage) return
-  const key = yapeStorageKey(userId, product, attempt.template_id)
+  const key = keyOverride || yapeStorageKey(userId, product, attempt.template_id)
   try {
     const saved = JSON.parse(storage.getItem(key) || 'null')
     if (saved?.uuid === attempt.uuid) storage.removeItem(key)

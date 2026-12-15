@@ -37,7 +37,24 @@ async function mountYapeCheckout(props) {
   try {
     const { default: Component } = await import(moduleUrl.href)
     const renderer = createRenderer({
-      createElement: (type) => ({ type, props: {}, children: [], text: '' }),
+      createElement: (type) => {
+        const node = {
+          type,
+          props: {},
+          children: [],
+          text: '',
+          addEventListener() {},
+          removeEventListener() {},
+        }
+        if (type === 'select') {
+          Object.defineProperty(node, 'options', {
+            get() {
+              return this.children.filter((child) => child.type === 'option')
+            },
+          })
+        }
+        return node
+      },
       createText: (text) => ({ type: '#text', text, children: [] }),
       createComment: (text) => ({ type: '#comment', text, children: [] }),
       setText: (node, text) => {
@@ -49,6 +66,7 @@ async function mountYapeCheckout(props) {
       },
       patchProp: (node, key, _prev, value) => {
         node.props[key] = value
+        if (key === 'value') node.value = value
       },
       insert: (node, parent, anchor) => {
         node.parent = parent
@@ -201,6 +219,169 @@ test('Yape checkout renders only when backend offers Mercado Pago Yape and submi
     assert.equal(storageValues.size, 0, 'confirmed Yape attempt clears sessionStorage key')
   } finally {
     await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('Yape renewal hides a unique subscription selector and preserves IDs when selected', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const previousLocale = i18n.global.locale.value
+  const firstId = 'a8232e4c-9413-4870-8f23-f0df986d87cd'
+  const secondId = '7b9fa193-6b4d-4a42-bb06-930fbd240cc5'
+  const subscriptions = [
+    { plan_key: 'plus', logical_subscription_id: firstId, paid_until: '2027-01-14T04:59:00.000Z' },
+    { plan_key: 'plus', logical_subscription_id: secondId, paid_until: '2027-02-14T04:59:00.000Z' },
+  ]
+  const values = new Map()
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.window = {
+    MercadoPago: class FakeMercadoPago {
+      yape() {
+        return {
+          async create() {
+            return { id: 'yape_tok_test_12345678' }
+          },
+        }
+      }
+    },
+  }
+  globalThis.sessionStorage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  const postedBodies = []
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      postedBodies.push(body)
+      return new Response(
+        JSON.stringify({
+          uuid: '00000000-0000-4000-8000-000000000081',
+          price_id: 12,
+          plan_key: 'plus',
+          action: 'renew',
+          idempotency_key: body.idempotency_key,
+          provider: 'mercadopago',
+          payment_method: 'yape',
+          status: 'succeeded',
+          terminal_confirmed: true,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+  const props = (action, matchingSubscriptions = subscriptions) => ({
+    product: 'pass',
+    planKey: 'plus',
+    planName: 'Plus',
+    action,
+    subscriptions: matchingSubscriptions,
+    publicKey: 'TEST-public-yape-key',
+    price: {
+      id: 12,
+      amount_minor: 2500,
+      currency: 'PEN',
+      offer_version: 'd'.repeat(64),
+      checkout_methods: [{ key: 'yape', provider: 'mercadopago' }],
+    },
+  })
+
+  try {
+    i18n.global.locale.value = 'es'
+    mounted = await mountYapeCheckout(props('purchase', []))
+    await nextTick()
+    let button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Obtener Plus')
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
+    )
+    button.props.onClick({})
+    await nextTick()
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
+    )
+    assert.equal(
+      mounted.nodes().some((node) => node.props?.class === 'renewal-current-plan'),
+      false,
+    )
+    await mounted.close()
+    mounted = null
+
+    mounted = await mountYapeCheckout(props('renew', [subscriptions[0]]))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Renovar Plus')
+    button.props.onClick({})
+    await nextTick()
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
+    )
+    let summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.ok(summary)
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Tu plan actual.*13 ene\.? 2027/,
+    )
+    let phone = mounted.nodes().find((node) => node.props?.id === 'yape-phone')
+    let otp = mounted.nodes().find((node) => node.props?.id === 'yape-otp')
+    let form = mounted.nodes().find((node) => node.type === 'form')
+    phone.props.onInput({ target: { value: '987654321' } })
+    otp.props.onInput({ target: { value: '123456' } })
+    await form.props.onSubmit({ preventDefault() {} })
+    await nextTick()
+    assert.equal(postedBodies.at(-1).logical_subscription_id, firstId)
+    assert.equal(postedBodies.at(-1).action, 'renew')
+    await mounted.close()
+    mounted = null
+
+    mounted = await mountYapeCheckout(props('renew'))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props.disabled, false, 'the dialog must open before a renewal is selected')
+    button.props.onClick({})
+    await nextTick()
+    const select = mounted.nodes().find((node) => node.type === 'select')
+    assert.ok(select)
+    assert.deepEqual(
+      select.options.map((option) => option.props.value),
+      [null, firstId, secondId],
+    )
+    assert.match(select.options[1].text, /Tu plan actual.*13 ene\.? 2027/)
+    assert.match(select.options[2].text, /Tu plan actual.*13 feb\.? 2027/)
+    const yapeSubmit = mounted
+      .nodes()
+      .find((node) => node.type === 'button' && node.props['data-label'] === 'Pagar con Yape')
+    assert.equal(yapeSubmit.props.disabled, true, 'multiple renewals require a selection')
+
+    i18n.global.locale.value = 'en'
+    await mounted.close()
+    mounted = null
+    mounted = await mountYapeCheckout(props('renew', [subscriptions[0]]))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Renew Plus')
+    button.props.onClick({})
+    await nextTick()
+    summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Your current plan.*Jan 13, 2027/,
+    )
+  } finally {
+    await mounted?.close()
+    i18n.global.locale.value = previousLocale
     Object.assign(globalThis, originals)
   }
 })

@@ -37,7 +37,24 @@ export async function mountCheckout(props) {
   try {
     const { default: Component } = await import(moduleUrl.href)
     const renderer = createRenderer({
-      createElement: (type) => ({ type, props: {}, children: [], text: '' }),
+      createElement: (type) => {
+        const node = {
+          type,
+          props: {},
+          children: [],
+          text: '',
+          addEventListener() {},
+          removeEventListener() {},
+        }
+        if (type === 'select') {
+          Object.defineProperty(node, 'options', {
+            get() {
+              return this.children.filter((child) => child.type === 'option')
+            },
+          })
+        }
+        return node
+      },
       createText: (text) => ({ type: '#text', text, children: [] }),
       createComment: (text) => ({ type: '#comment', text, children: [] }),
       setText: (node, text) => {
@@ -49,6 +66,7 @@ export async function mountCheckout(props) {
       },
       patchProp: (node, key, _previous, value) => {
         node.props[key] = value
+        if (key === 'value') node.value = value
       },
       insert: (node, parent, anchor) => {
         node.parent = parent

@@ -17,6 +17,8 @@ import {
   confirmedCheckoutAttempt,
   consumeCheckoutConfirmation,
   createCheckoutIdempotencyKey,
+  formatSubscriptionPaidUntil,
+  formatPlanDisplayName,
   checkoutPurchaseForAttempt,
   isCardCheckoutAvailable,
   isYapeCheckoutAvailable,
@@ -39,6 +41,20 @@ import {
 } from '../../features/landing/services/culqiCheckout.js'
 
 const offerVersion = 'a'.repeat(64)
+
+test('plan labels normalize catalog casing for localized purchase buttons', () => {
+  assert.equal(formatPlanDisplayName('PLUS', 'es'), 'Plus')
+  assert.equal(formatPlanDisplayName('PRO MAX', 'en'), 'Pro Max')
+  assert.equal(formatPlanDisplayName(null, 'es'), '')
+})
+
+test('subscription expiry dates use America/Lima and the selected locale', () => {
+  const paidUntil = '2027-01-14T04:59:00.000Z'
+
+  assert.equal(formatSubscriptionPaidUntil(paidUntil, 'es'), '13 ene. 2027')
+  assert.equal(formatSubscriptionPaidUntil(paidUntil, 'en'), 'Jan 13, 2027')
+  assert.equal(formatSubscriptionPaidUntil('invalid-date', 'es'), '')
+})
 
 test('template offers expose only backend-enabled methods and send no client price or QR token', () => {
   const offer = {
@@ -757,7 +773,7 @@ test('pricing view exposes a card action only from backend payment methods and n
   assert.match(view, /checkoutServiceAttempt\(/)
   assert.match(view, /allowedCheckoutReturnPath\(/)
   assert.match(view, /purchaseLabel\(plan\)/)
-  assert.match(view, /t\('Choose \{plan\}'/)
+  assert.match(view, /t\('Get \{plan\}'/)
   assert.doesNotMatch(view, /paymentMethods:\s*\{[^}]*yape:\s*true/s)
   assert.doesNotMatch(view, /retryToken/)
   assert.match(view, /consumeCheckoutConfirmation\(/)

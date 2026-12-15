@@ -1,6 +1,7 @@
 import { api } from '@/core/api.js'
+import { planCheckoutStorageKey } from './planCheckoutRecovery.js'
 
-export function clearConfirmedHostedAttempt(userId, product, attempt) {
+export function clearConfirmedHostedAttempt(userId, product, attempt, keyOverride = null) {
   if (
     attempt?.status !== 'succeeded' ||
     (product === 'template'
@@ -8,16 +9,49 @@ export function clearConfirmedHostedAttempt(userId, product, attempt) {
       : attempt.terminal_confirmed !== true)
   )
     return
-  const key = `manage-template.hosted.${userId}.${product}.${product === 'template' ? attempt.template_id : 'pass'}`
+  const legacyKey = `manage-template.hosted.${userId}.${product}.${product === 'template' ? attempt.template_id : 'pass'}`
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
-    if (saved?.uuid === attempt.uuid) sessionStorage.removeItem(key)
+    const keys = new Set([keyOverride || legacyKey])
+    if (!keyOverride && product === 'pass') {
+      keys.add(legacyKey)
+      const prefix = `manage-template.hosted.${userId}.pass.`
+      for (let index = 0; index < sessionStorage.length; index++) {
+        const key = sessionStorage.key(index)
+        if (key?.startsWith(prefix)) keys.add(key)
+      }
+    }
+    for (const key of keys) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+        if (saved?.uuid === attempt.uuid) sessionStorage.removeItem(key)
+      } catch {
+        /* A malformed unrelated recovery entry does not block cleanup of this attempt. */
+      }
+    }
   } catch {
     /* Confirmed access is valid even when storage cannot be cleaned up. */
   }
 }
 
-export function hostedStorageKey(userId, product, templateId = null) {
+export function hostedStorageKey(
+  userId,
+  product,
+  templateId = null,
+  planKey = null,
+  priceId = null,
+  action = 'purchase',
+  provider = null,
+) {
+  if (product === 'pass' && planKey) {
+    return planCheckoutStorageKey(
+      'manage-template.hosted.',
+      userId,
+      planKey,
+      priceId,
+      action,
+      provider || 'default',
+    )
+  }
   return `manage-template.hosted.${userId}.${product}.${templateId || 'pass'}`
 }
 

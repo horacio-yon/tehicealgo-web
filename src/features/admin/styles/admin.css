@@ -877,6 +877,17 @@ form.admin-editor-form {
   border: 1px solid color-mix(in srgb, var(--p-green-400) 50%, transparent);
   color: var(--p-green-300);
 }
+[data-theme='dark'] .admin-shell .admin-purchase-history-filters {
+  --p-inputtext-background: rgb(24 24 27);
+  --p-inputtext-border-color: rgb(63 63 70);
+  --p-inputtext-color: rgb(244 244 245);
+  --p-inputtext-placeholder-color: rgb(161 161 170);
+  --p-select-background: rgb(24 24 27);
+  --p-select-border-color: rgb(63 63 70);
+  --p-select-color: rgb(244 244 245);
+  --p-select-placeholder-color: rgb(161 161 170);
+  --p-select-dropdown-color: rgb(161 161 170);
+}
 @keyframes admin-enter {
   from {
     opacity: 0.4;

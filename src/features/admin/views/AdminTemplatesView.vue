@@ -68,6 +68,7 @@ const defaults = () => ({
   category_id: null,
   tag_ids: [],
   is_premium: false,
+  allows_mp3_upload: false,
   status: 'draft',
 })
 const form = reactive(defaults())
@@ -409,6 +410,7 @@ async function edit(item = null) {
         category_id: item.category?.id || null,
         tag_ids: item.tags.map((tag) => tag.id),
         is_premium: item.is_premium,
+        allows_mp3_upload: Boolean(item.allows_mp3_upload),
         status: item.status,
       })
       const currentOffer = item.prices?.find((price) => price.is_active)
@@ -1432,6 +1434,22 @@ onUnmounted(() => {
               </div>
               <ToggleSwitch v-model="form.is_premium" :aria-label="t('Premium template')" />
             </div>
+          </div>
+          <div class="template-duration-choice template-audio-upload-choice">
+            <Checkbox
+              v-model="form.allows_mp3_upload"
+              input-id="template-allows-mp3-upload"
+              binary
+              :disabled="busy"
+            />
+            <label for="template-allows-mp3-upload">
+              <strong>{{ t('Allow own MP3 uploads') }}</strong>
+              <small>{{
+                t(
+                  'Let users upload a custom MP3 when their plan or purchase includes music. Bundled M4A and external audio URLs remain available when this is off.',
+                )
+              }}</small>
+            </label>
           </div>
           <div v-if="form.is_premium" class="pricing-fields field-grid">
             <fieldset v-for="currency in commercialCurrencies" :key="currency">

@@ -19,6 +19,7 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useLocale, readPreference } from '@/core/i18n.js'
 import { useTheme } from '@/core/theme.js'
+import { accountRoleLabel } from '@/shared/services/accountRoleLabel.js'
 const auth = useAuthStore(),
   workspace = useWorkspaceStore(),
   route = useRoute(),
@@ -107,7 +108,7 @@ onMounted(() => {
         :title="
           [
             auth.user?.name,
-            t(auth.user?.roles?.[0] || 'Invitado'),
+            accountRoleLabel(auth.user?.roles?.[0] || 'Invitado', t),
             workspace.overview && t('plan.' + workspace.overview.profile.plan),
           ]
             .filter(Boolean)
@@ -116,7 +117,7 @@ onMounted(() => {
         :aria-label="
           [
             auth.user?.name,
-            t(auth.user?.roles?.[0] || 'Invitado'),
+            accountRoleLabel(auth.user?.roles?.[0] || 'Invitado', t),
             workspace.overview && t('plan.' + workspace.overview.profile.plan),
           ]
             .filter(Boolean)
@@ -126,7 +127,7 @@ onMounted(() => {
         <span class="account-avatar" aria-hidden="true">{{ initials }}</span>
         <div v-if="!compact">
           <strong>{{ auth.user?.name }}</strong>
-          <small>{{ t(auth.user?.roles?.[0] || 'Invitado') }}</small>
+          <small>{{ accountRoleLabel(auth.user?.roles?.[0] || 'Invitado', t) }}</small>
         </div>
         <Tag
           v-if="workspace.overview"
@@ -193,7 +194,7 @@ onMounted(() => {
             <span class="account-avatar">{{ initials }}</span>
             <span class="account-name"
               >{{ auth.user?.name
-              }}<small>{{ t(auth.user?.roles?.[0] || 'Invitado') }}</small></span
+              }}<small>{{ accountRoleLabel(auth.user?.roles?.[0] || 'Invitado', t) }}</small></span
             >
             <i class="pi pi-angle-down"></i>
           </Button>

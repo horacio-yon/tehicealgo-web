@@ -25,6 +25,9 @@ export const adminService = {
 
     return api('/api/v1/admin/payment-attempts/' + encodeURIComponent(uuid) + suffix)
   },
+  paymentAttempts: (query = {}) =>
+    api('/api/v1/admin/payment-attempts?' + new URLSearchParams(query)),
+  purchases: (query = {}) => api('/api/v1/admin/purchases?' + new URLSearchParams(query)),
   userProjects: (userId, query) =>
     api('/api/v1/admin/users/' + userId + '/projects?' + new URLSearchParams(query)),
   userTemplateGrants: (userId, query = {}) =>

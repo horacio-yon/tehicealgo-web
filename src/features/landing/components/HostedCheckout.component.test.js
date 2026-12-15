@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { nextTick } from 'vue'
+import { i18n } from '@/core/i18n.js'
 import { mountCheckout } from '../../../../tests/componentHarness.js'
 
 const paypalQuote = (id) => ({
@@ -132,6 +133,138 @@ test('reload recovers the saved pending UUID after the active catalog price chan
     assert.ok(mounted.nodes().some((n) => n.type === 'strong' && n.text.includes('10')))
   } finally {
     await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('hosted plan renewal hides a unique subscription selector and preserves IDs when selected', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const previousLocale = i18n.global.locale.value
+  const firstId = 'd7d87b12-b956-47de-b1a3-5a597971a932'
+  const secondId = '58f37703-3c74-43f9-815c-40f7e6962919'
+  const subscriptions = [
+    { plan_key: 'plus', logical_subscription_id: firstId, paid_until: '2027-01-14T04:59:00.000Z' },
+    { plan_key: 'plus', logical_subscription_id: secondId, paid_until: '2027-02-14T04:59:00.000Z' },
+  ]
+  const values = new Map()
+  const postedBodies = []
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.sessionStorage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      postedBodies.push(body)
+      return new Response(
+        JSON.stringify({
+          uuid: '00000000-0000-4000-8000-000000000071',
+          price_id: 12,
+          plan_key: 'plus',
+          action: 'renew',
+          payment_method: 'paypal',
+          provider: 'paypal',
+          status: 'pending',
+          amount_minor: 2500,
+          currency: 'PEN',
+          idempotency_key: body.idempotency_key,
+          approval_url: 'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+  const props = (action, matchingSubscriptions = subscriptions) => ({
+    product: 'pass',
+    planKey: 'plus',
+    planName: 'Plus',
+    action,
+    subscriptions: matchingSubscriptions,
+    price: {
+      id: 12,
+      amount_minor: 2500,
+      currency: 'PEN',
+      checkout_methods: [{ key: 'paypal', provider: 'paypal' }],
+    },
+  })
+
+  try {
+    i18n.global.locale.value = 'es'
+    mounted = await mountCheckout(props('purchase', []))
+    await nextTick()
+    let button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Obtener Plus')
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
+    )
+    assert.equal(
+      mounted.nodes().some((node) => node.props?.class === 'renewal-current-plan'),
+      false,
+    )
+    await mounted.close()
+    mounted = null
+
+    mounted = await mountCheckout(props('renew', [subscriptions[0]]))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Renovar Plus')
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
+    )
+    let summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.ok(summary)
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Tu plan actual.*13 ene\.? 2027/,
+    )
+    await button.props.onClick({})
+    await nextTick()
+    assert.equal(postedBodies.at(-1).logical_subscription_id, firstId)
+    assert.equal(postedBodies.at(-1).action, 'renew')
+    await mounted.close()
+    mounted = null
+    values.clear()
+
+    mounted = await mountCheckout(props('renew'))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    let select = mounted.nodes().find((node) => node.type === 'select')
+    assert.equal(button.props['data-label'], 'Renovar Plus')
+    assert.ok(select)
+    assert.deepEqual(
+      select.options.map((option) => option.props.value),
+      [null, firstId, secondId],
+    )
+    assert.match(select.options[1].text, /Tu plan actual.*13 ene\.? 2027/)
+    assert.match(select.options[2].text, /Tu plan actual.*13 feb\.? 2027/)
+    assert.equal(button.props.disabled, true, 'multiple renewals require a selection')
+    await mounted.close()
+    mounted = null
+
+    i18n.global.locale.value = 'en'
+    mounted = await mountCheckout(props('renew', [subscriptions[0]]))
+    await nextTick()
+    button = mounted.nodes().find((node) => node.type === 'button')
+    assert.equal(button.props['data-label'], 'Renew Plus')
+    summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Your current plan.*Jan 13, 2027/,
+    )
+  } finally {
+    await mounted?.close()
+    i18n.global.locale.value = previousLocale
     Object.assign(globalThis, originals)
   }
 })

@@ -1,23 +1,60 @@
 <script setup>
+import { onMounted, ref } from 'vue'
 import Tag from 'primevue/tag'
 import Skeleton from 'primevue/skeleton'
 import Message from 'primevue/message'
 import PageContainer from '@/features/editor/components/PageContainer.vue'
-import SettingsRow from '@/features/editor/components/SettingsRow.vue'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useLocale } from '@/core/i18n.js'
+import { catalogService } from '@/shared/services/catalog.js'
+import { isCardCheckoutAvailable } from '@/shared/services/checkout.js'
+import { hostedOption } from '@/shared/services/hostedCheckout.js'
+import { yapeOption } from '@/shared/services/yapeCheckout.js'
 
 const workspace = useWorkspaceStore()
 const { t, locale } = useLocale()
-const date = (value) =>
-  new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', { dateStyle: 'long' }).format(
-    new Date(value),
-  )
+const checkoutStatus = ref('unknown')
+const date = (value) => {
+  const instant = new Date(value)
+  if (Number.isNaN(instant.getTime())) return ''
+
+  return new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'America/Lima',
+    timeZoneName: 'short',
+  }).format(instant)
+}
+
+onMounted(async () => {
+  try {
+    const availability = await catalogService.planAvailability()
+    if (availability?.available !== true) {
+      checkoutStatus.value = 'disabled'
+      return
+    }
+
+    const result = await catalogService.plans(locale.value)
+    const plans = Array.isArray(result?.data) ? result.data : []
+    const hasCheckout = plans.some((plan) =>
+      (plan.prices || []).some((price) =>
+        Boolean(isCardCheckoutAvailable(price) || hostedOption(price) || yapeOption(price)),
+      ),
+    )
+    checkoutStatus.value = hasCheckout ? 'available' : 'disabled'
+  } catch {
+    checkoutStatus.value = 'unknown'
+  }
+})
 </script>
 
 <template>
   <PageContainer variant="narrow">
-    <section class="admin-page user-subscription-page">
+    <section class="admin-page user-subscription-page" :data-checkout-state="checkoutStatus">
       <div class="page-heading">
         <div>
           <span class="section-kicker">{{ t('Your workspace') }}</span>
@@ -48,18 +85,16 @@ const date = (value) =>
           {{ t('Access until') }} {{ date(workspace.overview.profile.plan_ends_at) }}
         </p>
 
-        <SettingsRow title="Account role">
-          <Tag
-            v-for="role in workspace.overview.profile.roles"
-            :key="role"
-            :value="t(role)"
-            severity="secondary"
-          />
-        </SettingsRow>
-
-        <Message class="subscription-message" severity="info" :closable="false">
+        <Message
+          v-if="checkoutStatus === 'disabled'"
+          class="subscription-message"
+          severity="info"
+          :closable="false"
+        >
           {{
-            t('Plan checkout and renewals are not configured. Your existing access is shown above.')
+            t(
+              'Plan purchases and renewals are currently unavailable. Your existing access is shown above.',
+            )
           }}
         </Message>
       </div>

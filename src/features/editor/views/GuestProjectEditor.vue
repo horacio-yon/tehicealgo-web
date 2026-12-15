@@ -12,6 +12,7 @@ import Toast from 'primevue/toast'
 import { useToast } from 'primevue/usetoast'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
+import { audioDraftStatus } from '@/features/editor/audioDrafts.js'
 import { useLocale } from '@/core/i18n.js'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useTheme } from '@/core/theme.js'
@@ -52,9 +53,16 @@ const claimError = ref(''),
   countdownNow = ref(Date.now())
 const paymentConfirmation = ref(null)
 const form = reactive({ name: '', overrides: {} })
+const audioState = reactive({})
 const baseline = ref('')
 const serverOffsetMs = ref(0)
-const dirty = computed(() => !!project.value && JSON.stringify(form) !== baseline.value)
+const audioDrafts = computed(() =>
+  audioDraftStatus(project.value?.editable_schema, form.overrides, audioState),
+)
+const invalidAudioDraft = computed(() => audioDrafts.value.invalid)
+const dirty = computed(
+  () => !!project.value && (JSON.stringify(form) !== baseline.value || audioDrafts.value.dirty),
+)
 const expirySeconds = computed(() =>
   secondsUntil(project.value?.publication?.expires_at, countdownNow.value, serverOffsetMs.value),
 )
@@ -120,6 +128,7 @@ function comparePlans() {
 }
 
 async function load() {
+  Object.keys(audioState).forEach((key) => delete audioState[key])
   const sequence = ++loadSequence
   loading.value = true
   error.value = ''
@@ -147,7 +156,7 @@ async function load() {
 }
 
 async function save() {
-  if (!dirty.value || !project.value) return
+  if (!dirty.value || !project.value || invalidAudioDraft.value) return
   busy.value = true
   error.value = ''
   previewError.value = ''
@@ -182,8 +191,17 @@ async function uploadImage(key, file) {
   }
 }
 
+function updateAudioState(key, state) {
+  audioState[key] = state
+}
+
 async function afterPublished() {
   await load()
+}
+
+function openPublication() {
+  if (busy.value || dirty.value || invalidAudioDraft.value || temporaryExpired.value) return
+  publicationOpen.value = true
 }
 
 async function unpublish() {
@@ -245,6 +263,7 @@ async function claimProject() {
 }
 
 function publishBeforeClaim() {
+  if (dirty.value || invalidAudioDraft.value || temporaryExpired.value) return
   claimOpen.value = false
   publicationOpen.value = true
 }
@@ -443,6 +462,8 @@ onUnmounted(() => {
               :overrides="form.overrides"
               :fields="project.editable_schema"
               :assets="project.image_assets"
+              :audio-assets="project.audio_assets"
+              :audio-state="audioState"
               :disabled="busy"
               prefix="guest-desktop-"
               :version="project.version_number"
@@ -453,6 +474,7 @@ onUnmounted(() => {
                   form.overrides[key] = value
                 }
               "
+              @audio-state="updateAudioState"
               @upload="uploadImage"
             />
           </aside>
@@ -530,15 +552,15 @@ onUnmounted(() => {
                   :label="t('Save')"
                   icon="pi pi-check"
                   :loading="busy"
-                  :disabled="!dirty"
+                  :disabled="!dirty || invalidAudioDraft"
                   @click="save"
                 />
                 <Button
                   :label="t(project.publication?.active ? 'guest.republish' : 'Publish')"
                   icon="pi pi-globe"
                   severity="contrast"
-                  :disabled="busy || dirty || temporaryExpired"
-                  @click="publicationOpen = true"
+                  :disabled="busy || dirty || invalidAudioDraft || temporaryExpired"
+                  @click="openPublication"
                 />
               </div>
             </div>
@@ -559,6 +581,8 @@ onUnmounted(() => {
         :overrides="form.overrides"
         :fields="project.editable_schema"
         :assets="project.image_assets"
+        :audio-assets="project.audio_assets"
+        :audio-state="audioState"
         :disabled="busy"
         prefix="guest-mobile-"
         :version="project.version_number"
@@ -569,6 +593,7 @@ onUnmounted(() => {
             form.overrides[key] = value
           }
         "
+        @audio-state="updateAudioState"
         @upload="uploadImage"
       />
     </Drawer>

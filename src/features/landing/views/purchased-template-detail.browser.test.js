@@ -22,6 +22,22 @@ test(
     if (originalCulqiPublicKey === undefined) delete process.env.VITE_CULQI_PUBLIC_KEY
     else process.env.VITE_CULQI_PUBLIC_KEY = originalCulqiPublicKey
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
+    const quoteCaptureDir = process.env.TEMPLATE_QUOTE_CAPTURES
+    if (quoteCaptureDir) await mkdir(quoteCaptureDir, { recursive: true })
+    const captureElement = async (selector, filename) => {
+      if (!quoteCaptureDir) return
+      const clip = await evaluate(`(() => {
+        const { x, top, width, height } = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+        return { x, y: top + scrollY, width, height, scale: 1 }
+      })()`)
+      if (clip.width <= 0 || clip.height <= 0) return
+      const { data } = await send('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: true,
+        clip,
+      })
+      await writeFile(join(quoteCaptureDir, filename), Buffer.from(data, 'base64'))
+    }
     const template = {
       id: 91,
       name: 'Purchased gift',
@@ -70,11 +86,20 @@ test(
         const currency = fixture.get('currency') || 'PEN';
         const zeroBase = fixture.has('zero-base');
         const addonPriceMissing = scenario === 'unconfirmed-addon';
+        if (['currency-slow', 'currency-failure', 'quote-refresh-slow'].includes(scenario)) {
+          sessionStorage.clear();
+        }
         localStorage.setItem('manage-template.locale', fixture.get('locale') || 'es');
         localStorage.setItem('manage-template.theme', fixture.get('theme') || 'light');
         localStorage.setItem('manage-template.commercial-currency', currency);
         const gift = ${JSON.stringify(template)};
         if (zeroBase) gift.prices.forEach((price) => { price.amount_minor = 0; });
+        if (scenario === 'quote-refresh-slow') {
+          gift.prices.forEach((price) => price.duration_packages.push({
+            id: 703,
+            key: 'duration-365-days',
+          }));
+        }
         if (scenario === 'purchased-limited') {
           gift.rights = {
             preview: true,
@@ -94,6 +119,8 @@ test(
         }
         const nativeFetch = window.fetch.bind(window);
         window.__checkoutPostCount = 0;
+        window.__purchaseOfferRequests = [];
+        window.__usdQuoteFailureServed = false;
         window.__hostedAttemptStatus = 'pending';
         window.__culqiOpenCount = 0;
         window.__culqiCloseCount = 0;
@@ -157,7 +184,19 @@ test(
               { id: 7011, currency: 'PEN', amount_minor: 590, billing_mode: 'one_time', version: 1 },
               { id: 7012, currency: 'USD', amount_minor: 199, billing_mode: 'one_time', version: 1 },
             ],
-          }, {
+          }, ...(scenario === 'quote-refresh-slow' ? [{
+            id: 703,
+            key: 'duration-365-days',
+            product_type: 'page_package',
+            name: '365 days',
+            is_recommended: false,
+            commercially_available: true,
+            price_state: 'confirmed',
+            prices: [
+              { id: 7031, currency: 'PEN', amount_minor: 1290, billing_mode: 'one_time', version: 1 },
+              { id: 7032, currency: 'USD', amount_minor: 399, billing_mode: 'one_time', version: 1 },
+            ],
+          }] : []), {
             id: 702,
             key: 'music-addon',
             product_type: 'page_addon',
@@ -181,6 +220,16 @@ test(
               validity_days: 30,
               is_permanent: false,
             };
+            const annualDurationPackage = {
+              id: 703,
+              key: 'duration-365-days',
+              product_type: 'page_package',
+              validity_days: 365,
+              is_permanent: false,
+            };
+            const offeredDurationPackages = scenario === 'quote-refresh-slow'
+              ? [durationPackage, annualDurationPackage]
+              : [durationPackage];
             const durationSnapshot = {
               key: 'page_duration_package',
               assignment_type: 'optional',
@@ -231,22 +280,58 @@ test(
               offer_version: '${'a'.repeat(64)}',
               rights: { customize: true, publish: true, download: true },
               benefits: benefitRows,
-              duration_packages: [durationPackage],
+              duration_packages: offeredDurationPackages,
               selected_addon_snapshot: selectDuration
                 ? [
                     ...benefitRows.filter((benefit) => selectedAddonIds.includes(benefit.optional_product_id)),
                     ...(selectedAddonIds.includes(701) ? [durationSnapshot] : []),
+                    ...(selectedAddonIds.includes(703) ? [{
+                      ...durationSnapshot,
+                      optional_product_id: 703,
+                      optional_product: annualDurationPackage,
+                    }] : []),
                   ]
                 : [],
               selected_addon_product_ids: selectDuration ? selectedAddonIds : [],
               payment_methods: paymentMethods,
             });
-            return reply({ data: {
+            window.__purchaseOfferRequests.push({
+              selectedCurrency,
+              selectedAddonIds,
+              selectedLocale: document.documentElement.lang,
+            });
+            const purchaseOfferResponse = { data: {
               purchase_offers: gift.prices.map((price) => offer(
                 price,
                 price.currency === selectedCurrency,
               )),
-            }});
+            }};
+            if (scenario === 'currency-slow' && selectedCurrency === 'USD') {
+              return new Promise((resolve) => setTimeout(() => resolve(reply(purchaseOfferResponse)), 1800));
+            }
+            if (
+              scenario === 'currency-failure' &&
+              selectedCurrency === 'USD' &&
+              !window.__usdQuoteFailureServed
+            ) {
+              window.__usdQuoteFailureServed = true;
+              return reply({ message: 'The USD offer could not be confirmed.' }, 503);
+            }
+            if (
+              scenario === 'currency-failure' &&
+              selectedCurrency === 'USD' &&
+              window.__usdQuoteFailureServed
+            ) {
+              return new Promise((resolve) =>
+                setTimeout(() => resolve(reply(purchaseOfferResponse)), 450),
+              );
+            }
+            if (scenario === 'quote-refresh-slow' && window.__purchaseOfferRequests.length > 1) {
+              return new Promise((resolve) =>
+                setTimeout(() => resolve(reply(purchaseOfferResponse)), 450),
+              );
+            }
+            return reply(purchaseOfferResponse);
           }
           if (path.endsWith('/attempts') && method === 'POST') {
             window.__checkoutPostCount++;
@@ -1262,6 +1347,20 @@ test(
         () => evaluate("Boolean(document.querySelector('#inline-template-checkout select'))"),
         'Culqi provider selector at ' + width,
       )
+      assert.match(
+        await evaluate(
+          "document.querySelector('#individual-license-title')?.textContent.trim() || ''",
+        ),
+        /configura tu compra/i,
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+        ),
+        0,
+      )
+      if (width === 390)
+        await captureElement('#individual-license', 'inline-culqi-options-390px.png')
       await evaluate(`(() => {
         window.__failCulqiOpen = true;
         document.querySelector('#inline-template-checkout button').click();
@@ -1385,12 +1484,21 @@ test(
       'retry stays in the original callout',
     )
     assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
+    assert.match(
+      await evaluate(
+        "document.querySelector('#individual-license-title')?.textContent.trim() || ''",
+      ),
+      /configure your purchase|configura tu compra/i,
+      'the secondary panel describes purchase options without repeating a payment heading',
+    )
     assert.equal(
       await evaluate(
         "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
       ),
       0,
     )
+    await captureElement('.experience-purchase-callout', 'inline-checkout-callout-1280px.png')
+    await captureElement('#individual-license', 'inline-checkout-options-1280px.png')
     await evaluate(
       "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').click()",
     )
@@ -1463,6 +1571,355 @@ test(
           'Mis plantillas',
         )
       }
+    }
+
+    const selectCurrency = async (code) => {
+      await evaluate("document.querySelector('.public-header .public-currency-select').click()")
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelectorAll('.public-currency-overlay [role=option]').length === 2",
+          ),
+        'currency options for ' + code,
+      )
+      await evaluate(`(() => {
+        const option = [...document.querySelectorAll('.public-currency-overlay [role=option]')]
+          .find((entry) => entry.textContent.includes('${code}'));
+        option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      })()`)
+      await waitFor(
+        () =>
+          evaluate(
+            `document.querySelector('.public-currency-select .p-select-label')?.textContent.trim() === '${code}'`,
+          ),
+        'selected currency ' + code,
+      )
+    }
+    const selectLanguage = async (code, width) => {
+      if (width <= 430) {
+        await evaluate("document.querySelector('.public-language-select').click()")
+        await waitFor(
+          () =>
+            evaluate(
+              "document.querySelectorAll('.public-language-overlay [role=option]').length === 2",
+            ),
+          'language options for ' + code,
+        )
+        await evaluate(`(() => {
+          const option = [...document.querySelectorAll('.public-language-overlay [role=option]')]
+            .find((entry) => entry.textContent.trim().toLowerCase() === '${code}');
+          option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        })()`)
+      } else {
+        await evaluate(`(() => {
+          const button = [...document.querySelectorAll('.public-languages button')]
+            .find((entry) => entry.textContent.trim().toLowerCase() === '${code}' && entry.getClientRects().length);
+          button?.click();
+        })()`)
+      }
+      await waitFor(
+        () => evaluate(`document.documentElement.lang === '${code}'`),
+        'selected language ' + code,
+      )
+    }
+    const waitForOfferRefresh = async (count, currency, language, label) => {
+      await waitFor(
+        () =>
+          evaluate(`(() => {
+            const requests = window.__purchaseOfferRequests || [];
+            const request = requests[requests.length - 1];
+            return requests.length > ${count} && request?.selectedCurrency === '${currency}' && request?.selectedLocale === '${language}';
+          })()`),
+        label,
+      )
+    }
+    const assertSingleQuoteLoading = async (panelOpen, label) => {
+      const state = await evaluate(`(() => {
+        const matches = (node) => /confirm|confirmando|loading individual purchase options|cargando.*opciones de compra individual/i.test(node.textContent);
+        const visible = (selector) => [...document.querySelectorAll(selector)].filter((node) => node.getClientRects().length && matches(node)).length;
+        return {
+          panelHidden: document.querySelector('#individual-license')?.hidden ?? true,
+          titleVisible: Boolean(
+            document.querySelector('#individual-license-title')?.getClientRects().length,
+          ),
+          calloutMessages: visible('.experience-purchase-callout [role=status]'),
+          panelMessages: visible('#individual-license [role=status]'),
+        };
+      })()`)
+      assert.equal(state.panelHidden, !panelOpen, label + ': panel visibility')
+      assert.equal(state.titleVisible, false, label + ': title waits for confirmed options')
+      assert.equal(state.calloutMessages + state.panelMessages, 1, label + ': one loading message')
+      assert.equal(state.calloutMessages, panelOpen ? 0 : 1, label + ': loading message location')
+      assert.equal(state.panelMessages, panelOpen ? 1 : 0, label + ': loading message location')
+    }
+
+    for (const width of [1440, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      for (const scenario of ['currency-slow', 'currency-failure']) {
+        await send('Page.navigate', {
+          url: origin + '/catalog?template=purchased-gift&scenario=' + scenario + '&currency=PEN',
+        })
+        await waitFor(
+          () => evaluate("Boolean(document.querySelector('.experience-purchase-total'))"),
+          'confirmed PEN quote before switching to USD at ' + width + 'px',
+        )
+        await selectCurrency('USD')
+        await waitFor(
+          () =>
+            evaluate(
+              "window.__purchaseOfferRequests.some((request) => request.selectedCurrency === 'USD')",
+            ),
+          'the USD offer request at ' + width + 'px',
+        )
+
+        if (scenario === 'currency-slow') {
+          const loadingState = await evaluate(`({
+            stalePrice: Boolean(document.querySelector('.experience-purchase-total')),
+            methods: Boolean(document.querySelector('.experience-payment-brands, .template-purchase-methods')),
+            status: document.querySelector('.experience-purchase-callout [role=status]')?.textContent.trim() || '',
+          })`)
+          assert.equal(loadingState.stalePrice, false)
+          assert.equal(loadingState.methods, false)
+          assert.match(loadingState.status, /confirm|verif/i)
+          await assertSingleQuoteLoading(
+            false,
+            'currency change with the panel closed at ' + width + 'px',
+          )
+          await captureElement(
+            '.experience-purchase-callout',
+            'currency-loading-' + width + 'px.png',
+          )
+          await waitFor(
+            () => evaluate("Boolean(document.querySelector('.experience-purchase-total'))"),
+            'the confirmed USD quote after the delayed response at ' + width + 'px',
+          )
+          assert.match(
+            await evaluate(
+              "document.querySelector('.experience-purchase-total')?.textContent || ''",
+            ),
+            /US\$/,
+          )
+          await captureElement(
+            '#individual-license',
+            'currency-confirmed-options-' + width + 'px.png',
+          )
+        } else {
+          await waitFor(
+            () =>
+              evaluate(
+                "Boolean(document.querySelector('.experience-purchase-callout [role=alert]'))",
+              ),
+            'a visible error for the failed USD quote at ' + width + 'px',
+          )
+          const failedState = await evaluate(`({
+            stalePrice: Boolean(document.querySelector('.experience-purchase-total')),
+            methods: Boolean(document.querySelector('.experience-payment-brands, .template-purchase-methods')),
+            error: document.querySelector('.experience-purchase-callout [role=alert]')?.textContent.trim() || '',
+          })`)
+          assert.equal(failedState.stalePrice, false)
+          assert.equal(failedState.methods, false)
+          assert.match(failedState.error, /could not|couldn’t|no pudimos|no se pudo|unavailable/i)
+          await captureElement(
+            '.experience-purchase-callout',
+            'currency-failed-' + width + 'px.png',
+          )
+          const previousRequestCount = await evaluate('window.__purchaseOfferRequests.length')
+          await evaluate(
+            "document.querySelector('.experience-purchase-callout [role=alert] button').click()",
+          )
+          await waitFor(
+            () => evaluate(`window.__purchaseOfferRequests.length > ${previousRequestCount}`),
+            'a quote retry request at ' + width + 'px',
+          )
+          const retryLoadingState = await evaluate(`({
+            panelHidden: document.querySelector('#individual-license')?.hidden,
+            titleVisible: Boolean(
+              document.querySelector('#individual-license-title')?.getClientRects().length,
+            ),
+            quoteMessages: [...document.querySelectorAll('.experience-purchase-callout [role=status], #individual-license [role=status]')]
+              .filter((node) => node.getClientRects().length && /confirm|confirmando|loading individual purchase options|cargando.*opciones de compra individual/i.test(node.textContent))
+              .length,
+          })`)
+          assert.equal(retryLoadingState.panelHidden, true)
+          assert.equal(retryLoadingState.titleVisible, false)
+          assert.equal(retryLoadingState.quoteMessages, 1)
+          await waitFor(
+            () =>
+              evaluate(
+                "document.querySelector('.experience-purchase-total')?.textContent.includes('US$')",
+              ),
+            'the retry to show its confirmed USD quote at ' + width + 'px',
+          )
+        }
+      }
+    }
+
+    for (const width of [1440, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: width <= 430,
+      })
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&scenario=quote-refresh-slow&currency=PEN&locale=es',
+      })
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.experience-purchase-total')?.textContent.includes('S/')",
+          ),
+        'initial PEN quote in Spanish at ' + width + 'px',
+      )
+      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), true)
+      assert.equal(
+        await evaluate(
+          "Boolean(document.querySelector('#individual-license-title')?.getClientRects().length)",
+        ),
+        false,
+      )
+
+      let requestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await selectCurrency('USD')
+      await waitForOfferRefresh(requestCount, 'USD', 'es', 'PEN to USD quote at ' + width + 'px')
+      await assertSingleQuoteLoading(false, 'PEN to USD with the panel closed at ' + width + 'px')
+      if (quoteCaptureDir)
+        await captureElement(
+          '.experience-purchase-callout',
+          'currency-pen-to-usd-loading-closed-' + width + 'px.png',
+        )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.experience-purchase-total')?.textContent.includes('US$')",
+          ),
+        'confirmed USD quote at ' + width + 'px',
+      )
+      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), true)
+      assert.equal(
+        await evaluate(
+          "Boolean(document.querySelector('#individual-license-title')?.getClientRects().length)",
+        ),
+        false,
+      )
+
+      const buySelector =
+        width <= 430 ? '.experience-mobile-buy' : '.experience-purchase-callout button'
+      await evaluate('document.querySelector(' + JSON.stringify(buySelector) + ').click()')
+      await waitFor(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('#inline-template-checkout') && !document.querySelector('#individual-license')?.hidden && document.querySelector('#individual-license-title')?.textContent.includes('Configura tu compra'))",
+          ),
+        'the user opened purchase options after the USD quote at ' + width + 'px',
+      )
+
+      requestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await selectCurrency('PEN')
+      await waitForOfferRefresh(requestCount, 'PEN', 'es', 'USD to PEN quote at ' + width + 'px')
+      await assertSingleQuoteLoading(true, 'USD to PEN with the panel open at ' + width + 'px')
+      if (quoteCaptureDir)
+        await captureElement(
+          '#individual-license',
+          'currency-usd-to-pen-loading-open-' + width + 'px.png',
+        )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.experience-purchase-total')?.textContent.includes('S/')",
+          ),
+        'confirmed PEN quote at ' + width + 'px',
+      )
+      assert.equal(
+        await evaluate("document.querySelector('#individual-license-title')?.textContent.trim()"),
+        'Configura tu compra',
+      )
+
+      requestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await selectLanguage('en', width)
+      await waitForOfferRefresh(
+        requestCount,
+        'PEN',
+        'en',
+        'Spanish to English quote at ' + width + 'px',
+      )
+      await assertSingleQuoteLoading(
+        true,
+        'Spanish to English with the panel open at ' + width + 'px',
+      )
+      if (quoteCaptureDir)
+        await captureElement(
+          '#individual-license',
+          'locale-es-to-en-loading-open-' + width + 'px.png',
+        )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configure your purchase'",
+          ),
+        'confirmed English options at ' + width + 'px',
+      )
+
+      requestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await selectLanguage('es', width)
+      await waitForOfferRefresh(
+        requestCount,
+        'PEN',
+        'es',
+        'English to Spanish quote at ' + width + 'px',
+      )
+      await assertSingleQuoteLoading(
+        true,
+        'English to Spanish with the panel open at ' + width + 'px',
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+          ),
+        'confirmed Spanish options at ' + width + 'px',
+      )
+
+      const addonRequestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await evaluate(
+        "document.querySelector('.template-offer-extras input[type=checkbox]').click()",
+      )
+      await waitFor(
+        () => evaluate(`window.__purchaseOfferRequests.length > ${addonRequestCount}`),
+        'the add-on quote request at ' + width + 'px',
+      )
+      await assertSingleQuoteLoading(true, 'add-on change with the panel open at ' + width + 'px')
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+          ),
+        'confirmed add-on options at ' + width + 'px',
+      )
+
+      const durationRequestCount = await evaluate('window.__purchaseOfferRequests.length')
+      await evaluate(
+        "document.querySelectorAll('.template-offer-packages input[type=radio]')[1].click()",
+      )
+      await waitFor(
+        () => evaluate(`window.__purchaseOfferRequests.length > ${durationRequestCount}`),
+        'the duration quote request at ' + width + 'px',
+      )
+      await assertSingleQuoteLoading(true, 'duration change with the panel open at ' + width + 'px')
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+          ),
+        'confirmed duration options at ' + width + 'px',
+      )
     }
   },
 )

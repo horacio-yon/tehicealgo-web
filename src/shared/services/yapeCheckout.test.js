@@ -21,6 +21,16 @@ test('yapeOption selects only Mercado Pago Yape offers', () => {
   assert.equal(yapeOption({ checkout_methods: [{ key: 'card', provider: 'mercadopago' }] }), null)
 })
 
+test('Yape plan recovery keys isolate plan, price and action while retaining template scope', () => {
+  const plusPurchase = yapeStorageKey(7, 'pass', null, 'plus', 18, 'purchase')
+  const plusRenewal = yapeStorageKey(7, 'pass', null, 'plus', 18, 'renew')
+  const plusUsd = yapeStorageKey(7, 'pass', null, 'plus', 19, 'purchase')
+  const proPurchase = yapeStorageKey(7, 'pass', null, 'pro', 28, 'purchase')
+
+  assert.equal(new Set([plusPurchase, plusRenewal, plusUsd, proPurchase]).size, 4)
+  assert.equal(yapeStorageKey(7, 'template', 12), 'manage-template.yape.7.template.12')
+})
+
 test('startYapeAttempt posts token and offer confirmation and clearConfirmedYapeAttempt only clears confirmed UUID', async () => {
   const originalFetch = globalThis.fetch
   const originalDocument = globalThis.document

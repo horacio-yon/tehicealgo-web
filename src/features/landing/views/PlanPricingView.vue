@@ -32,6 +32,8 @@ import {
   checkoutSubscriptionOptions,
   clearCheckoutAttempt,
   confirmedCheckoutAttempt,
+  formatPlanDisplayName,
+  formatSubscriptionPaidUntil,
   isCardCheckoutAvailable,
   preselectedSubscriptionLink,
   readCheckoutAttempt,
@@ -72,6 +74,25 @@ const selectedPurchase = ref(null)
 const subscriptionOptions = ref({ subscriptions: [] })
 const subscriptionOptionsState = ref('idle')
 const subscriptions = computed(() => subscriptionOptions.value.subscriptions)
+const selectedPurchaseSubscriptions = computed(() =>
+  selectedPurchase.value?.action === 'renew'
+    ? subscriptions.value.filter((entry) => entry.plan_key === selectedPurchase.value?.plan?.key)
+    : [],
+)
+const selectedPurchaseSubscription = computed(
+  () =>
+    selectedPurchaseSubscriptions.value.find(
+      (entry) => entry.logical_subscription_id === selectedPurchase.value?.subscriptionLink,
+    ) ||
+    (selectedPurchaseSubscriptions.value.length === 1
+      ? selectedPurchaseSubscriptions.value[0]
+      : null),
+)
+const selectedPurchaseRenewalSummary = computed(() =>
+  selectedPurchaseSubscription.value
+    ? renewalSubscriptionLabel(selectedPurchaseSubscription.value)
+    : '',
+)
 const manualRenewalAvailable = computed(() => {
   const paidPlans = plans.value.filter((plan) => plan.type === 'subscription')
   return (
@@ -144,7 +165,27 @@ function pricingRoutePath() {
 }
 
 function purchaseLabel(plan) {
-  return t('Choose {plan}', { plan: plan.name })
+  return t('Get {plan}', { plan: formatPlanDisplayName(plan.name, locale.value) })
+}
+
+function renewalButtonLabel(plan) {
+  return t('Renew {plan}', { plan: formatPlanDisplayName(plan.name, locale.value) })
+}
+
+function renewalSubscriptionLabel(subscription) {
+  const date = formatSubscriptionPaidUntil(subscription?.paid_until, locale.value)
+  return date
+    ? `${t('Your current plan')} · ${t('Expires {date}', { date })}`
+    : t('Your current plan')
+}
+
+function renewalCardSummary(plan) {
+  if (pricingAction(plan) !== 'renew') return ''
+
+  const matches = subscriptions.value.filter((entry) => entry.plan_key === plan.key)
+  if (!matches.length) return ''
+
+  return matches.length === 1 ? renewalSubscriptionLabel(matches[0]) : t('Your current plan')
 }
 
 function pricingAction(plan) {
@@ -724,14 +765,6 @@ async function loadSubscriptionOptions() {
   }
 }
 
-function formatPaidUntil(value) {
-  return new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(value))
-}
-
 async function initializePricingPage() {
   await auth.bootstrap()
   await load()
@@ -889,6 +922,10 @@ onUnmounted(() => {
                     <p v-if="planDescription(plan)" class="pricing-plan-description">
                       {{ planDescription(plan) }}
                     </p>
+                    <p v-if="renewalCardSummary(plan)" class="pricing-current-plan">
+                      <i class="pi pi-calendar" aria-hidden="true"></i>
+                      <span>{{ renewalCardSummary(plan) }}</span>
+                    </p>
                   </div>
                 </header>
 
@@ -945,7 +982,7 @@ onUnmounted(() => {
                           isCardCheckoutAvailable(price) && pricingAction(plan) === 'renew'
                         "
                         class="pricing-continue-button"
-                        :label="t('Renew subscription')"
+                        :label="renewalButtonLabel(plan)"
                         :disabled="checkoutBusy || checkoutState === 'pending'"
                         @click="startPayment(price, plan, 'renew')"
                       />
@@ -973,7 +1010,10 @@ onUnmounted(() => {
                         :price="price"
                         product="pass"
                         :show-purchase-legal-notice="false"
+                        :show-renewal-summary="false"
                         :plan-key="plan.key"
+                        :plan-name="plan.name"
+                        :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
                         :allowed="Boolean(pricingAction(plan))"
                         :subscriptions="subscriptions"
@@ -983,6 +1023,8 @@ onUnmounted(() => {
                         :price="price"
                         product="pass"
                         :plan-key="plan.key"
+                        :plan-name="plan.name"
+                        :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
                         :allowed="Boolean(pricingAction(plan))"
                         :subscriptions="subscriptions"
@@ -1066,8 +1108,8 @@ onUnmounted(() => {
         </p>
         <PurchaseLegalNotice v-if="selectedPurchase" kind="plan" />
         <label
+          v-if="selectedPurchase?.action === 'renew' && selectedPurchaseSubscriptions.length > 1"
           class="checkout-subscription-link"
-          v-if="selectedPurchase?.action && selectedPurchase.action !== 'purchase'"
         >
           {{ t('Choose a subscription to renew.') }}
           <select
@@ -1078,16 +1120,18 @@ onUnmounted(() => {
           >
             <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
             <option
-              v-for="link in subscriptions.filter(
-                (entry) => entry.plan_key === selectedPurchase?.plan?.key,
-              )"
+              v-for="link in selectedPurchaseSubscriptions"
               :key="link.logical_subscription_id"
               :value="link.logical_subscription_id"
             >
-              {{ selectedPurchase.plan.name }} Â· {{ formatPaidUntil(link.paid_until) }} UTC
+              {{ renewalSubscriptionLabel(link) }}
             </option>
           </select>
         </label>
+        <p v-if="selectedPurchaseRenewalSummary" class="checkout-renewal-summary">
+          <i class="pi pi-calendar" aria-hidden="true"></i>
+          <span>{{ selectedPurchaseRenewalSummary }}</span>
+        </p>
         <p class="checkout-security-note">
           <i class="pi pi-shield" aria-hidden="true"></i>{{ t('culqi.cardDetailsPrivacy') }}
         </p>
@@ -1506,6 +1550,21 @@ onUnmounted(() => {
   padding: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--pricing-plan-accent) 23%, var(--public-border));
 }
+.pricing-current-plan {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--public-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.pricing-current-plan i {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--public-accent);
+  font-size: 12px;
+}
 .pricing-price-status {
   display: block;
   margin: 3px 0 10px;
@@ -1664,6 +1723,20 @@ onUnmounted(() => {
 .checkout-subscription-link select:focus-visible {
   outline: 3px solid var(--public-accent);
   outline-offset: 2px;
+}
+.checkout-renewal-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--public-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.checkout-renewal-summary i {
+  flex: 0 0 auto;
+  color: var(--public-accent);
+  font-size: 13px;
 }
 .checkout-panel {
   display: grid;
@@ -1888,6 +1961,9 @@ onUnmounted(() => {
   }
   .pricing-price-block {
     min-height: 0;
+  }
+  .pricing-current-plan {
+    margin-top: 4px;
   }
   .pricing-card {
     min-height: 0;

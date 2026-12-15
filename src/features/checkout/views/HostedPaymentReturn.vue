@@ -100,7 +100,7 @@ watch(
 watch(
   [confirmed, templateSlug],
   ([isConfirmed, slug]) => {
-    if (isConfirmed && route.query.product === 'template' && slug) {
+    if (isConfirmed && route.query.product === 'template' && route.query.inspect !== '1' && slug) {
       void router.replace({ path: '/catalog', query: { template: slug } })
     }
   },

@@ -14,6 +14,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import ProjectAudioPanel from '@/features/editor/components/ProjectAudioPanel.vue'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
+import { audioDraftStatus } from '@/features/editor/audioDrafts.js'
 import { useLocale } from '@/core/i18n.js'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
 import { useTheme } from '@/core/theme.js'
@@ -49,7 +50,14 @@ const project = ref(null),
 const paymentConfirmation = ref(null)
 const form = reactive({ name: '', overrides: {} }),
   baseline = ref('')
-const dirty = computed(() => !!project.value && JSON.stringify(form) !== baseline.value)
+const audioState = reactive({})
+const audioDrafts = computed(() =>
+  audioDraftStatus(project.value?.editable_schema, form.overrides, audioState),
+)
+const invalidAudioDraft = computed(() => audioDrafts.value.invalid)
+const dirty = computed(
+  () => !!project.value && (JSON.stringify(form) !== baseline.value || audioDrafts.value.dirty),
+)
 const viewportStyle = computed(() => ({
   width: device.value === 'mobile' ? '390px' : device.value === 'tablet' ? '768px' : '100%',
   maxWidth: '100%',
@@ -92,6 +100,7 @@ function applyPreview(preview) {
   previewUrl.value = isolatedPreviewUrl(preview.url, workspace.overview.capabilities.preview_origin)
 }
 async function load() {
+  Object.keys(audioState).forEach((key) => delete audioState[key])
   const sequence = ++loadSequence,
     id = route.params.id
   loading.value = true
@@ -185,6 +194,7 @@ watch(
   { deep: true },
 )
 async function save() {
+  if (!project.value || !dirty.value || invalidAudioDraft.value) return
   busy.value = true
   error.value = ''
   validationErrors.value = {}
@@ -261,6 +271,13 @@ async function uploadImage(key, file) {
   } finally {
     busy.value = false
   }
+}
+function updateAudioState(key, state) {
+  audioState[key] = state
+}
+function openPublication() {
+  if (busy.value || dirty.value || invalidAudioDraft.value) return
+  publicationOpen.value = true
 }
 async function uploadAudio({ file, rightsAccepted }) {
   if (!file || !rightsAccepted || !project.value?.rights?.upload_audio || busy.value) return
@@ -437,7 +454,7 @@ onUnmounted(() => {
           icon="pi pi-check"
           :label="t('Save')"
           :loading="busy"
-          :disabled="!dirty"
+          :disabled="!dirty || invalidAudioDraft"
           @click="save"
         /><Button
           v-if="project?.rights.publish"
@@ -445,8 +462,8 @@ onUnmounted(() => {
           :label="t('Publish')"
           severity="secondary"
           outlined
-          :disabled="busy || dirty"
-          @click="publicationOpen = true"
+          :disabled="busy || dirty || invalidAudioDraft"
+          @click="openPublication"
         />
       </div>
     </header>
@@ -490,6 +507,8 @@ onUnmounted(() => {
           :overrides="form.overrides"
           :fields="project.editable_schema"
           :assets="project.image_assets"
+          :audio-assets="project.audio_assets"
+          :audio-state="audioState"
           :disabled="busy || !project.rights.customize"
           :selected="selected"
           prefix="desktop-"
@@ -501,6 +520,7 @@ onUnmounted(() => {
               form.overrides[key] = value
             }
           "
+          @audio-state="updateAudioState"
           @upload="uploadImage"
         />
       </aside>
@@ -615,6 +635,8 @@ onUnmounted(() => {
         :overrides="form.overrides"
         :fields="project.editable_schema"
         :assets="project.image_assets"
+        :audio-assets="project.audio_assets"
+        :audio-state="audioState"
         :disabled="busy || !project.rights.customize"
         :selected="selected"
         prefix="mobile-"
@@ -626,6 +648,7 @@ onUnmounted(() => {
             form.overrides[key] = value
           }
         "
+        @audio-state="updateAudioState"
         @upload="uploadImage" /></Drawer
     ><PublicationDialog v-model="publicationOpen" :project="project" @published="published" />
   </div>

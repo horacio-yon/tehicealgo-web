@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <RouterLink
-        to="/admin/notifications"
+        to="/admin/payments"
         class="p-button p-component p-button-secondary p-button-outlined admin-payment-review-back"
       >
         <i class="pi pi-arrow-left" aria-hidden="true"></i>

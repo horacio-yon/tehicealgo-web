@@ -8,22 +8,26 @@ import Message from 'primevue/message'
 import FileUpload from 'primevue/fileupload'
 import { computed, reactive } from 'vue'
 import { useLocale } from '@/core/i18n.js'
+import { isValidExternalAudioUrl } from '../audioDrafts.js'
 
 const props = defineProps({
   name: String,
   overrides: Object,
   fields: Array,
   assets: Array,
+  audioAssets: Array,
+  audioState: { type: Object, default: () => ({}) },
   disabled: Boolean,
   selected: String,
   prefix: String,
   version: Number,
   revision: Number,
 })
-const emit = defineEmits(['name', 'property', 'upload'])
+const emit = defineEmits(['name', 'property', 'upload', 'audio-state'])
 const { t } = useLocale()
 const colorFormats = reactive({})
 const hexDrafts = reactive({})
+const externalAudioOption = '__external_audio_url__'
 const colorFormatOptions = [
   { label: 'HEX', value: 'hex' },
   { label: 'RGBA', value: 'rgba' },
@@ -40,6 +44,60 @@ const imageOptions = computed(() =>
     label: path.startsWith('uploads/') ? t('Uploaded image') + ' ' + (index + 1) : path,
   })),
 )
+const audioOptions = computed(() => [
+  { value: '', label: t('No background music') },
+  ...(props.audioAssets || []).map((path) => ({
+    value: path,
+    label: t('Audio included in ZIP') + ': ' + path,
+  })),
+  { value: externalAudioOption, label: t('External audio URL') },
+])
+
+function audioValue(field) {
+  return props.overrides[field.key] ?? field.default
+}
+
+function isExternalAudio(field) {
+  const mode = props.audioState[field.key]?.mode
+  if (mode === 'external') return true
+  if (mode === 'source') return false
+  return /^https:\/\//i.test(audioValue(field))
+}
+
+function externalAudioUrl(field) {
+  const state = props.audioState[field.key]
+  if (state?.mode === 'external' && typeof state.draft === 'string') return state.draft
+  const value = audioValue(field)
+  return /^https:\/\//i.test(value) ? value : ''
+}
+
+function invalidExternalAudioUrl(field) {
+  const value = externalAudioUrl(field)
+  return isExternalAudio(field) && value !== '' && !isValidExternalAudioUrl(value)
+}
+
+function audioSourceValue(field) {
+  return isExternalAudio(field) ? externalAudioOption : audioValue(field)
+}
+
+function selectAudioSource(field, value) {
+  if (value === externalAudioOption) {
+    const current = audioValue(field)
+    const existingDraft = isExternalAudio(field) ? externalAudioUrl(field) : ''
+    const draft = existingDraft || (/^https:\/\//i.test(current) ? current : '')
+    emit('audio-state', field.key, { mode: 'external', draft })
+    if (!draft) emit('property', field.key, '')
+    return
+  }
+
+  emit('audio-state', field.key, { mode: 'source' })
+  emit('property', field.key, value)
+}
+
+function updateExternalAudioUrl(field, value) {
+  emit('audio-state', field.key, { mode: 'external', draft: value })
+  if (value === '' || isValidExternalAudioUrl(value)) emit('property', field.key, value)
+}
 
 function linkValue(field) {
   return props.overrides[field.key] ?? field.default
@@ -312,6 +370,39 @@ function updatePickerColor(field, value) {
         />
         <small class="field-help">{{
           t('Use a template image or upload PNG, JPEG or WebP up to 5 MiB.')
+        }}</small>
+      </template>
+      <template v-else-if="field.type === 'audio'">
+        <Select
+          :input-id="prefix + 'prop-' + field.key"
+          :model-value="audioSourceValue(field)"
+          :options="audioOptions"
+          option-label="label"
+          option-value="value"
+          :disabled="disabled"
+          @update:model-value="selectAudioSource(field, $event)"
+        />
+        <InputText
+          v-if="isExternalAudio(field)"
+          :id="prefix + 'prop-' + field.key + '-url'"
+          type="url"
+          inputmode="url"
+          autocomplete="url"
+          maxlength="2048"
+          :model-value="externalAudioUrl(field)"
+          :placeholder="t('https://example.com/music.mp3')"
+          :disabled="disabled"
+          :aria-label="t('HTTPS audio URL')"
+          :aria-invalid="invalidExternalAudioUrl(field)"
+          @update:model-value="updateExternalAudioUrl(field, $event)"
+        />
+        <small v-if="invalidExternalAudioUrl(field)" class="field-error" role="alert">{{
+          t('Enter a valid HTTPS audio URL.')
+        }}</small>
+        <small class="field-help">{{
+          t(
+            'Use a direct HTTPS audio URL or an M4A included in the ZIP. An uploaded MP3 takes priority until removed.',
+          )
         }}</small>
       </template>
     </div>

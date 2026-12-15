@@ -33,6 +33,35 @@ export function isYapeCheckoutAvailable(price) {
   )
 }
 
+export function formatPlanDisplayName(name, language = 'es') {
+  if (typeof name !== 'string') return ''
+
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      const normalized = word.toLocaleLowerCase(language)
+      return normalized
+        ? `${normalized.charAt(0).toLocaleUpperCase(language)}${normalized.slice(1)}`
+        : ''
+    })
+    .join(' ')
+}
+
+export function formatSubscriptionPaidUntil(value, language = 'es') {
+  if (!value) return ''
+
+  const instant = new Date(value)
+  if (Number.isNaN(instant.getTime())) return ''
+
+  return new Intl.DateTimeFormat(language === 'es' ? 'es-PE' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'America/Lima',
+  }).format(instant)
+}
+
 export function checkoutPayload(
   priceId,
   method,

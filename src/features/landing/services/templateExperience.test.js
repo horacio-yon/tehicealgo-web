@@ -859,12 +859,36 @@ test('a stale card offer requires confirmation again and a current QR offer open
     assert.deepEqual(checkoutRequests, [])
     assert.ok(hasConflict(), 'the buyer sees the confirmation message without opening Culqi')
 
-    qrButton.props.onClick({ preventDefault() {} })
-    for (let turn = 0; turn < 30 && checkoutOpens === 0; turn++) {
+    const currentQrButton = allNodes().find(
+      (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+    )
+    assert.ok(currentQrButton, 'the current confirmed QR offer remains available after refresh')
+    currentQrButton.props.onClick({ preventDefault() {} })
+    for (
+      let turn = 0;
+      turn < 30 && !checkoutRequests.some((request) => request.method === 'POST');
+      turn++
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
 
     const checkoutStart = checkoutRequests.find((request) => request.method === 'POST')
+    assert.ok(
+      checkoutStart,
+      `QR checkout did not start: ${JSON.stringify({
+        checkoutRequests,
+        purchaseOfferSelections,
+        checkoutOpens,
+        visible: allNodes()
+          .map((node) => ({
+            type: node.type,
+            text: node.text,
+            label: node.props?.['data-label'],
+            class: node.props?.class,
+          }))
+          .filter((node) => node.text || node.label),
+      })}`,
+    )
     assert.deepEqual(
       { method: checkoutStart.method, url: checkoutStart.url },
       { method: 'POST', url: '/api/v1/templates/7/checkout/attempts' },

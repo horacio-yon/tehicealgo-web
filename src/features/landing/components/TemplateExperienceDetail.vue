@@ -66,6 +66,7 @@ const validatingOffer = ref(false)
 const offersLoading = ref(false)
 const purchaseOptionsError = ref(false)
 const allOffers = ref([])
+const confirmedQuoteContext = ref(null)
 const selectedAddonsByPrice = ref({})
 const individualProducts = ref([])
 const individualProductsStatus = ref('idle')
@@ -74,9 +75,32 @@ const individualProductsById = computed(
   () => new Map(individualProducts.value.map((product) => [Number(product.id), product])),
 )
 const commercial = useCommercialCurrencyStore()
-const listingPrice = computed(() => commercialPrice(allOffers.value, commercial.currency))
-const offers = computed(() =>
-  allOffers.value.filter((offer) => offer.currency === commercial.currency),
+const quoteSelectionConfirmed = computed(() => {
+  const quote = confirmedQuoteContext.value
+  if (!quote || purchaseOptionsError.value) return false
+  if (String(quote.currency).toUpperCase() !== String(commercial.currency).toUpperCase())
+    return false
+  if (String(quote.locale).toLowerCase() !== String(locale.value).toLowerCase()) return false
+  const currentPrice = (props.template.prices || []).find(
+    (price) => String(price.currency).toUpperCase() === String(commercial.currency).toUpperCase(),
+  )
+  if (Number(currentPrice?.id) !== Number(quote.templatePriceId)) return false
+  const selected = selectedAddonsByPrice.value[quote.selectedOfferPriceId] || []
+  return (
+    JSON.stringify([...selected].map(Number).sort((a, b) => a - b)) ===
+    JSON.stringify(quote.selectedAddonProductIds)
+  )
+})
+const offers = computed(() => {
+  if (!quoteSelectionConfirmed.value) return []
+  return allOffers.value.filter(
+    (offer) =>
+      String(offer.currency).toUpperCase() === String(commercial.currency).toUpperCase() &&
+      isConfirmedDurationQuote(offer, selectedAddonIds(offer)),
+  )
+})
+const listingPrice = computed(() =>
+  commercialPrice(quoteSelectionConfirmed.value ? allOffers.value : [], commercial.currency),
 )
 const checkoutBusy = computed(
   () => creatingAttempt.value || openingCheckout.value || validatingOffer.value,
@@ -85,10 +109,7 @@ const paymentOptionsVisible = computed(
   () =>
     paymentExpanded.value ||
     (!inlineCheckoutVisible.value &&
-      (Boolean(offerNotice.value) ||
-        purchaseState.value !== 'idle' ||
-        offersLoading.value ||
-        purchaseOptionsError.value)),
+      (Boolean(offerNotice.value) || purchaseState.value !== 'idle')),
 )
 const confirmedPurchase = computed(
   () =>
@@ -200,6 +221,7 @@ function invalidateContext() {
   purchaseAttempt.value = null
   activePurchasePriceId.value = null
   allOffers.value = []
+  confirmedQuoteContext.value = null
   purchaseOptionsError.value = false
   selectedAddonsByPrice.value = {}
   offersLoading.value = false
@@ -419,7 +441,12 @@ function prepareDurationSelection(currency = commercial.currency) {
     [priceId]: selectedAddonProductIds,
   }
 
-  return { currency: String(currency).toUpperCase(), selectedAddonProductIds }
+  return {
+    currency: String(currency).toUpperCase(),
+    templatePriceId: priceId,
+    selectedOfferPriceId: priceId,
+    selectedAddonProductIds,
+  }
 }
 
 function isConfirmedDurationQuote(offer, selectedProductIds = selectedAddonIds(offer)) {
@@ -533,8 +560,15 @@ function toggleAddon(offer, productId, checked) {
     ...selectedAddonsByPrice.value,
     [priceId]: selectedAddonProductIds,
   }
+  const catalogPriceId = Number(
+    (props.template.prices || []).find(
+      (price) => String(price.currency).toUpperCase() === String(offer.currency).toUpperCase(),
+    )?.id,
+  )
   void refreshPurchaseOffers(captureContext(), {
     currency: offer.currency,
+    templatePriceId: catalogPriceId || priceId,
+    selectedOfferPriceId: priceId,
     selectedAddonProductIds,
   }).catch(() => {})
 }
@@ -1296,11 +1330,16 @@ async function startQr(offer) {
   await submitAttempt(confirmedOffer, 'qr', null, context)
 }
 
-async function refreshPurchaseOffers(context = captureContext(), selection = null) {
+async function refreshPurchaseOffers(
+  context = captureContext(),
+  selection = null,
+  { preserveConfirmedQuote = false } = {},
+) {
   if (!isCurrentContext(context)) return null
   const request = ++offerSequence
   offersLoading.value = true
   purchaseOptionsError.value = false
+  if (!preserveConfirmedQuote) confirmedQuoteContext.value = null
   try {
     if (
       individualProductsStatus.value !== 'ready' ||
@@ -1318,7 +1357,10 @@ async function refreshPurchaseOffers(context = captureContext(), selection = nul
       ? result.data.purchase_offers
       : []
     const selectedCurrencyOffer = quotedOffers.find(
-      (offer) => String(offer.currency).toUpperCase() === confirmedSelection.currency,
+      (offer) =>
+        String(offer.currency).toUpperCase() === confirmedSelection.currency &&
+        Number(offer.template_price_id) ===
+          Number(confirmedSelection.selectedOfferPriceId || confirmedSelection.templatePriceId),
     )
     if (
       !isConfirmedDurationQuote(selectedCurrencyOffer, confirmedSelection.selectedAddonProductIds)
@@ -1326,10 +1368,22 @@ async function refreshPurchaseOffers(context = captureContext(), selection = nul
       throw new Error('The selected page duration price could not be confirmed.')
     }
     allOffers.value = quotedOffers
+    confirmedQuoteContext.value = {
+      currency: confirmedSelection.currency,
+      locale: String(locale.value).toLowerCase(),
+      templatePriceId: Number(confirmedSelection.templatePriceId),
+      selectedOfferPriceId: Number(
+        confirmedSelection.selectedOfferPriceId || confirmedSelection.templatePriceId,
+      ),
+      selectedAddonProductIds: [...confirmedSelection.selectedAddonProductIds]
+        .map(Number)
+        .sort((left, right) => left - right),
+    }
     return allOffers.value
   } catch (failure) {
     if (isCurrentContext(context) && request === offerSequence) {
       allOffers.value = []
+      confirmedQuoteContext.value = null
       purchaseOptionsError.value = true
     }
     throw failure
@@ -1382,10 +1436,27 @@ async function confirmCurrentOffer(displayedOffer, context = captureContext()) {
   try {
     const previousVersion = displayedOffer.offer_version
     const selectedAddonProductIds = selectedAddonIds(displayedOffer)
-    const currentOffers = await refreshPurchaseOffers(context, {
-      currency: displayedOffer.currency,
-      selectedAddonProductIds,
-    })
+    const catalogPriceId = Number(
+      (props.template.prices || []).find(
+        (price) =>
+          String(price.currency).toUpperCase() === String(displayedOffer.currency).toUpperCase(),
+      )?.id,
+    )
+    const offerPriceId = Number(displayedOffer.template_price_id)
+    selectedAddonsByPrice.value = {
+      ...selectedAddonsByPrice.value,
+      [offerPriceId]: selectedAddonProductIds,
+    }
+    const currentOffers = await refreshPurchaseOffers(
+      context,
+      {
+        currency: displayedOffer.currency,
+        templatePriceId: catalogPriceId || offerPriceId,
+        selectedOfferPriceId: offerPriceId,
+        selectedAddonProductIds,
+      },
+      { preserveConfirmedQuote: true },
+    )
     if (!isCurrentContext(context) || !currentOffers) return null
     const currentOffer = currentOffers.find(
       (candidate) =>
@@ -1734,6 +1805,29 @@ watch(
                   displayPrice(singleOffer || lowestOffer)
                 }}</strong>
               </div>
+              <Message
+                v-if="purchaseOptionsError && !paymentOptionsVisible"
+                severity="error"
+                :closable="false"
+                role="alert"
+              >
+                <span>{{ t('gift.detail.quoteFailed') }}</span>
+                <Button
+                  :label="t('Try again')"
+                  icon="pi pi-refresh"
+                  text
+                  :disabled="offersLoading"
+                  @click="retryPurchaseOptions"
+                />
+              </Message>
+              <Message
+                v-else-if="offersLoading && !offers.length && !paymentOptionsVisible"
+                severity="secondary"
+                :closable="false"
+                role="status"
+              >
+                {{ t('gift.detail.quoteLoading') }}
+              </Message>
               <AlternateCurrencyButton
                 v-if="!offers.length && listingPrice.alternate"
                 :currency="listingPrice.alternate"
@@ -1891,14 +1985,8 @@ watch(
                 :loading="creating"
                 @click="createGift"
               />
-              <p v-else class="experience-offer-note" :role="offersLoading ? 'status' : undefined">
-                {{
-                  t(
-                    offersLoading
-                      ? 'Loading template experience...'
-                      : 'gift.detail.offerUnavailable',
-                  )
-                }}
+              <p v-else-if="!offersLoading && !purchaseOptionsError" class="experience-offer-note">
+                {{ t('gift.detail.offerUnavailable') }}
               </p>
             </template>
           </div>
@@ -2003,8 +2091,17 @@ watch(
                 @click="openOrder()"
               />
             </Message>
-            <h2 v-if="!purchaseOptionsError" id="individual-license-title">
-              {{ t('gift.detail.choosePayment') }}
+            <h2
+              v-if="quoteSelectionConfirmed && offers.length && !purchaseOptionsError"
+              id="individual-license-title"
+            >
+              {{
+                t(
+                  inlineCheckoutVisible
+                    ? 'gift.detail.configurePurchase'
+                    : 'gift.detail.choosePayment',
+                )
+              }}
             </h2>
             <div v-if="offers.length" class="individual-license-list">
               <Card
@@ -2345,7 +2442,12 @@ watch(
                 </template>
               </Card>
             </div>
-            <Message v-if="purchaseOptionsError" severity="error" :closable="false" role="alert">
+            <Message
+              v-if="purchaseOptionsError && paymentOptionsVisible"
+              severity="error"
+              :closable="false"
+              role="alert"
+            >
               <span>{{ t('Individual purchase options could not be loaded.') }}</span>
               <Button
                 :label="t('Try again')"
@@ -2356,7 +2458,7 @@ watch(
               />
             </Message>
             <Message
-              v-else-if="offersLoading && !offers.length"
+              v-else-if="offersLoading && !offers.length && paymentOptionsVisible"
               severity="secondary"
               :closable="false"
               role="status"

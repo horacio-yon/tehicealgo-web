@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   hostedOption,
   hostedOptions,
+  hostedStorageKey,
   safeHostedUrl,
   hostedAttemptByIdempotencyKey,
   startHostedAttempt,
@@ -59,6 +60,17 @@ test('hosted options require an explicit backend method and safe sandbox redirec
     safeHostedUrl('https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1', 'paypal'),
     'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1',
   )
+})
+
+test('hosted plan recovery keys isolate plan, price, action and provider while retaining template scope', () => {
+  const plusPurchase = hostedStorageKey(7, 'pass', null, 'plus', 18, 'purchase', 'mercadopago')
+  const plusRenewal = hostedStorageKey(7, 'pass', null, 'plus', 18, 'renew', 'mercadopago')
+  const plusUsd = hostedStorageKey(7, 'pass', null, 'plus', 19, 'purchase', 'mercadopago')
+  const proPurchase = hostedStorageKey(7, 'pass', null, 'pro', 28, 'purchase', 'mercadopago')
+  const plusPayPal = hostedStorageKey(7, 'pass', null, 'plus', 18, 'purchase', 'paypal')
+
+  assert.equal(new Set([plusPurchase, plusRenewal, plusUsd, proPurchase, plusPayPal]).size, 5)
+  assert.equal(hostedStorageKey(7, 'template', 12), 'manage-template.hosted.7.template.12')
 })
 
 test('idempotency-key recovery uses authenticated GET endpoints for passes and owned templates', async () => {
@@ -155,6 +167,37 @@ test('only the confirmed original UUID can release its saved recovery key for an
       terminal_confirmed: true,
     })
     assert.deepEqual(removed, ['manage-template.hosted.1.pass.pass'])
+  } finally {
+    globalThis.sessionStorage = originalStorage
+  }
+})
+
+test('hosted payment return clears the exact confirmed plan recovery key', () => {
+  const originalStorage = globalThis.sessionStorage
+  const key = hostedStorageKey(9, 'pass', null, 'plus', 18, 'purchase', 'mercadopago')
+  const values = new Map([
+    [key, JSON.stringify({ uuid: 'confirmed-plus' })],
+    [
+      hostedStorageKey(9, 'pass', null, 'pro', 28, 'purchase', 'mercadopago'),
+      JSON.stringify({ uuid: 'other-attempt' }),
+    ],
+  ])
+  globalThis.sessionStorage = {
+    getItem: (name) => values.get(name) ?? null,
+    removeItem: (name) => values.delete(name),
+    key: (index) => [...values.keys()][index] ?? null,
+    get length() {
+      return values.size
+    },
+  }
+  try {
+    clearConfirmedHostedAttempt(9, 'pass', {
+      uuid: 'confirmed-plus',
+      status: 'succeeded',
+      terminal_confirmed: true,
+    })
+    assert.equal(values.has(key), false)
+    assert.equal(values.size, 1)
   } finally {
     globalThis.sessionStorage = originalStorage
   }

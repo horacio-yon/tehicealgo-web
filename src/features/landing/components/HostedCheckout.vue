@@ -6,7 +6,11 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
 import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
-import { createCheckoutIdempotencyKey } from '@/shared/services/checkout.js'
+import {
+  createCheckoutIdempotencyKey,
+  formatPlanDisplayName,
+  formatSubscriptionPaidUntil,
+} from '@/shared/services/checkout.js'
 import { formatPrice } from '@/shared/services/catalog.js'
 import {
   hostedAttempt,
@@ -17,17 +21,25 @@ import {
   startHostedAttempt,
   clearConfirmedHostedAttempt,
 } from '@/shared/services/hostedCheckout.js'
+import {
+  planCheckoutAttemptMatches,
+  planCheckoutRecordMatches,
+  readPlanCheckoutRecovery,
+} from '@/shared/services/planCheckoutRecovery.js'
 
 const props = defineProps({
   price: { type: Object, required: true },
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
   planKey: { type: String, default: null },
+  planName: { type: String, default: null },
+  planPriceIds: { type: Array, default: () => [] },
   action: { type: String, default: 'purchase' },
   provider: { type: String, default: null },
   subscriptions: { type: Array, default: () => [] },
   allowed: { type: Boolean, default: true },
   showPurchaseLegalNotice: { type: Boolean, default: true },
+  showRenewalSummary: { type: Boolean, default: true },
   beforeStart: { type: Function, default: null },
   onOfferConflict: { type: Function, default: null },
 })
@@ -38,12 +50,36 @@ const { t, locale } = useLocale()
 const busy = ref(false)
 const error = ref('')
 const manualReviewBlocked = ref(false)
+const recoveryConflict = ref(false)
 const attempt = ref(null)
 const savedRecord = ref(null)
+const activeStorageKey = ref(null)
 const subscriptionLink = ref(null)
 const matchingSubscriptions = computed(() =>
   props.subscriptions.filter((entry) => entry.plan_key === props.planKey),
 )
+const selectedSubscriptionLink = computed(() =>
+  matchingSubscriptions.value.length === 1
+    ? matchingSubscriptions.value[0].logical_subscription_id
+    : subscriptionLink.value,
+)
+const selectedRenewalSubscription = computed(
+  () =>
+    matchingSubscriptions.value.find(
+      (entry) => entry.logical_subscription_id === selectedSubscriptionLink.value,
+    ) || null,
+)
+const renewalSummary = computed(() =>
+  props.action !== 'purchase' && selectedRenewalSubscription.value
+    ? renewalSubscriptionLabel(selectedRenewalSubscription.value)
+    : '',
+)
+function renewalSubscriptionLabel(subscription) {
+  const date = formatSubscriptionPaidUntil(subscription?.paid_until, locale.value)
+  return date
+    ? `${t('Your current plan')} · ${t('Expires {date}', { date })}`
+    : t('Your current plan')
+}
 const option = computed(
   () => hostedOption(props.price, props.provider) || savedRecord.value?.option || null,
 )
@@ -57,12 +93,41 @@ const label = computed(() =>
     ? 'Continue with Mercado Pago'
     : 'Continue with PayPal',
 )
+const buttonLabel = computed(() => {
+  if (props.product === 'pass') {
+    const planName = formatPlanDisplayName(props.planName || props.planKey, locale.value)
+    return t(props.action === 'renew' ? 'Renew {plan}' : 'Get {plan}', { plan: planName })
+  }
+
+  return t(label.value)
+})
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
+const storageProvider = computed(
+  () => props.provider || hostedOption(props.price)?.provider || 'default',
+)
 const context = computed(
   () =>
-    `${auth.user?.id}:${props.product}:${props.templateId}:${priceId.value}:${props.action}:${props.provider || ''}`,
+    `${auth.user?.id}:${props.product}:${props.templateId}:${props.planKey || ''}:${priceId.value}:${props.action}:${storageProvider.value}`,
 )
-const storageKey = computed(() => hostedStorageKey(auth.user?.id, props.product, props.templateId))
+const storageKey = computed(() =>
+  hostedStorageKey(
+    auth.user?.id,
+    props.product,
+    props.templateId,
+    props.planKey,
+    priceId.value,
+    props.action,
+    storageProvider.value,
+  ),
+)
+const legacyStorageKey = computed(() =>
+  hostedStorageKey(auth.user?.id, props.product, props.templateId),
+)
+const storageScopePrefix = computed(() =>
+  props.product === 'pass' && props.planKey
+    ? `manage-template.hosted.${auth.user?.id}.pass.${props.planKey.toLowerCase()}.`
+    : null,
+)
 let generation = 0
 let disposed = false
 const recoveryPending = computed(
@@ -74,6 +139,7 @@ const locked = computed(
     Boolean(attempt.value?.uuid) ||
     recoveryPending.value ||
     manualReviewBlocked.value ||
+    recoveryConflict.value ||
     savedRecord.value?.postMayHaveStarted === true,
 )
 
@@ -87,10 +153,51 @@ function recoveredRecord(record, value) {
     uuid: value.uuid,
     key: value.idempotency_key || record.key,
     priceId: value.price_id || value.template_price_id || record.priceId,
+    planKey: value.plan_key || record.planKey || props.planKey || undefined,
+    action: value.action || record.action || props.action,
     method,
     option: { provider, key: method },
     postMayHaveStarted: false,
   }
+}
+
+function recordMatchesCard(record) {
+  return (
+    props.product !== 'pass' ||
+    !props.planKey ||
+    planCheckoutRecordMatches(record, {
+      planKey: props.planKey,
+      priceId: priceId.value,
+      action: props.action,
+      provider: storageProvider.value,
+    })
+  )
+}
+
+function attemptMatchesCard(value) {
+  return (
+    props.product !== 'pass' ||
+    !props.planKey ||
+    planCheckoutAttemptMatches(value, {
+      planKey: props.planKey,
+      priceId: priceId.value,
+      action: props.action,
+    })
+  )
+}
+
+function acceptAttempt(value, record, keyName) {
+  if (!attemptMatchesCard(value)) {
+    recoveryConflict.value = true
+    attempt.value = null
+    return false
+  }
+  const recovered = recoveredRecord(record, value)
+  sessionStorage.setItem(keyName, JSON.stringify(recovered))
+  savedRecord.value = recovered
+  attempt.value = value
+  clearConfirmedHostedAttempt(auth.user.id, props.product, value, keyName)
+  return true
 }
 
 function confirmed(value) {
@@ -113,7 +220,7 @@ const templatePurchaseState = computed(() => {
 async function check() {
   const current = generation
   const originalContext = context.value
-  const keyName = storageKey.value
+  const keyName = activeStorageKey.value || storageKey.value
   const record = savedRecord.value
   const uuid = attempt.value?.uuid
   if (busy.value) return
@@ -128,11 +235,7 @@ async function check() {
       )
       if (disposed || generation !== current || originalContext !== context.value) return
       if (result?.found === true && result.attempt?.uuid) {
-        const recovered = recoveredRecord(record, result.attempt)
-        sessionStorage.setItem(keyName, JSON.stringify(recovered))
-        savedRecord.value = recovered
-        attempt.value = result.attempt
-        clearConfirmedHostedAttempt(auth.user.id, props.product, result.attempt)
+        acceptAttempt(result.attempt, record, keyName)
       } else if (result?.found === false) {
         const safeToStart = { ...record, postMayHaveStarted: false }
         sessionStorage.setItem(keyName, JSON.stringify(safeToStart))
@@ -143,13 +246,12 @@ async function check() {
     } else {
       const value = await hostedAttempt(props.product, uuid)
       if (!disposed && generation === current && originalContext === context.value) {
-        attempt.value = value
-        clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+        acceptAttempt(value, record, keyName)
       }
     }
   } catch (failure) {
     if (!disposed && generation === current && originalContext === context.value)
-      error.value = failure.message
+      error.value = recoveryConflict.value ? '' : failure.message
   } finally {
     if (!disposed && generation === current && originalContext === context.value) busy.value = false
   }
@@ -159,11 +261,9 @@ async function recoverByKey(record, keyName, current, originalContext) {
   const result = await hostedAttemptByIdempotencyKey(props.product, props.templateId, record.key)
   if (disposed || generation !== current || originalContext !== context.value) return null
   if (result?.found === true && result.attempt?.uuid) {
-    const recovered = recoveredRecord(record, result.attempt)
-    sessionStorage.setItem(keyName, JSON.stringify(recovered))
-    savedRecord.value = recovered
-    attempt.value = result.attempt
-    clearConfirmedHostedAttempt(auth.user.id, props.product, result.attempt)
+    if (!acceptAttempt(result.attempt, record, keyName)) {
+      throw new Error('pricing.paymentRecoveryMismatch')
+    }
     return result
   }
   if (result?.found === false) {
@@ -202,11 +302,15 @@ async function sendHostedStart(record, keyName, current, originalContext) {
     ) {
       throw new Error('The server returned a different checkout attempt.')
     }
+    if (!attemptMatchesCard(value)) {
+      recoveryConflict.value = true
+      throw new Error('pricing.paymentRecoveryMismatch')
+    }
     const saved = recoveredRecord(record, value)
     sessionStorage.setItem(keyName, JSON.stringify(saved))
     savedRecord.value = saved
     attempt.value = value
-    clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+    clearConfirmedHostedAttempt(auth.user.id, props.product, value, keyName)
   } catch (failure) {
     if (disposed || generation !== current || originalContext !== context.value) return
     if (failure.status === 409 && failure.data?.manual_review_required === true) {
@@ -229,7 +333,7 @@ async function sendHostedStart(record, keyName, current, originalContext) {
       // Keep the uncertain marker so neither this screen nor a reload can send again.
     }
     if (!disposed && generation === current && originalContext === context.value)
-      error.value = failure.message
+      error.value = recoveryConflict.value ? '' : failure.message
   }
 }
 
@@ -240,25 +344,31 @@ async function start() {
     !option.value ||
     busy.value ||
     manualReviewBlocked.value ||
+    recoveryConflict.value ||
     !props.allowed ||
-    (props.action !== 'purchase' && !subscriptionLink.value && !savedRecord.value)
+    (props.action !== 'purchase' && !selectedSubscriptionLink.value && !savedRecord.value)
   )
     return
   if (attempt.value?.uuid) return check()
   const current = generation
   const originalContext = context.value
-  const keyName = storageKey.value
+  const keyName = activeStorageKey.value || storageKey.value
   emit('starting')
   busy.value = true
   error.value = ''
   try {
     const saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
+    if (saved && !recordMatchesCard(saved)) {
+      recoveryConflict.value = true
+      return
+    }
     let record = saved || {
       priceId: priceId.value,
+      planKey: props.planKey || undefined,
       method: option.value.key,
       key: createCheckoutIdempotencyKey(),
       action: props.action,
-      subscriptionLink: subscriptionLink.value,
+      subscriptionLink: selectedSubscriptionLink.value,
       option: option.value,
       offerVersion: props.price.offer_version,
       selectedAddonProductIds: props.price.selected_addon_product_ids || [],
@@ -266,8 +376,7 @@ async function start() {
     if (record.uuid) {
       const value = await hostedAttempt(props.product, record.uuid)
       if (disposed || generation !== current || originalContext !== context.value) return
-      attempt.value = value
-      clearConfirmedHostedAttempt(auth.user.id, props.product, value)
+      acceptAttempt(value, record, keyName)
       return
     }
     if (record.postMayHaveStarted) {
@@ -288,6 +397,7 @@ async function start() {
       record = {
         ...record,
         priceId: priceId.value,
+        planKey: props.planKey || undefined,
         method: method.key,
         option: method,
         key: sameQuote || !saved ? record.key : createCheckoutIdempotencyKey(),
@@ -300,18 +410,19 @@ async function start() {
         record.offerVersion === props.price.offer_version &&
         record.method === option.value.key &&
         record.action === props.action &&
-        record.subscriptionLink === subscriptionLink.value &&
+        record.subscriptionLink === selectedSubscriptionLink.value &&
         JSON.stringify(record.selectedAddonProductIds || []) ===
           JSON.stringify(props.price.selected_addon_product_ids || [])
       if (!sameQuote) {
         record = {
           priceId: priceId.value,
+          planKey: props.planKey || undefined,
           offerVersion: props.price.offer_version,
           method: option.value.key,
           option: option.value,
           key: createCheckoutIdempotencyKey(),
           action: props.action,
-          subscriptionLink: subscriptionLink.value,
+          subscriptionLink: selectedSubscriptionLink.value,
           selectedAddonProductIds: props.price.selected_addon_product_ids || [],
         }
       }
@@ -332,7 +443,7 @@ async function retryHostedStart() {
   if (!record?.key || record.uuid !== attempt.value.uuid) return
   const current = generation
   const originalContext = context.value
-  const keyName = storageKey.value
+  const keyName = activeStorageKey.value || storageKey.value
   busy.value = true
   error.value = ''
   try {
@@ -348,8 +459,10 @@ watch(
     generation++
     attempt.value = null
     savedRecord.value = null
+    activeStorageKey.value = null
     error.value = ''
     manualReviewBlocked.value = false
+    recoveryConflict.value = false
     busy.value = false
     subscriptionLink.value =
       matchingSubscriptions.value.length === 1
@@ -357,7 +470,34 @@ watch(
         : null
     if (!auth.user) return
     try {
-      const saved = JSON.parse(sessionStorage.getItem(storageKey.value) || 'null')
+      let saved
+      let keyName = storageKey.value
+      if (props.product === 'pass' && props.planKey) {
+        const recovery = readPlanCheckoutRecovery({
+          storage: sessionStorage,
+          scopedKey: storageKey.value,
+          legacyKey: legacyStorageKey.value,
+          scopePrefix: storageScopePrefix.value,
+          planKey: props.planKey,
+          planPriceIds: props.planPriceIds,
+          priceId: priceId.value,
+          action: props.action,
+          provider: storageProvider.value,
+        })
+        if (recovery.blocked) {
+          recoveryConflict.value = true
+          return
+        }
+        keyName = recovery.storageKey || storageKey.value
+        saved = recovery.record
+      } else {
+        saved = JSON.parse(sessionStorage.getItem(keyName) || 'null')
+      }
+      activeStorageKey.value = keyName
+      if (saved && !recordMatchesCard(saved)) {
+        recoveryConflict.value = true
+        return
+      }
       if (saved) savedRecord.value = saved
       if (saved?.uuid) {
         attempt.value = { uuid: saved.uuid }
@@ -385,7 +525,7 @@ onBeforeUnmount(() => {
     <strong v-if="attempt?.amount_minor && !templatePurchase">{{
       formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US')
     }}</strong>
-    <label v-if="action !== 'purchase'">
+    <label v-if="action !== 'purchase' && matchingSubscriptions.length > 1">
       {{ t('Choose a subscription to renew.') }}
       <select v-model="subscriptionLink" :disabled="busy || Boolean(attempt)">
         <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
@@ -394,10 +534,14 @@ onBeforeUnmount(() => {
           :key="link.logical_subscription_id"
           :value="link.logical_subscription_id"
         >
-          {{ link.logical_subscription_id }}
+          {{ renewalSubscriptionLabel(link) }}
         </option>
       </select>
     </label>
+    <p v-if="showRenewalSummary && renewalSummary" class="renewal-current-plan">
+      <i class="pi pi-calendar" aria-hidden="true"></i>
+      <span>{{ renewalSummary }}</span>
+    </p>
     <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
     <div
       :key="templatePurchase ? templatePurchaseState : 'shared-checkout-state'"
@@ -461,7 +605,7 @@ onBeforeUnmount(() => {
             v-if="approvalUrl"
             as="a"
             :href="approvalUrl"
-            :label="t(label)"
+            :label="buttonLabel"
             icon="pi pi-arrow-up-right"
             icon-pos="right"
             :class="
@@ -486,6 +630,9 @@ onBeforeUnmount(() => {
       <Message v-else-if="manualReviewBlocked" severity="warn" :closable="false" role="status">
         {{ t('This payment needs manual review before access can be granted.') }}
       </Message>
+      <Message v-else-if="recoveryConflict" severity="warn" :closable="false" role="status">
+        {{ t('pricing.paymentRecoveryMismatch') }}
+      </Message>
       <template v-else-if="recoveryPending && !busy">
         <Message severity="info" :closable="false" role="status">
           {{
@@ -502,9 +649,11 @@ onBeforeUnmount(() => {
       </template>
       <Button
         v-else-if="product !== 'template' || beforeStart"
-        :label="t(label)"
+        :label="buttonLabel"
         :loading="busy"
-        :disabled="busy || !allowed || (action !== 'purchase' && !subscriptionLink && !savedRecord)"
+        :disabled="
+          busy || !allowed || (action !== 'purchase' && !selectedSubscriptionLink && !savedRecord)
+        "
         @click="start"
       />
     </div>
@@ -527,6 +676,20 @@ onBeforeUnmount(() => {
 .hosted-checkout__state-content,
 .hosted-checkout__action-group {
   display: contents;
+}
+.renewal-current-plan {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--public-muted, inherit);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.renewal-current-plan i {
+  flex: 0 0 auto;
+  color: var(--public-accent, currentColor);
+  font-size: 12px;
 }
 .hosted-checkout__template-action {
   display: flex;
