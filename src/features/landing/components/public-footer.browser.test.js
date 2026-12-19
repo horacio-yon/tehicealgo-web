@@ -61,9 +61,9 @@ async function openFooter(context, destinations = {}) {
       const nativeFetch = window.fetch.bind(window);
       window.fetch = (request, ...options) => {
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
-        if (path === '/api/v1/auth/me')
+        if (path === '/api/v1/account/me')
           return Promise.resolve(Response.json({ message: 'Unauthenticated.' }, { status: 401 }));
-        if (path === '/api/v1/plans/availability')
+        if (path === '/api/v1/public/plans/availability')
           return Promise.resolve(Response.json({ available: true }));
         if (path.startsWith('/api/v1/'))
           return Promise.resolve(Response.json({ data: [] }));

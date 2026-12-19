@@ -24,7 +24,7 @@ test('loads a paginated user notification feed without caching', async () => {
 
   const result = await paymentNotificationService.list({ page: 2, perPage: 5 })
 
-  assert.equal(request.path, '/api/v1/notifications?page=2&per_page=5')
+  assert.equal(request.path, '/api/v1/account/notifications?page=2&per_page=5')
   assert.equal(request.options.cache, 'no-store')
   assert.equal(request.options.headers['Accept-Language'], 'en')
   assert.equal(result.unread_count, 2)

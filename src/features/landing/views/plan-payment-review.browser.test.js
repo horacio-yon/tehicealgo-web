@@ -51,13 +51,13 @@ test(
             status, headers: { 'Content-Type': 'application/json' },
           }));
           if (path === '/sanctum/csrf-cookie') return Promise.resolve(new Response(null, { status: 204 }));
-          if (path === '/api/v1/auth/me') return response({ data: {
+          if (path === '/api/v1/account/me') return response({ data: {
             id: ${userId}, name: 'Buyer', email: 'buyer@example.test', permissions: {}, roles: ['user'],
           } });
-          if (path === '/api/v1/plans/availability') return response({ available: true });
-          if (path === '/api/v1/plans') return response({ data: plans });
-          if (path === '/api/v1/checkout/subscription-options') return response({ subscriptions: [] });
-          if (path === '/api/v1/checkout/attempts/${attemptUuid}') {
+          if (path === '/api/v1/public/plans/availability') return response({ available: true });
+          if (path === '/api/v1/public/plans') return response({ data: plans });
+          if (path === '/api/v1/account/checkout/subscription-options') return response({ subscriptions: [] });
+          if (path === '/api/v1/account/checkout/attempts/${attemptUuid}') {
             window.__attemptGets++;
             return response({
               uuid: '${attemptUuid}', price_id: 18, plan_key: 'plus', action: 'purchase',

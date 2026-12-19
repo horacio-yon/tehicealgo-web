@@ -119,7 +119,7 @@ export function checkoutPayload(
 }
 
 export function checkoutSubscriptionOptions() {
-  return api('/api/v1/checkout/subscription-options')
+  return api('/api/v1/account/checkout/subscription-options')
 }
 
 const subscriptionOperations = new Set([
@@ -144,7 +144,7 @@ export function checkoutServiceCreateSubscriptionQuote({
   if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
     throw new TypeError('A current plan offer confirmation is required.')
 
-  return api('/api/v1/checkout/subscription-quotes', {
+  return api('/api/v1/account/checkout/subscription-quotes', {
     method: 'POST',
     body: {
       price_id: Number(priceId),
@@ -190,7 +190,7 @@ export function checkoutServiceCloseIdempotencyKey(idempotencyKey) {
     throw new TypeError('A valid payment idempotency key is required.')
   }
 
-  return api('/api/v1/checkout/attempts/close-key', {
+  return api('/api/v1/account/checkout/attempts/close-key', {
     method: 'POST',
     body: { idempotency_key: idempotencyKey },
   })
@@ -221,7 +221,7 @@ export function checkoutActionForPlan(planKey, options) {
 }
 
 export function checkoutServiceStart(payload) {
-  return api('/api/v1/checkout/attempts', { method: 'POST', body: payload })
+  return api('/api/v1/account/checkout/attempts', { method: 'POST', body: payload })
 }
 
 export function checkoutServiceAttempt(uuid) {
@@ -229,7 +229,7 @@ export function checkoutServiceAttempt(uuid) {
     throw new TypeError('A valid payment attempt UUID is required.')
   }
 
-  return api(`/api/v1/checkout/attempts/${encodeURIComponent(uuid)}`)
+  return api(`/api/v1/account/checkout/attempts/${encodeURIComponent(uuid)}`)
 }
 
 export function checkoutServiceAttemptByIdempotencyKey(idempotencyKey) {
@@ -242,7 +242,7 @@ export function checkoutServiceAttemptByIdempotencyKey(idempotencyKey) {
   }
 
   const query = new URLSearchParams({ idempotency_key: idempotencyKey })
-  return api(`/api/v1/checkout/attempts/by-idempotency-key?${query}`)
+  return api(`/api/v1/account/checkout/attempts/by-idempotency-key?${query}`)
 }
 
 export function templateCheckoutMethodAvailable(offer, method) {
@@ -311,7 +311,7 @@ export function templateCheckoutPayload(
 export function checkoutTemplateStart(templateId, payload) {
   if (!Number.isSafeInteger(Number(templateId)) || Number(templateId) < 1)
     throw new TypeError('A valid template is required.')
-  return api(`/api/v1/templates/${Number(templateId)}/checkout/attempts`, {
+  return api(`/api/v1/account/templates/${Number(templateId)}/checkout/attempts`, {
     method: 'POST',
     body: payload,
   })
@@ -320,7 +320,7 @@ export function checkoutTemplateStart(templateId, payload) {
 export function checkoutTemplateAttempt(uuid) {
   if (typeof uuid !== 'string' || !/^[0-9a-f-]{36}$/i.test(uuid))
     throw new TypeError('A valid template payment attempt UUID is required.')
-  return api(`/api/v1/template-checkout/attempts/${encodeURIComponent(uuid)}`)
+  return api(`/api/v1/account/template-checkout/attempts/${encodeURIComponent(uuid)}`)
 }
 
 export function templateCheckoutAttemptStorageKey(userId, templateId) {

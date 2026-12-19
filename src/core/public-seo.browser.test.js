@@ -29,7 +29,7 @@ test(
         window.fetch = (request, ...options) => {
           const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname
           if (!path.startsWith('/api/v1/')) return nativeFetch(request, ...options)
-          if (path === '/api/v1/auth/me') return Promise.resolve(Response.json({ data: null }))
+          if (path === '/api/v1/account/me') return Promise.resolve(Response.json({ data: null }))
           if (path.endsWith('/plans/availability')) return Promise.resolve(Response.json({ available: true }))
           return Promise.resolve(Response.json({ data: [], meta: { total: 0 } }))
         }

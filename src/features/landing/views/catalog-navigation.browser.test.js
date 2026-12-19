@@ -15,9 +15,9 @@ let offer
 let paidPlan
 let expectedOfferPrice = ''
 
-const localCatalogResponse = await fetch('http://127.0.0.1:8000/api/v1/templates?per_page=1').catch(
-  () => null,
-)
+const localCatalogResponse = await fetch(
+  'http://127.0.0.1:8000/api/v1/public/templates?per_page=1',
+).catch(() => null)
 
 if (!localCatalogResponse?.ok) {
   skipReason = 'A local Laravel catalog is needed for this browser check.'
@@ -28,8 +28,8 @@ if (!localCatalogResponse?.ok) {
     skipReason = 'The local Laravel catalog has no published template.'
   } else {
     const [productsResponse, plansResponse] = await Promise.all([
-      fetch('http://127.0.0.1:8000/api/v1/individual-products?locale=es'),
-      fetch('http://127.0.0.1:8000/api/v1/plans?locale=es'),
+      fetch('http://127.0.0.1:8000/api/v1/public/individual-products?locale=es'),
+      fetch('http://127.0.0.1:8000/api/v1/public/plans?locale=es'),
     ])
     if (!productsResponse.ok || !plansResponse.ok) {
       skipReason = 'The local Laravel experience and plan catalogs are needed for this check.'
@@ -49,7 +49,7 @@ if (!localCatalogResponse?.ok) {
       } else {
         const selectedCurrency = String(templatePrice.currency).toUpperCase()
         const offerUrl = new URL(
-          `http://127.0.0.1:8000/api/v1/templates/${encodeURIComponent(template.slug)}/purchase-offers`,
+          `http://127.0.0.1:8000/api/v1/public/templates/${encodeURIComponent(template.slug)}/purchase-offers`,
         )
         offerUrl.searchParams.set('selected_currency', selectedCurrency)
         offerUrl.searchParams.append('selected_addon_product_ids[]', String(selectedDuration.id))
@@ -290,7 +290,7 @@ test(
           if (/\\/api\\/v1\\/templates\\/[^/]+$/.test(url.pathname)) {
             return new Promise((resolve) => setTimeout(() => resolve(catalogNativeFetch(request, ...options)), 1000));
           }
-          if (url.pathname === '/api/v1/templates' && url.searchParams.has('q')) {
+          if (url.pathname === '/api/v1/public/templates' && url.searchParams.has('q')) {
             const query = url.searchParams.get('q');
             window.catalogSearchRequests.push(query);
             if (query === '__ux01_search_a__' || query === '__older_search__') {
@@ -425,7 +425,7 @@ test(
     )
     assert.ok(collectionPresentation.categoryChips.includes('landing-pages'))
     const landingCategory = (
-      await (await fetch('http://127.0.0.1:8000/api/v1/categories?per_page=48')).json()
+      await (await fetch('http://127.0.0.1:8000/api/v1/public/categories?per_page=48')).json()
     ).data.find((category) => category.slug === 'landing-pages')
     assert.ok(
       collectionPresentation.categoryLabels.includes(

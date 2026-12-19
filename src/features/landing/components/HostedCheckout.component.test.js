@@ -65,7 +65,7 @@ test('a captured hosted payment awaiting access review stays recoverable and loc
     },
   }
   globalThis.fetch = async (url) => {
-    if (url === '/api/v1/checkout/attempts/' + uuid) {
+    if (url === '/api/v1/account/checkout/attempts/' + uuid) {
       return new Response(
         JSON.stringify({
           uuid,
@@ -150,7 +150,7 @@ for (const change of ['user', 'template']) {
     }
     globalThis.fetch = async (url) => {
       if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-      if (url === '/api/v1/templates/7/checkout/attempts')
+      if (url === '/api/v1/account/templates/7/checkout/attempts')
         return new Promise((resolve) => {
           release = resolve
         })
@@ -225,7 +225,7 @@ test('reload recovers the saved pending UUID after the active catalog price chan
   globalThis.sessionStorage = { getItem: () => JSON.stringify(record), setItem() {} }
   globalThis.fetch = async (url, options = {}) => {
     assert.equal(options.method, 'GET')
-    assert.equal(url, `/api/v1/template-checkout/attempts/${uuid}`)
+    assert.equal(url, `/api/v1/account/template-checkout/attempts/${uuid}`)
     gets++
     return new Response(
       JSON.stringify({
@@ -302,7 +302,7 @@ test('hosted renewal uses the account timeline without a selector or period ID',
   }
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       const body = JSON.parse(options.body)
       postedBodies.push(body)
       return new Response(
@@ -483,7 +483,7 @@ test('a scheduled fallback plan change is saved and recovered after reload for h
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       const body = JSON.parse(options.body)
       postedBodies.push(body)
       return new Response(JSON.stringify(attempt(body.idempotency_key)), {
@@ -491,7 +491,7 @@ test('a scheduled fallback plan change is saved and recovered after reload for h
         headers: { 'Content-Type': 'application/json' },
       })
     }
-    if (url === `/api/v1/checkout/attempts/${uuid}`)
+    if (url === `/api/v1/account/checkout/attempts/${uuid}`)
       return new Response(JSON.stringify(attempt(JSON.parse(values.get(effectiveKey)).key)), {
         headers: { 'Content-Type': 'application/json' },
       })
@@ -532,7 +532,8 @@ test('a scheduled fallback plan change is saved and recovered after reload for h
       await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
     assert.equal(
-      requests.filter((request) => request.url === `/api/v1/checkout/attempts/${uuid}`).length,
+      requests.filter((request) => request.url === `/api/v1/account/checkout/attempts/${uuid}`)
+        .length,
       1,
       'the saved effective action recovers its existing attempt after reload',
     )
@@ -579,7 +580,7 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === `/api/v1/template-checkout/attempts/${uuid}`)
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`)
       return new Response(
         JSON.stringify({
           uuid,
@@ -593,7 +594,7 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
         }),
         { headers: { 'Content-Type': 'application/json' } },
       )
-    if (url === '/api/v1/templates/7/checkout/attempts') {
+    if (url === '/api/v1/account/templates/7/checkout/attempts') {
       assert.equal(options.method, 'POST')
       assert.deepEqual(JSON.parse(options.body), {
         template_price_id: 9,
@@ -677,7 +678,7 @@ test('an active Mercado Pago add-on attempt shows one continuation and cannot st
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/templates/7/checkout/attempts') {
+    if (url === '/api/v1/account/templates/7/checkout/attempts') {
       return new Response(
         JSON.stringify({
           uuid,
@@ -697,7 +698,7 @@ test('an active Mercado Pago add-on attempt shows one continuation and cannot st
         { status: 201, headers: { 'Content-Type': 'application/json' } },
       )
     }
-    if (url === `/api/v1/template-checkout/attempts/${uuid}`) {
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`) {
       return new Response(
         JSON.stringify({
           uuid,
@@ -792,7 +793,7 @@ test('an active Mercado Pago add-on attempt shows one continuation and cannot st
     assert.equal(
       requests.filter(
         ({ url, options }) =>
-          url === '/api/v1/templates/7/checkout/attempts' && options.method === 'POST',
+          url === '/api/v1/account/templates/7/checkout/attempts' && options.method === 'POST',
       ).length,
       1,
       'checking the active attempt must not create another attempt',
@@ -822,7 +823,7 @@ test('an active normal template purchase shows one Mercado Pago continuation and
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/templates/7/checkout/attempts') {
+    if (url === '/api/v1/account/templates/7/checkout/attempts') {
       return new Response(
         JSON.stringify({
           uuid,
@@ -840,7 +841,7 @@ test('an active normal template purchase shows one Mercado Pago continuation and
         { status: 201, headers: { 'Content-Type': 'application/json' } },
       )
     }
-    if (url === `/api/v1/template-checkout/attempts/${uuid}`) {
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`) {
       return new Response(
         JSON.stringify({
           uuid,
@@ -927,7 +928,7 @@ test('an active normal template purchase shows one Mercado Pago continuation and
     assert.equal(
       requests.filter(
         ({ url, options }) =>
-          url === '/api/v1/templates/7/checkout/attempts' && options.method === 'POST',
+          url === '/api/v1/account/templates/7/checkout/attempts' && options.method === 'POST',
       ).length,
       1,
     )
@@ -968,7 +969,7 @@ test('reload after an uncertain POST only permits GET status recovery, never ano
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     assert.equal(options.method || 'GET', 'GET')
-    assert.equal(url, `/api/v1/template-checkout/attempts/${uuid}`)
+    assert.equal(url, `/api/v1/account/template-checkout/attempts/${uuid}`)
     return new Response(
       JSON.stringify({
         uuid,
@@ -1031,9 +1032,9 @@ test('a lost order response is recovered by the original key and survives reload
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/templates/7/checkout/attempts')
+    if (url === '/api/v1/account/templates/7/checkout/attempts')
       throw new TypeError('Connection lost after request send')
-    if (url.startsWith('/api/v1/templates/7/checkout/attempts/by-idempotency-key?')) {
+    if (url.startsWith('/api/v1/account/templates/7/checkout/attempts/by-idempotency-key?')) {
       assert.equal(options.method || 'GET', 'GET')
       return new Response(
         JSON.stringify({
@@ -1043,8 +1044,9 @@ test('a lost order response is recovered by the original key and survives reload
             template_id: 7,
             template_price_id: 9,
             idempotency_key: JSON.parse(
-              requests.find((request) => request.url === '/api/v1/templates/7/checkout/attempts')
-                .options.body,
+              requests.find(
+                (request) => request.url === '/api/v1/account/templates/7/checkout/attempts',
+              ).options.body,
             ).idempotency_key,
             status: 'pending',
             amount_minor: 1000,
@@ -1056,7 +1058,7 @@ test('a lost order response is recovered by the original key and survives reload
         { headers: { 'Content-Type': 'application/json' } },
       )
     }
-    if (url === `/api/v1/template-checkout/attempts/${uuid}`)
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`)
       return new Response(
         JSON.stringify({
           uuid,
@@ -1089,18 +1091,20 @@ test('a lost order response is recovered by the original key and survives reload
     )
       await new Promise((resolve) => setTimeout(resolve, 0))
     const saved = JSON.parse(values.get('manage-template.hosted.1.template.7'))
-    const postRequest = requests.find(({ url }) => url === '/api/v1/templates/7/checkout/attempts')
+    const postRequest = requests.find(
+      ({ url }) => url === '/api/v1/account/templates/7/checkout/attempts',
+    )
     const originalKey = JSON.parse(postRequest.options.body).idempotency_key
     assert.equal(saved.uuid, uuid)
     assert.equal(saved.key, originalKey)
     assert.equal(saved.postMayHaveStarted, false)
     assert.equal(
-      requests.filter(({ url }) => url === '/api/v1/templates/7/checkout/attempts').length,
+      requests.filter(({ url }) => url === '/api/v1/account/templates/7/checkout/attempts').length,
       1,
     )
     assert.equal(
       requests.filter(({ url }) => {
-        if (!url.startsWith('/api/v1/templates/7/checkout/attempts/by-idempotency-key?'))
+        if (!url.startsWith('/api/v1/account/templates/7/checkout/attempts/by-idempotency-key?'))
           return false
         return new URLSearchParams(url.split('?')[1]).get('idempotency_key') === originalKey
       }).length,
@@ -1116,12 +1120,12 @@ test('a lost order response is recovered by the original key and survives reload
     for (
       let turn = 0;
       turn < 30 &&
-      !requests.some(({ url }) => url === `/api/v1/template-checkout/attempts/${uuid}`);
+      !requests.some(({ url }) => url === `/api/v1/account/template-checkout/attempts/${uuid}`);
       turn++
     )
       await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(
-      requests.filter(({ url }) => url === '/api/v1/templates/7/checkout/attempts').length,
+      requests.filter(({ url }) => url === '/api/v1/account/templates/7/checkout/attempts').length,
       1,
     )
     assert.equal(

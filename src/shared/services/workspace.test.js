@@ -15,7 +15,7 @@ test('purchase activity accepts a target template filter', async (context) => {
 
   await workspaceService.activity('purchases', 1, '27')
 
-  assert.equal(requestPath, '/api/v1/workspace/purchases?page=1&template_id=27')
+  assert.equal(requestPath, '/api/v1/account/purchases?page=1&template_id=27')
 })
 
 test('loads persistent payment attempts through a read-only workspace request', async (context) => {
@@ -29,7 +29,7 @@ test('loads persistent payment attempts through a read-only workspace request', 
 
   await workspaceService.paymentAttempts()
 
-  assert.equal(requestPath, '/api/v1/workspace/payment-attempts')
+  assert.equal(requestPath, '/api/v1/account/payment-attempts')
   assert.equal(requestOptions.method, 'GET')
   assert.equal(requestOptions.body, undefined)
 })
@@ -41,7 +41,7 @@ test('accepts only capability URLs on the configured isolated preview origin', (
     'javascript:alert(1)',
     'https://attacker.example/preview/' + token + '/index.html',
     'http://user:password@127.0.0.1:8001/preview/' + token + '/index.html',
-    'http://127.0.0.1:8001/api/v1/auth/me',
+    'http://127.0.0.1:8001/api/v1/account/me',
   ])
     assert.throws(() =>
       isolatedPreviewUrl(unsafe, 'http://127.0.0.1:8001', 'http://localhost:5173'),

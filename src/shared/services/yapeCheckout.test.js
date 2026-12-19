@@ -103,7 +103,7 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       source_id: 'yape_tok_87654321',
       consent_to_deferred_change: true,
     })
-    assert.equal(posts[0].url, '/api/v1/checkout/attempts')
+    assert.equal(posts[0].url, '/api/v1/account/checkout/attempts')
     assert.deepEqual(JSON.parse(posts[1].options.body), {
       price_id: 4,
       idempotency_key: 'yape-key-1',
@@ -112,7 +112,7 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       offer_version: 'b'.repeat(64),
       action: 'purchase',
     })
-    assert.equal(posts[2].url, '/api/v1/templates/12/checkout/attempts')
+    assert.equal(posts[2].url, '/api/v1/account/templates/12/checkout/attempts')
     assert.deepEqual(JSON.parse(posts[2].options.body), {
       template_price_id: 8,
       idempotency_key: 'yape-key-2',

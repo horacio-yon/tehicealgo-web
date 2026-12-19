@@ -42,15 +42,15 @@ function installApiFixture(page) {
           document.cookie = 'XSRF-TOKEN=google-link-test; path=/; SameSite=Lax';
           return new Response(null, { status: 204 });
         }
-        if (url.pathname === '/api/v1/auth/me') return Response.json(user);
-        if (url.pathname === '/api/v1/workspace/overview') {
+        if (url.pathname === '/api/v1/account/me') return Response.json(user);
+        if (url.pathname === '/api/v1/account/overview') {
           return Response.json({ data: {
             profile: { plan: 'guest' },
             metrics: { available: 0, customized: 0, purchased: 0, published: 0 },
             capabilities: { checkout: false, customize: true, publish: false, download: false },
           }});
         }
-        if (url.pathname === '/api/v1/auth/google/link') {
+        if (url.pathname === '/api/v1/account/google/link') {
           window.__googleLinkCalls += 1;
           return Response.json(
             window.__googleLinkCalls === 1
@@ -59,10 +59,10 @@ function installApiFixture(page) {
             { status: window.__googleLinkCalls === 1 ? 428 : 200 },
           );
         }
-        if (url.pathname === '/api/v1/auth/google/link/email-code') {
+        if (url.pathname === '/api/v1/account/google/link/email-code') {
           return Response.json({ email_confirmation_required: true, delivery_status: 'sent' }, { status: 202 });
         }
-        if (url.pathname === '/api/v1/auth/google/link/email-code/verify') {
+        if (url.pathname === '/api/v1/account/google/link/email-code/verify') {
           if (window.__otpOutcome === 'expired') {
             return Response.json({ error: 'verification_code_expired' }, { status: 422 });
           }

@@ -287,9 +287,9 @@ test('idempotency-key recovery uses authenticated GET endpoints for passes and o
     assert.deepEqual(
       requests.map(({ url }) => url),
       [
-        '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=same+key',
-        '/api/v1/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=same-key',
-        '/api/v1/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=addon-key&purchase_kind=addon&project_id=123',
+        '/api/v1/account/checkout/attempts/by-idempotency-key?idempotency_key=same+key',
+        '/api/v1/account/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=same-key',
+        '/api/v1/account/templates/7/checkout/attempts/by-idempotency-key?idempotency_key=addon-key&purchase_kind=addon&project_id=123',
       ],
     )
     assert.ok(requests.every(({ options }) => (options.method || 'GET') === 'GET'))

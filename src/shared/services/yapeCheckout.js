@@ -156,8 +156,8 @@ export function startYapeAttempt({
 
   return api(
     product === 'pass'
-      ? '/api/v1/checkout/attempts'
-      : `/api/v1/templates/${Number(templateId)}/checkout/attempts`,
+      ? '/api/v1/account/checkout/attempts'
+      : `/api/v1/account/templates/${Number(templateId)}/checkout/attempts`,
     { method: 'POST', body },
   )
 }

@@ -487,19 +487,19 @@ async function openProjectEditor(
           document.cookie = 'XSRF-TOKEN=preview-test; path=/';
           return Promise.resolve(new Response(null, { status: 204 }));
         }
-        if (url.pathname === '/api/v1/auth/me') return json({ data: {
+        if (url.pathname === '/api/v1/account/me') return json({ data: {
           id: 82, name: 'Cliente', email: 'cliente@example.test', permissions: {}, roles: ['Usuario'],
         }});
-        if (url.pathname === '/api/v1/workspace/overview') return json({ data: {
+        if (url.pathname === '/api/v1/account/overview') return json({ data: {
           profile: { name: 'Cliente', email: 'cliente@example.test', roles: ['Usuario'], plan: 'free' },
           metrics: { available: 0, customized: 1, purchased: 0, published: 0 },
           capabilities: { preview_origin: previewOrigin, checkout: false },
         }});
-        if (url.pathname === '/api/v1/workspace/projects/123' && method === 'GET') return json({
+        if (url.pathname === '/api/v1/account/projects/123' && method === 'GET') return json({
           data: project, has_newer_version: true,
           preview: { url: previewOrigin + '/preview/' + token('a') + '/index.html', expires_at: '2027-01-01T00:00:00Z' },
         });
-        if (url.pathname === '/api/v1/workspace/projects/123/preview' && method === 'POST') {
+        if (url.pathname === '/api/v1/account/projects/123/preview' && method === 'POST') {
           const body = JSON.parse(options.body || '{}');
           window.__upgradeFixture.previewCallTimes.push(performance.now());
           const targetLatest = url.searchParams.get('target') === 'latest';
@@ -513,7 +513,7 @@ async function openProjectEditor(
           }
           return json({ data: { url: previewOrigin + '/preview/' + token('c') + '/index.html' } });
         }
-        if (url.pathname === '/api/v1/workspace/projects/123' && method === 'PUT') {
+        if (url.pathname === '/api/v1/account/projects/123' && method === 'PUT') {
           const body = JSON.parse(options.body || '{}');
           window.__upgradeFixture.saveBodies.push(body);
           project.name = body.name;
@@ -521,7 +521,7 @@ async function openProjectEditor(
           project.last_revision++;
           return json({ data: project });
         }
-        if (url.pathname === '/api/v1/workspace/projects/123/upgrade-version' && method === 'POST') {
+        if (url.pathname === '/api/v1/account/projects/123/upgrade-version' && method === 'POST') {
           const body = JSON.parse(options.body || '{}');
           window.__upgradeFixture.upgradeCalls++;
           window.__upgradeFixture.upgradeBodies.push(body);

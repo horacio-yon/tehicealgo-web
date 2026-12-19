@@ -148,7 +148,7 @@ test('Yape checkout renders only when backend offers Mercado Pago Yape and submi
   }
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       postedBodies.push(JSON.parse(options.body))
       return new Response(
         JSON.stringify({
@@ -257,7 +257,7 @@ test('a captured Yape payment awaiting access review retains recovery and blocks
   }
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       const body = JSON.parse(options.body)
       return new Response(
         JSON.stringify({
@@ -373,7 +373,7 @@ test('Yape renewal uses the account timeline without a selector or period ID', a
   const postedBodies = []
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       const body = JSON.parse(options.body)
       postedBodies.push(body)
       return new Response(
@@ -583,7 +583,7 @@ test('a scheduled fallback plan change is saved and recovered after reload for Y
   globalThis.sessionStorage = storage
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       const body = JSON.parse(options.body)
       postedBodies.push(body)
       return new Response(JSON.stringify(attempt(body.idempotency_key)), {
@@ -591,7 +591,7 @@ test('a scheduled fallback plan change is saved and recovered after reload for Y
         headers: { 'Content-Type': 'application/json' },
       })
     }
-    if (url === `/api/v1/checkout/attempts/${uuid}`) {
+    if (url === `/api/v1/account/checkout/attempts/${uuid}`) {
       getRequests.push(url)
       return new Response(JSON.stringify(attempt(JSON.parse(values.get(effectiveKey)).key)), {
         headers: { 'Content-Type': 'application/json' },
@@ -697,7 +697,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
   }
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+    if (url === '/api/v1/account/checkout/attempts' && options.method === 'POST') {
       if (returnConflict) {
         return new Response(JSON.stringify({ message: 'The selected plan offer has changed.' }), {
           status: 409,
@@ -720,7 +720,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
         },
       )
     }
-    if (url === '/api/v1/checkout/attempts/00000000-0000-4000-8000-000000000011') {
+    if (url === '/api/v1/account/checkout/attempts/00000000-0000-4000-8000-000000000011') {
       return new Response(
         JSON.stringify({
           uuid: '00000000-0000-4000-8000-000000000011',

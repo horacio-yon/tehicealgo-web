@@ -25,9 +25,9 @@ test(
       window.fetch = (request, ...options) => {
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname
         switch (path) {
-          case '/api/v1/auth/me': return Promise.resolve(Response.json({ data: null }))
-          case '/api/v1/templates': return Promise.resolve(Response.json({ data: [] }))
-          case '/api/v1/plans/availability': return Promise.resolve(Response.json({ available: false }))
+          case '/api/v1/account/me': return Promise.resolve(Response.json({ data: null }))
+          case '/api/v1/public/templates': return Promise.resolve(Response.json({ data: [] }))
+          case '/api/v1/public/plans/availability': return Promise.resolve(Response.json({ available: false }))
           default: return nativeFetch(request, ...options)
         }
       }

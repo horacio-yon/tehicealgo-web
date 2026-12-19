@@ -36,9 +36,9 @@ test(
             status,
             headers: { 'Content-Type': 'application/json' },
           }));
-          if (path === '/api/v1/auth/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
-          if (path === '/api/v1/workspace/overview') return reply({ data: { profile: { plan: 'free' }, metrics: {} } });
-          if (path === '/api/v1/notifications') return reply({ data: [], unread_count: 0 });
+          if (path === '/api/v1/account/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
+          if (path === '/api/v1/account/overview') return reply({ data: { profile: { plan: 'free' }, metrics: {} } });
+          if (path === '/api/v1/account/notifications') return reply({ data: [], unread_count: 0 });
           const template = {
             id: 2,
             name: 'navidad2',
@@ -54,13 +54,13 @@ test(
             thumbnail: { status: 'missing', url: null },
             cover: null,
           };
-          if (path === '/api/v1/templates/navidad2') return reply({ data: template });
-          if (path === '/api/v1/templates/navidad2/experience')
+          if (path === '/api/v1/public/templates/navidad2') return reply({ data: template });
+          if (path === '/api/v1/public/templates/navidad2/experience')
             return reply({ data: { template, template_features: [], plans: [] } });
-          if (path === '/api/v1/templates/navidad2/purchase-offers')
+          if (path === '/api/v1/public/templates/navidad2/purchase-offers')
             return reply({ data: { purchase_offers: [] } });
-          const templatePrefix = '/api/v1/template-checkout/attempts/';
-          const planPrefix = '/api/v1/checkout/attempts/';
+          const templatePrefix = '/api/v1/account/template-checkout/attempts/';
+          const planPrefix = '/api/v1/account/checkout/attempts/';
           const templateAttempt = path.startsWith(templatePrefix) ? path.slice(templatePrefix.length) : null;
           const planAttempt = path.startsWith(planPrefix) ? path.slice(planPrefix.length) : null;
           if (templateAttempt || planAttempt) {

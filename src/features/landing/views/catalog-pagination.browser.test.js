@@ -42,7 +42,7 @@ test(
       });
       window.fetch = (request, ...options) => {
         const url = new URL(typeof request === 'string' ? request : request.url, location.href);
-        if (url.pathname === '/api/v1/templates') {
+        if (url.pathname === '/api/v1/public/templates') {
           const page = Number(url.searchParams.get('page') || 1);
           const size = Number(url.searchParams.get('per_page'));
           const q = url.searchParams.get('q');
@@ -55,7 +55,7 @@ test(
             meta: { current_page: page, last_page: Math.ceil(total / size), total, from, to },
           })), 250));
         }
-        if (url.pathname.startsWith('/api/v1/templates/gift-'))
+        if (url.pathname.startsWith('/api/v1/public/templates/gift-'))
           return Promise.resolve(Response.json({ data: gift(Number(url.pathname.split('-').at(-1))) }));
         if (url.pathname.startsWith('/api/v1/'))
           return Promise.resolve(Response.json({ data: url.pathname.endsWith('/me') ? null : [] }));

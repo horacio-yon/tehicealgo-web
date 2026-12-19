@@ -80,11 +80,11 @@ test(
               document.cookie = 'XSRF-TOKEN=browser-test-token; path=/';
               return Promise.resolve(new Response(null, { status: 204 }));
             }
-            if (path === '/api/v1/auth/me') return reply({ data: {
+            if (path === '/api/v1/account/me') return reply({ data: {
               id: 1, name: 'Admin', email: 'admin@example.test',
               permissions: { manage_templates: true }, roles: ['administrator'],
             }});
-            if (path === '/api/v1/platform-config')
+            if (path === '/api/v1/public/platform-config')
               return reply({ data: { frontend_url: 'https://tehicealgo.test/' } });
             if (path === '/api/v1/admin/templates')
               return reply({ data: state.templates, meta: {

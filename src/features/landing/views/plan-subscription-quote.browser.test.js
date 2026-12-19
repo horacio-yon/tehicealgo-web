@@ -112,12 +112,12 @@ test(
             document.cookie = 'XSRF-TOKEN=subscription-test-token; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me') return response({ data: {
+          if (path === '/api/v1/account/me') return response({ data: {
             id: 77, name: 'Subscription Buyer', email: 'buyer@example.test', permissions: {}, roles: ['user'],
           } });
-          if (path === '/api/v1/plans/availability') return response({ available: true });
-          if (path === '/api/v1/plans') return response({ data: planCatalog });
-          if (path === '/api/v1/checkout/subscription-options') return response({
+          if (path === '/api/v1/public/plans/availability') return response({ available: true });
+          if (path === '/api/v1/public/plans') return response({ data: planCatalog });
+          if (path === '/api/v1/account/checkout/subscription-options') return response({
             subscriptions: [{ plan_key: 'plus', paid_until: '2027-01-14T05:00:00.000Z' }],
             conflicts: [], has_conflict: false, has_future_period: false,
             actions_by_plan: {
@@ -125,11 +125,11 @@ test(
               pro: { operation: 'plan_change', start_rule: 'paid_period_end', effective_starts_at: '2027-01-14T05:00:00.000Z' },
             },
           });
-          if (path === '/api/v1/checkout/subscription-quotes' && method === 'POST') {
+          if (path === '/api/v1/account/checkout/subscription-quotes' && method === 'POST') {
             window.__quotePosts.push(body);
             return response({ data: quoteTerms }, 201);
           }
-          if (path === '/api/v1/checkout/attempts' && method === 'POST') {
+          if (path === '/api/v1/account/checkout/attempts' && method === 'POST') {
             window.__attemptPosts.push(body);
             return response({
               uuid: '00000000-0000-4000-8000-000000000078',
@@ -444,12 +444,12 @@ test(
             document.cookie = 'XSRF-TOKEN=subscription-test-token; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me') return response({ data: {
+          if (path === '/api/v1/account/me') return response({ data: {
             id: 88, name: 'Subscription Buyer', email: 'buyer@example.test', permissions: {}, roles: ['user'],
           } });
-          if (path === '/api/v1/plans/availability') return response({ available: true });
-          if (path === '/api/v1/plans') return response({ data: planCatalog });
-          if (path === '/api/v1/checkout/subscription-options') return response({
+          if (path === '/api/v1/public/plans/availability') return response({ available: true });
+          if (path === '/api/v1/public/plans') return response({ data: planCatalog });
+          if (path === '/api/v1/account/checkout/subscription-options') return response({
             subscriptions: [{ plan_key: 'plus', paid_until: '2027-01-14T12:00:00.000Z' }],
             conflicts: [], has_conflict: false, has_future_period: true,
             actions_by_plan: {
@@ -457,11 +457,11 @@ test(
               pro: { operation: 'immediate_upgrade', start_rule: 'proration_cutoff', requires_immediate_upgrade_consent: true },
             },
           });
-          if (path === '/api/v1/checkout/subscription-quotes' && method === 'POST') {
+          if (path === '/api/v1/account/checkout/subscription-quotes' && method === 'POST') {
             window.__quotePosts.push(body);
             return response({ data: quoteTerms }, 201);
           }
-          if (path === '/api/v1/checkout/attempts' && method === 'POST') {
+          if (path === '/api/v1/account/checkout/attempts' && method === 'POST') {
             window.__attemptPosts.push(body);
             return response({
               uuid: '00000000-0000-4000-8000-000000000089', price_id: 13, plan_key: 'pro',

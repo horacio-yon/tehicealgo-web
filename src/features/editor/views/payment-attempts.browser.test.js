@@ -42,12 +42,12 @@ test(
             status,
             headers: { 'Content-Type': 'application/json' },
           }));
-          if (path === '/api/v1/auth/me')
+          if (path === '/api/v1/account/me')
             return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
-          if (path === '/api/v1/workspace/overview')
+          if (path === '/api/v1/account/overview')
             return reply({ data: { profile: { plan: 'free' }, metrics: {} } });
-          if (path === '/api/v1/notifications') return reply({ data: [], unread_count: 0 });
-          if (path === '/api/v1/workspace/purchases') {
+          if (path === '/api/v1/account/notifications') return reply({ data: [], unread_count: 0 });
+          if (path === '/api/v1/account/purchases') {
             window.__workspacePurchaseReads.push({ path, method });
             return reply({
               data: window.__attemptResolved ? [{
@@ -58,7 +58,7 @@ test(
               links: {}, meta: { total: window.__attemptResolved ? 1 : 0, current_page: 1, per_page: 20 },
             });
           }
-          if (path === '/api/v1/workspace/payment-attempts') {
+          if (path === '/api/v1/account/payment-attempts') {
             const rows = [
               {
                 uuid: '${pendingUuid}', product: 'template', name: 'Navidad 2', plan_key: null,
@@ -83,8 +83,8 @@ test(
               ? rows.filter((row) => row.uuid !== '${reviewUuid}')
               : rows });
           }
-          const templatePrefix = '/api/v1/template-checkout/attempts/';
-          const planPrefix = '/api/v1/checkout/attempts/';
+          const templatePrefix = '/api/v1/account/template-checkout/attempts/';
+          const planPrefix = '/api/v1/account/checkout/attempts/';
           if (path.startsWith(templatePrefix) || path.startsWith(planPrefix)) {
             const prefix = path.startsWith(templatePrefix) ? templatePrefix : planPrefix;
             const uuid = path.slice(prefix.length);
@@ -308,16 +308,16 @@ test(
           }));
           if (path === '/sanctum/csrf-cookie')
             return Promise.resolve(new Response(null, { status: 204 }));
-          if (path === '/api/v1/auth/me')
+          if (path === '/api/v1/account/me')
             return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
-          if (path === '/api/v1/workspace/overview')
+          if (path === '/api/v1/account/overview')
             return reply({ data: { profile: { plan: 'free' }, metrics: {} } });
-          if (path === '/api/v1/notifications') return reply({ data: [], unread_count: 0 });
-          if (path === '/api/v1/workspace/purchases') {
+          if (path === '/api/v1/account/notifications') return reply({ data: [], unread_count: 0 });
+          if (path === '/api/v1/account/purchases') {
             window.__purchaseReads++;
             return reply({ data: [], links: {}, meta: { total: 0, current_page: 1, per_page: 20 } });
           }
-          if (path === '/api/v1/workspace/payment-attempts') {
+          if (path === '/api/v1/account/payment-attempts') {
             window.__attemptListReads++;
             return reply({ data: [{
               uuid: '${paypalAttemptUuid}', product: 'pass', name: null, plan_key: 'plus',
@@ -325,7 +325,7 @@ test(
               status: 'pending',
             }] });
           }
-          const passAttemptPath = '/api/v1/checkout/attempts/${paypalAttemptUuid}';
+          const passAttemptPath = '/api/v1/account/checkout/attempts/${paypalAttemptUuid}';
           if (path === passAttemptPath) {
             window.__statusReads.push({ path, method });
             return reply({
@@ -335,12 +335,12 @@ test(
               amount_minor: 3000, currency: 'PEN',
             });
           }
-          const capturePath = '/api/v1/hosted-checkout/pass/attempts/${paypalAttemptUuid}/capture';
+          const capturePath = '/api/v1/account/hosted-checkout/pass/attempts/${paypalAttemptUuid}/capture';
           if (path === capturePath) {
             window.__capturePosts.push({ path, method });
             return reply({ status: 'pending' });
           }
-          if (method === 'POST' && path === '/api/v1/checkout/attempts')
+          if (method === 'POST' && path === '/api/v1/account/checkout/attempts')
             window.__attemptCreatePosts.push({ path, method });
           return path.startsWith('/api/v1/') ? reply({ data: [] }) : nativeFetch(request, ...options);
         };
@@ -430,7 +430,7 @@ test(
     await waitFor(() => evaluate('window.__statusReads.length >= 2'), 'post-capture status GET')
     assert.equal(
       await evaluate('window.__capturePosts[0].path'),
-      '/api/v1/hosted-checkout/pass/attempts/' + paypalAttemptUuid + '/capture',
+      '/api/v1/account/hosted-checkout/pass/attempts/' + paypalAttemptUuid + '/capture',
     )
     assert.equal(await evaluate('window.__capturePosts[0].method'), 'POST')
     assert.equal(await evaluate('window.__attemptCreatePosts.length'), 0)

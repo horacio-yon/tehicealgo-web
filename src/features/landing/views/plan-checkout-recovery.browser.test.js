@@ -58,11 +58,11 @@ test(
           const method = options[0]?.method || 'GET';
           const response = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
           if (path === '/sanctum/csrf-cookie') { document.cookie = 'XSRF-TOKEN=plan-recovery-test; path=/'; return Promise.resolve(new Response(null, { status: 204 })); }
-          if (path === '/api/v1/auth/me') return response({ data: { id: ${userId}, name: 'Buyer', email: 'buyer@example.test', permissions: {}, roles: ['user'] } });
-          if (path === '/api/v1/plans/availability') return response({ available: true });
-          if (path === '/api/v1/plans') return response({ data: plans });
-          if (path === '/api/v1/checkout/subscription-options') return response({ subscriptions: [] });
-          if (path.startsWith('/api/v1/checkout/attempts/') && path !== '/api/v1/checkout/attempts/by-idempotency-key') {
+          if (path === '/api/v1/account/me') return response({ data: { id: ${userId}, name: 'Buyer', email: 'buyer@example.test', permissions: {}, roles: ['user'] } });
+          if (path === '/api/v1/public/plans/availability') return response({ available: true });
+          if (path === '/api/v1/public/plans') return response({ data: plans });
+          if (path === '/api/v1/account/checkout/subscription-options') return response({ subscriptions: [] });
+          if (path.startsWith('/api/v1/account/checkout/attempts/') && path !== '/api/v1/account/checkout/attempts/by-idempotency-key') {
             const uuid = path.split('/').pop();
             const yape = uuid === '${yapeUuid}';
             window.__checkoutGets.push({ uuid, yape });
@@ -71,7 +71,7 @@ test(
             const paymentMethod = mismatch === 'method' && yape ? 'card' : yape ? 'yape' : 'card';
             return response({ uuid, price_id: 18, plan_key: 'plus', action: 'purchase', provider, payment_method: paymentMethod, status: 'pending', amount_minor: 2000, currency: 'PEN', terminal_confirmed: false, requires_reconciliation: true, manual_review_required: false, approval_url: null, idempotency_key: yape ? '${yapeKey}' : '${hostedKey}' });
           }
-          if (path === '/api/v1/checkout/attempts' && method === 'POST') {
+          if (path === '/api/v1/account/checkout/attempts' && method === 'POST') {
             window.__checkoutPosts.push(JSON.parse(options[0]?.body || '{}'));
           }
           return nativeFetch(request, ...options);

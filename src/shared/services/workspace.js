@@ -1,5 +1,5 @@
 import { api, apiUrl, downloadFile } from '@/core/api.js'
-const prefix = '/api/v1/workspace'
+const prefix = '/api/v1/account'
 const query = (filters) =>
   new URLSearchParams(
     Object.entries(filters).filter(

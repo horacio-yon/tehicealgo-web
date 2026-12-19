@@ -168,12 +168,12 @@ test('template checkout API uses the authenticated per-template start and owner-
   const payload = templateCheckoutPayload(31, 'qr', 'template-key', null, offerVersion, [9])
   const started = await checkoutTemplateStart(21, payload)
   const attempt = await checkoutTemplateAttempt(started.uuid)
-  assert.equal(requests[1].url, '/api/v1/templates/21/checkout/attempts')
+  assert.equal(requests[1].url, '/api/v1/account/templates/21/checkout/attempts')
   assert.equal(requests[1].options.method, 'POST')
   assert.deepEqual(JSON.parse(requests[1].options.body), payload)
   assert.equal(
     requests[2].url,
-    '/api/v1/template-checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
+    '/api/v1/account/template-checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
   )
   assert.equal(attempt.status, 'pending')
   assert.throws(() => checkoutTemplateAttempt('../other-user'), /UUID/)
@@ -615,7 +615,7 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options })
     if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
-    if (url.startsWith('/api/v1/checkout/attempts/by-idempotency-key')) {
+    if (url.startsWith('/api/v1/account/checkout/attempts/by-idempotency-key')) {
       if (url.includes('response-lost-plus-key')) {
         return Response.json({
           found: true,
@@ -653,21 +653,24 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
   const recovered = await checkoutServiceAttemptByIdempotencyKey('response-lost-plus-key')
   const missingAttempt = await checkoutServiceAttemptByIdempotencyKey('never-created-key')
 
-  assert.equal(requests[1].url, '/api/v1/checkout/attempts')
+  assert.equal(requests[1].url, '/api/v1/account/checkout/attempts')
   assert.equal(requests[1].options.method, 'POST')
   assert.deepEqual(JSON.parse(requests[1].options.body), body)
-  assert.equal(requests[2].url, '/api/v1/checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea')
+  assert.equal(
+    requests[2].url,
+    '/api/v1/account/checkout/attempts/e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
+  )
   assert.equal(recovered.found, true)
   assert.equal(recovered.attempt.price_id, 18)
   assert.equal(recovered.attempt.idempotency_key, 'response-lost-plus-key')
   assert.equal(missingAttempt.found, false)
   assert.equal(
     requests[3].url,
-    '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=response-lost-plus-key',
+    '/api/v1/account/checkout/attempts/by-idempotency-key?idempotency_key=response-lost-plus-key',
   )
   assert.equal(
     requests[4].url,
-    '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=never-created-key',
+    '/api/v1/account/checkout/attempts/by-idempotency-key?idempotency_key=never-created-key',
   )
 })
 
@@ -1126,7 +1129,7 @@ test('pricing requires server-selected renewal actions and closes an absent key 
       startPayment.indexOf('checkoutActionForPlan('),
   )
   assert.match(options, /subscriptionOptionsState\.value = 'error'/)
-  assert.match(helpers, /api\('\/api\/v1\/checkout\/attempts\/close-key'/)
+  assert.match(helpers, /api\('\/api\/v1\/account\/checkout\/attempts\/close-key'/)
   assert.ok(
     recovery.indexOf('checkoutServiceAttemptByIdempotencyKey(') <
       recovery.indexOf('checkoutServiceCloseIdempotencyKey('),

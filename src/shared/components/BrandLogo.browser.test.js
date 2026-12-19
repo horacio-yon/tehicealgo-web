@@ -31,7 +31,7 @@ test(
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
         if (!path.startsWith('/api/v1/')) return nativeFetch(request, ...options);
         const reply = (body) => Promise.resolve(Response.json(body));
-        if (path === '/api/v1/auth/me') return reply({ data: /^\\/(admin|dashboard|editor)/.test(location.pathname)
+        if (path === '/api/v1/account/me') return reply({ data: /^\\/(admin|dashboard|editor)/.test(location.pathname)
           ? { id: 1, name: 'Ana', permissions: { manage_templates: location.pathname.startsWith('/admin') } } : null });
         if (path.endsWith('/availability')) return reply({ available: true });
         if (path.endsWith('/overview')) return reply({ data: { profile: { plan: 'free' }, capabilities: {} } });

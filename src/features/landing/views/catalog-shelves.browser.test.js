@@ -56,11 +56,11 @@ test(
         window.catalogFetchCount++;
         const url = new URL(typeof request === 'string' ? request : request.url, location.href);
         if (live && !url.pathname.endsWith('/me')) return nativeFetch(request, ...options);
-        if (url.pathname === '/api/v1/categories') {
+        if (url.pathname === '/api/v1/public/categories') {
           const page = Number(url.searchParams.get('page'));
           return Promise.resolve(Response.json({ data: page === 1 ? categories.slice(0, 3) : categories.slice(3), meta: { last_page: 2 } }));
         }
-        if (url.pathname === '/api/v1/templates') {
+        if (url.pathname === '/api/v1/public/templates') {
           const slug = url.searchParams.get('category');
           const size = Number(url.searchParams.get('per_page'));
           window.catalogShelfRequests.push({ slug, size });
@@ -71,7 +71,7 @@ test(
             meta: { total, last_page: Math.ceil(total / size), current_page: 1 },
           }));
         }
-        if (url.pathname.startsWith('/api/v1/templates/')) {
+        if (url.pathname.startsWith('/api/v1/public/templates/')) {
           const [slug, index] = url.pathname.split('/').at(-1).split('-gift-');
           return Promise.resolve(Response.json({ data: gift(categories.find(item => item.slug === slug), Number(index)) }));
         }

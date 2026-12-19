@@ -73,7 +73,7 @@ test(
           rights: { customize: true, preview: false, publish: false, download: false, content_ready: true },
         };
         const response = (body, status = 200) => Promise.resolve(Response.json(body, { status }));
-        if (path === '/api/v1/platform-config') {
+        if (path === '/api/v1/public/platform-config') {
           window.platformConfigRequests++;
           if (previewConfig === 'missing' || previewConfig === 'invalid') {
             return response({ message: 'The public frontend URL is unavailable.' }, 503);
@@ -91,7 +91,7 @@ test(
           window.guestPublicationBodies.push(body);
           return response({ data: { id: 123, publication: { active: true } } });
         }
-        if (path === '/api/v1/auth/me') return response({ data: location.pathname.startsWith('/guest/') ? null : {
+        if (path === '/api/v1/account/me') return response({ data: location.pathname.startsWith('/guest/') ? null : {
           id: 91,
           name: regularUser ? 'Workspace User' : 'Administrator',
           email: regularUser ? 'workspace@example.test' : 'admin@example.test',
@@ -100,11 +100,11 @@ test(
         }});
         if (
           path.startsWith('/api/v1/admin/templates') ||
-          path.startsWith('/api/v1/workspace/templates') ||
-          path.startsWith('/api/v1/workspace/projects')
+          path.startsWith('/api/v1/account/templates') ||
+          path.startsWith('/api/v1/account/projects')
         )
           return response({ data: [data], meta: { total: 41 } });
-        if (path === '/api/v1/workspace/overview')
+        if (path === '/api/v1/account/overview')
           return response({ data: { profile: { plan: 'free' } } });
         if (path.startsWith('/api/v1/guest/projects/'))
           return response({

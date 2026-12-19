@@ -1,7 +1,7 @@
 import { api } from '@/core/api.js'
 
 function basePath(admin) {
-  return admin ? '/api/v1/admin/payment-notifications' : '/api/v1/notifications'
+  return admin ? '/api/v1/admin/payment-notifications' : '/api/v1/account/notifications'
 }
 
 export const paymentNotificationService = {

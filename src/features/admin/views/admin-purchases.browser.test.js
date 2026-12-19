@@ -87,7 +87,7 @@ test(
             document.cookie = 'XSRF-TOKEN=browser-test; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me') return reply({ data: {
+          if (path === '/api/v1/account/me') return reply({ data: {
             id: 92, name: 'Administrator', email: 'admin@example.test',
             permissions: { manage_templates: true }, roles: ['Admin'],
           }});

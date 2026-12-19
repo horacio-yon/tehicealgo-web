@@ -172,8 +172,8 @@ export function hostedAttempt(product, uuid) {
     throw new TypeError('A valid payment attempt UUID is required.')
   return api(
     product === 'pass'
-      ? `/api/v1/checkout/attempts/${uuid}`
-      : `/api/v1/template-checkout/attempts/${uuid}`,
+      ? `/api/v1/account/checkout/attempts/${uuid}`
+      : `/api/v1/account/template-checkout/attempts/${uuid}`,
   )
 }
 
@@ -192,8 +192,8 @@ export function hostedAttemptByIdempotencyKey(product, templateId, key, context 
     throw new TypeError('A valid template is required.')
   const path =
     product === 'pass'
-      ? '/api/v1/checkout/attempts/by-idempotency-key'
-      : `/api/v1/templates/${Number(templateId)}/checkout/attempts/by-idempotency-key`
+      ? '/api/v1/account/checkout/attempts/by-idempotency-key'
+      : `/api/v1/account/templates/${Number(templateId)}/checkout/attempts/by-idempotency-key`
   const query = new URLSearchParams({ idempotency_key: key })
   if (product === 'template' && context.purchaseKind === 'addon') {
     query.set('purchase_kind', 'addon')
@@ -205,7 +205,9 @@ export function hostedAttemptByIdempotencyKey(product, templateId, key, context 
 export function captureHostedAttempt(product, uuid) {
   if (!['pass', 'template'].includes(product) || !/^[0-9a-f-]{36}$/i.test(uuid))
     throw new TypeError('A valid payment attempt UUID is required.')
-  return api(`/api/v1/hosted-checkout/${product}/attempts/${uuid}/capture`, { method: 'POST' })
+  return api(`/api/v1/account/hosted-checkout/${product}/attempts/${uuid}/capture`, {
+    method: 'POST',
+  })
 }
 
 export function startHostedAttempt({
@@ -288,8 +290,8 @@ export function startHostedAttempt({
   }
   return api(
     product === 'pass'
-      ? '/api/v1/checkout/attempts'
-      : `/api/v1/templates/${Number(templateId)}/checkout/attempts`,
+      ? '/api/v1/account/checkout/attempts'
+      : `/api/v1/account/templates/${Number(templateId)}/checkout/attempts`,
     { method: 'POST', body },
   )
 }

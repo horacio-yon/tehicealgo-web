@@ -166,7 +166,7 @@ test(
             headers: { 'Content-Type': 'application/json' },
           }));
           if (path === '/sanctum/csrf-cookie') return Promise.resolve(new Response(null, { status: 204 }));
-          if (path === '/api/v1/individual-products') return reply({ data: [{
+          if (path === '/api/v1/public/individual-products') return reply({ data: [{
             id: 901,
             key: 'duration-30-days',
             product_type: 'page_package',
@@ -176,12 +176,12 @@ test(
             price_state: 'confirmed',
             prices: [],
           }] });
-          if (path === '/api/v1/templates/gift-detail-video-preview/experience') return reply({ data: {
+          if (path === '/api/v1/public/templates/gift-detail-video-preview/experience') return reply({ data: {
             template: { id: 71, slug: template.slug, name: template.name, description: template.description },
             template_features: [],
             plans: [],
           } });
-          if (path === '/api/v1/templates/gift-detail-video-preview/purchase-offers') return reply({ data: {
+          if (path === '/api/v1/public/templates/gift-detail-video-preview/purchase-offers') return reply({ data: {
             purchase_offers: [${JSON.stringify(previewOffer)}],
           } });
           return reply({ message: 'Fixture route not found.' }, 404);

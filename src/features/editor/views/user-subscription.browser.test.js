@@ -36,11 +36,11 @@ test(
             document.cookie = 'XSRF-TOKEN=subscription-test; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (url.pathname === '/api/v1/auth/me') return response({ data: {
+          if (url.pathname === '/api/v1/account/me') return response({ data: {
             id: 82, name: 'Subscription User', email: 'subscription@example.test',
             permissions: {}, roles: ['Invitado'],
           }});
-          if (url.pathname === '/api/v1/workspace/overview') return response({ data: {
+          if (url.pathname === '/api/v1/account/overview') return response({ data: {
             profile: {
               name: 'Subscription User', email: 'subscription@example.test',
               roles: ['Invitado'], plan: 'plus', plan_ends_at: '2027-01-13T16:00:00.000Z',
@@ -56,11 +56,11 @@ test(
               ends_at: '2027-02-12T16:00:00.000Z', operation: 'plan_change', status: 'scheduled',
             } : null,
           }});
-          if (url.pathname === '/api/v1/plans/availability') {
+          if (url.pathname === '/api/v1/public/plans/availability') {
             if (checkout === 'error') return Promise.reject(new TypeError('fixture network error'));
             return response({ available: checkout !== 'disabled' });
           }
-          if (url.pathname === '/api/v1/plans') return response({ data: [{
+          if (url.pathname === '/api/v1/public/plans') return response({ data: [{
             key: 'plus', name: 'PLUS', type: 'subscription', price_state: 'confirmed',
             prices: [{ id: 4, currency: 'PEN', amount_minor: 1990,
               checkout_methods: checkout === 'no-methods' ? [] : [{ key: 'card', provider: 'mercadopago' }],

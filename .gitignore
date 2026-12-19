@@ -14,6 +14,7 @@ dist
 dist-ssr
 *.local
 /public-visual-evidence/
+/review-artifacts/
 
 # Editor directories and files
 .vscode/*

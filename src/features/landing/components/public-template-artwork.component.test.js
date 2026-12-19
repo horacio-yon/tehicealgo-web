@@ -270,8 +270,8 @@ async function mountArtwork(template, variant = 'catalog', options = {}) {
 test('template art prioritizes the manual cover, then the generated thumbnail, then fallback', async (context) => {
   const view = await mountArtwork({
     name: 'Studio',
-    cover: { url: '/api/v1/templates/studio/cover/cover-token' },
-    thumbnail: { status: 'ready', url: '/api/v1/templates/studio/thumbnail/4?v=5' },
+    cover: { url: '/api/v1/public/templates/studio/cover/cover-token' },
+    thumbnail: { status: 'ready', url: '/api/v1/public/templates/studio/thumbnail/4?v=5' },
   })
   context.after(() => view.close())
 
@@ -303,7 +303,7 @@ test('detail image opens a modal viewer and returns focus to its opener after cl
   const view = await mountArtwork(
     {
       name: 'Studio',
-      cover: { url: '/api/v1/templates/studio/cover/cover-token' },
+      cover: { url: '/api/v1/public/templates/studio/cover/cover-token' },
     },
     'detail',
   )
@@ -651,7 +651,7 @@ test('detail preview autoplays only when visible and exposes video enlargement a
 
 test('catalog and detail video previews resolve relative URLs against the API origin', async (context) => {
   const apiOrigin = 'https://api.example.test'
-  const relativeVideoUrl = '/api/v1/templates/42/preview-video'
+  const relativeVideoUrl = '/api/v1/public/templates/42/preview-video'
   const detail = await mountArtwork(
     { name: 'Gift detail', preview_video_url: relativeVideoUrl },
     'detail',

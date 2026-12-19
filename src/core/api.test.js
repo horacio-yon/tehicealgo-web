@@ -58,7 +58,7 @@ test('preserves backend validation errors', async () => {
       { status: 422 },
     )
 
-  await assert.rejects(api('/api/v1/auth/me'), (error) => {
+  await assert.rejects(api('/api/v1/account/me'), (error) => {
     assert.equal(error.status, 422)
     assert.deepEqual(error.errors, { email: ['Invalid email.'] })
     return true
@@ -135,7 +135,7 @@ test('reports multipart upload progress through the credentialed CSRF request', 
 
   const body = new FormData()
   body.append('audio', new Blob(['mp3 bytes']), 'voice.mp3')
-  const response = await api('/api/v1/workspace/projects/1/audio', {
+  const response = await api('/api/v1/account/projects/1/audio', {
     method: 'POST',
     body,
     onUploadProgress: (value) => progress.push(value),

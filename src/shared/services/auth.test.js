@@ -51,7 +51,7 @@ test('starts explicit Google linking with the existing CSRF-protected API client
     assert.deepEqual(await authService.googleLink(), {
       redirect_url: 'https://accounts.google.com/o/oauth2/auth?state=test',
     })
-    assert.equal(calls[1].url, '/api/v1/auth/google/link')
+    assert.equal(calls[1].url, '/api/v1/account/google/link')
     assert.equal(calls[1].options.method, 'POST')
     assert.equal(calls[1].options.headers['X-XSRF-TOKEN'], 'link-csrf-token')
   } finally {
@@ -83,8 +83,8 @@ test('sends and verifies a Google-link email code with CSRF protection', async (
     assert.deepEqual(
       requests.map((call) => [call.url, call.options.method]),
       [
-        ['/api/v1/auth/google/link/email-code', 'POST'],
-        ['/api/v1/auth/google/link/email-code/verify', 'POST'],
+        ['/api/v1/account/google/link/email-code', 'POST'],
+        ['/api/v1/account/google/link/email-code/verify', 'POST'],
       ],
     )
     assert.equal(requests[0].options.headers['X-XSRF-TOKEN'], 'link-code-csrf')

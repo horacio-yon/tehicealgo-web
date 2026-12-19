@@ -103,9 +103,9 @@ const hostedQuote = (revision, currency = 'USD') => ({
 
 function responseFor(path, url, revision) {
   if (path === '/sanctum/csrf-cookie') return { status: 204, body: null }
-  if (path === '/api/v1/auth/me') return { body: { data: { id: 1 } } }
-  if (path === '/api/v1/plans/availability') return { body: { available: false } }
-  if (path === '/api/v1/individual-products') {
+  if (path === '/api/v1/account/me') return { body: { data: { id: 1 } } }
+  if (path === '/api/v1/public/plans/availability') return { body: { available: false } }
+  if (path === '/api/v1/public/individual-products') {
     return {
       body: {
         data: [
@@ -128,12 +128,12 @@ function responseFor(path, url, revision) {
       },
     }
   }
-  if (path === '/api/v1/categories') {
+  if (path === '/api/v1/public/categories') {
     return {
       body: { data: [category], meta: { current_page: 1, last_page: 1 } },
     }
   }
-  if (path === '/api/v1/tags') return { body: { data: [] } }
+  if (path === '/api/v1/public/tags') return { body: { data: [] } }
   if (path.endsWith('/purchase-offers')) {
     const currency = url.searchParams.get('selected_currency') || 'USD'
     return {
@@ -146,7 +146,7 @@ function responseFor(path, url, revision) {
       },
     }
   }
-  if (path === '/api/v1/templates') {
+  if (path === '/api/v1/public/templates') {
     const tier = url.searchParams.get('tier')
     const data =
       url.searchParams.get('category') === category.slug
@@ -170,7 +170,7 @@ function responseFor(path, url, revision) {
       },
     }
   }
-  const experience = path.match(/^\/api\/v1\/templates\/([^/]+)\/experience$/)
+  const experience = path.match(/^\/api\/v1\/public\/templates\/([^/]+)\/experience$/)
   if (experience) {
     const item = experience[1] === freeTemplate.slug ? freeTemplate : premiumTemplate
     return {
@@ -188,7 +188,7 @@ function responseFor(path, url, revision) {
       },
     }
   }
-  const detail = path.match(/^\/api\/v1\/templates\/([^/]+)$/)
+  const detail = path.match(/^\/api\/v1\/public\/templates\/([^/]+)$/)
   if (detail) {
     const item =
       detail[1] === freeTemplate.slug
@@ -212,8 +212,9 @@ test(
     let offerRevision = 1
     const postedOffers = []
     const catalogRequestCount = () =>
-      requests.filter(({ url }) => /^\/api\/v1\/(templates|categories|tags)(\/|\?|$)/.test(url))
-        .length
+      requests.filter(({ url }) =>
+        /^\/api\/v1\/public\/(templates|categories|tags)(\/|\?|$)/.test(url),
+      ).length
     let secondCatalogAddedRequests
     let reopenedDetailAddedRequests
     const apiServer = createServer(async (request, response) => {
@@ -227,7 +228,7 @@ test(
       }
       setTimeout(() => {
         let result = responseFor(url.pathname, url, offerRevision)
-        if (url.pathname === '/api/v1/templates/2/checkout/attempts' && payload) {
+        if (url.pathname === '/api/v1/account/templates/2/checkout/attempts' && payload) {
           postedOffers.push(payload)
           offerRevision = 3
           result = { status: 409, body: { message: 'The selected offer has changed.' } }

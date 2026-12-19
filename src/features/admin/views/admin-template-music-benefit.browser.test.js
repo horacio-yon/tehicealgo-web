@@ -40,14 +40,14 @@ test(
             document.cookie = 'XSRF-TOKEN=music-benefit-test; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me') return reply({ data: {
+          if (path === '/api/v1/account/me') return reply({ data: {
             id: 1,
             name: 'Admin',
             email: 'admin@example.test',
             permissions: { manage_templates: true },
             roles: ['administrator'],
           }});
-          if (path === '/api/v1/platform-config')
+          if (path === '/api/v1/public/platform-config')
             return reply({ data: { frontend_url: 'https://tehicealgo.test/' } });
           if (path === '/api/v1/admin/templates' && method === 'GET')
             return reply({ data: [], meta: { total: 0, current_page: 1, last_page: 1 } });
@@ -188,17 +188,6 @@ test(
     )
 
     await chooseMusicMode(2)
-    const selectorPoint = await evaluate(`(() => {
-      const rect = document.querySelector('.template-music-benefit-settings .p-select').getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    })()`)
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-      await send('Input.dispatchMouseEvent', {
-        type,
-        ...selectorPoint,
-        ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
-      })
-    }
     await waitFor(
       () =>
         evaluate(

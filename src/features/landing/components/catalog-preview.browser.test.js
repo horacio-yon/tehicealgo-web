@@ -132,7 +132,7 @@ test(
       });
       window.fetch = (request, ...options) => {
         const url = new URL(typeof request === 'string' ? request : request.url, location.href);
-        if (url.pathname === '/api/v1/templates') {
+        if (url.pathname === '/api/v1/public/templates') {
           return Promise.resolve(Response.json({
             data: [
               gift(1, 'Una sorpresa especial', 'preview-one'),

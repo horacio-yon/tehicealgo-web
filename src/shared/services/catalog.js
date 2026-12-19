@@ -102,7 +102,7 @@ export const catalogService = {
     const query = catalogQuery(filters)
     return cachedPublicRequest(
       cacheKey('list', query),
-      () => api('/api/v1/templates?' + query),
+      () => api('/api/v1/public/templates?' + query),
       options,
     )
   },
@@ -111,7 +111,7 @@ export const catalogService = {
     const key = cacheKey('detail', slug)
     return cachedPublicRequest(
       key,
-      () => api('/api/v1/templates/' + encodeURIComponent(slug)),
+      () => api('/api/v1/public/templates/' + encodeURIComponent(slug)),
       options,
     )
   },
@@ -126,7 +126,7 @@ export const catalogService = {
       async () =>
         withoutPurchaseOffers(
           await api(
-            '/api/v1/templates/' +
+            '/api/v1/public/templates/' +
               encodeURIComponent(slug) +
               '/experience?locale=' +
               encodeURIComponent(selectedLocale),
@@ -147,7 +147,7 @@ export const catalogService = {
     for (const id of productIds) params.append('selected_addon_product_ids[]', String(id))
     const query = params.toString()
     return api(
-      '/api/v1/templates/' +
+      '/api/v1/public/templates/' +
         encodeURIComponent(slug) +
         '/purchase-offers' +
         (query ? `?${query}` : ''),
@@ -156,23 +156,23 @@ export const catalogService = {
       },
     )
   },
-  planAvailability: () => api('/api/v1/plans/availability'),
-  plans: (locale = 'es') => api('/api/v1/plans?locale=' + encodeURIComponent(locale)),
+  planAvailability: () => api('/api/v1/public/plans/availability'),
+  plans: (locale = 'es') => api('/api/v1/public/plans?locale=' + encodeURIComponent(locale)),
   individualProducts: (locale = 'es') =>
-    api('/api/v1/individual-products?locale=' + encodeURIComponent(locale)),
+    api('/api/v1/public/individual-products?locale=' + encodeURIComponent(locale)),
   categories: (page = 1, options) => {
     const selectedPage = Number.isSafeInteger(Number(page)) && Number(page) > 0 ? Number(page) : 1
     const key = cacheKey('categories', selectedPage)
     return cachedPublicRequest(
       key,
-      () => api('/api/v1/categories?per_page=48&page=' + selectedPage),
+      () => api('/api/v1/public/categories?per_page=48&page=' + selectedPage),
       options,
     )
   },
   peekCategories: (page = 1) =>
     peekPublicData(cacheKey('categories', Number.isSafeInteger(Number(page)) ? Number(page) : 1)),
   tags: (options) =>
-    cachedPublicRequest('tags:per_page=48', () => api('/api/v1/tags?per_page=48'), options),
+    cachedPublicRequest('tags:per_page=48', () => api('/api/v1/public/tags?per_page=48'), options),
   peekTags: () => peekPublicData('tags:per_page=48'),
 }
 

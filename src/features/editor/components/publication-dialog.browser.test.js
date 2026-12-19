@@ -30,7 +30,7 @@ async function openPublicationDialog(context, plan, { guest = false } = {}) {
         const isGuestEditor = location.pathname.startsWith('/guest/');
         const isExistingCustomPublication = plan.endsWith('-existing');
         const response = (body) => Promise.resolve(Response.json(body));
-        if (path === '/api/v1/auth/me') return response({ data: isGuestEditor ? null : {
+        if (path === '/api/v1/account/me') return response({ data: isGuestEditor ? null : {
           id: 42, name: 'Publication User', email: 'publication@example.test',
           permissions: { manage_templates: false }, roles: ['user'],
         }});
@@ -53,7 +53,7 @@ async function openPublicationDialog(context, plan, { guest = false } = {}) {
           },
           preview_origin: 'https://preview.example.test',
         });
-        if (path === '/api/v1/workspace/overview') return response({ data: {
+        if (path === '/api/v1/account/overview') return response({ data: {
           profile: { name: 'Publication User', plan, plan_ends_at: null },
           capabilities: {
             preview_origin: 'https://preview.example.test',
@@ -61,7 +61,7 @@ async function openPublicationDialog(context, plan, { guest = false } = {}) {
             custom_publication_subdomain: plan.startsWith('gold'),
           },
         }});
-        if (path === '/api/v1/workspace/projects/123') return response({
+        if (path === '/api/v1/account/projects/123') return response({
           data: {
             id: 123, name: 'A special gift', description: '', is_premium: false,
             last_revision: 1, status: 'draft', version_number: 1,

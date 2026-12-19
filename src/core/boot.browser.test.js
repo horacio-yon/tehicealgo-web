@@ -75,8 +75,8 @@ test(
           window.fetch = (request, ...options) => {
             const url = new URL(typeof request === 'string' ? request : request.url, location.href);
             window.__bootRequests.push(url.pathname);
-            if (url.pathname === '/api/v1/auth/me') return new Promise(() => {});
-            if (url.pathname === '/api/v1/plans/availability') return Promise.resolve(Response.json({ available: false }));
+            if (url.pathname === '/api/v1/account/me') return new Promise(() => {});
+            if (url.pathname === '/api/v1/public/plans/availability') return Promise.resolve(Response.json({ available: false }));
             if (url.pathname.startsWith('/api/v1/')) return Promise.resolve(Response.json({ data: [] }));
             return nativeFetch(request, ...options);
           };
@@ -84,7 +84,7 @@ test(
       )
       await page.send('Page.navigate', { url: origin + '/dashboard' })
       await waitFor(
-        () => page.evaluate("window.__bootRequests?.includes('/api/v1/auth/me')"),
+        () => page.evaluate("window.__bootRequests?.includes('/api/v1/account/me')"),
         'the private session check while the pre-Vue splash remains visible',
       )
       assert.equal(
@@ -182,8 +182,8 @@ test(
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           window.__bootRequests.push(url.pathname);
-          if (url.pathname === '/api/v1/plans/availability') return Promise.resolve(Response.json({ available: false }));
-          if (url.pathname === '/api/v1/templates') return Promise.resolve(Response.json({ data: [] }));
+          if (url.pathname === '/api/v1/public/plans/availability') return Promise.resolve(Response.json({ available: false }));
+          if (url.pathname === '/api/v1/public/templates') return Promise.resolve(Response.json({ data: [] }));
           if (url.pathname.startsWith('/api/v1/')) return Promise.resolve(Response.json({ data: [] }));
           return nativeFetch(request, ...options);
         };
@@ -216,7 +216,7 @@ test(
         ),
       'the real retry action to load and reveal the public application',
     )
-    assert.equal(await page.evaluate("window.__bootRequests.includes('/api/v1/auth/me')"), true)
+    assert.equal(await page.evaluate("window.__bootRequests.includes('/api/v1/account/me')"), true)
     assert.equal(await page.evaluate('document.documentElement.dataset.theme'), 'light')
   },
 )
@@ -238,11 +238,11 @@ test(
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           window.__bootRequests.push(url.pathname);
-          if (url.pathname === '/api/v1/auth/me')
+          if (url.pathname === '/api/v1/account/me')
             return new Promise(resolve => { window.__resolveAuthMe = () => resolve(Response.json({ message: 'Unauthenticated.' }, { status: 401 })); });
-          if (url.pathname === '/api/v1/plans/availability')
+          if (url.pathname === '/api/v1/public/plans/availability')
             return Promise.resolve(Response.json({ message: 'Internal plan service details.' }, { status: 500 }));
-          if (url.pathname === '/api/v1/templates') {
+          if (url.pathname === '/api/v1/public/templates') {
             collectionAttempts++;
             if (collectionAttempts === 1)
               return new Promise(resolve => setTimeout(() => resolve(Response.json({ message: 'Internal stack trace.' }, { status: 500 })), 1300));
@@ -266,7 +266,7 @@ test(
       'the splash exit transition to finish after content is visible',
     )
     assert.equal(await page.evaluate("document.querySelector('#app-boot') === null"), true)
-    assert.equal(await page.evaluate("window.__bootRequests.includes('/api/v1/auth/me')"), true)
+    assert.equal(await page.evaluate("window.__bootRequests.includes('/api/v1/account/me')"), true)
     await page.evaluate('window.__resolveAuthMe()')
     assert.equal(
       await page.evaluate(
@@ -311,7 +311,7 @@ test(
     assert.ok(
       await page.evaluate("new URLSearchParams(location.search).get('redirect') === '/dashboard'"),
     )
-    assert.ok(await page.evaluate("window.__bootRequests.includes('/api/v1/auth/me')"))
+    assert.ok(await page.evaluate("window.__bootRequests.includes('/api/v1/account/me')"))
   },
 )
 
@@ -342,7 +342,7 @@ test(
         window.fetch = (request, ...options) => {
           const url = new URL(typeof request === 'string' ? request : request.url, location.href);
           window.__bootRequests.push(url.pathname);
-          if (url.pathname === '/api/v1/auth/me') {
+          if (url.pathname === '/api/v1/account/me') {
             const attempts = Number(localStorage.getItem('boot-auth-attempts') || 0) + 1;
             localStorage.setItem('boot-auth-attempts', String(attempts));
             if (attempts === 1) return new Promise(() => {});
@@ -350,15 +350,15 @@ test(
               data: { id: 12, name: 'Alicia', email: 'alicia@example.test', permissions: { manage_templates: false } },
             }));
           }
-          if (url.pathname === '/api/v1/plans/availability') return Promise.resolve(Response.json({ available: false }));
-          if (url.pathname === '/api/v1/workspace/overview')
+          if (url.pathname === '/api/v1/public/plans/availability') return Promise.resolve(Response.json({ available: false }));
+          if (url.pathname === '/api/v1/account/overview')
             return Promise.resolve(Response.json({
               data: {
                 profile: { plan: 'guest' },
                 metrics: { available: 0, customized: 0, purchased: 0, published: 0 },
               },
             }));
-          if (url.pathname === '/api/v1/workspace/templates')
+          if (url.pathname === '/api/v1/account/templates')
             return Promise.resolve(Response.json({ data: [], meta: { total: 0 } }));
           if (url.pathname.startsWith('/api/v1/')) return Promise.resolve(Response.json({ data: [] }));
           return nativeFetch(request, ...options);
@@ -367,7 +367,7 @@ test(
     )
     await page.send('Page.navigate', { url: origin + '/dashboard' })
     await waitFor(
-      () => page.evaluate("window.__bootRequests?.includes('/api/v1/auth/me')"),
+      () => page.evaluate("window.__bootRequests?.includes('/api/v1/account/me')"),
       'the authenticated route guard to wait for session verification',
     )
     await waitForBootStyles(page)
@@ -443,15 +443,15 @@ test('the pre-Vue splash resolves auto season in America/Lima before the first f
     window.fetch = (request, ...options) => {
       const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
       window.__bootRequests.push(path);
-      if (path === '/api/v1/auth/me') return new Promise(() => {});
-      if (path === '/api/v1/plans/availability') return Promise.resolve(Response.json({ available: false }));
+      if (path === '/api/v1/account/me') return new Promise(() => {});
+      if (path === '/api/v1/public/plans/availability') return Promise.resolve(Response.json({ available: false }));
       if (path.startsWith('/api/v1/')) return Promise.resolve(Response.json({ data: [] }));
       return nativeFetch(request, ...options);
     };`,
   )
   await page.send('Page.navigate', { url: origin + '/dashboard' })
   await waitFor(
-    () => page.evaluate("window.__bootRequests?.includes('/api/v1/auth/me')"),
+    () => page.evaluate("window.__bootRequests?.includes('/api/v1/account/me')"),
     'the private session check while the automatic seasonal splash stays visible',
   )
   await waitForBootStyles(page)

@@ -80,7 +80,7 @@ test(
             document.cookie = 'XSRF-TOKEN=notification-csrf; Path=/';
             return new Response(null, { status: 204 });
           }
-          if (url.pathname === '/api/v1/auth/me') {
+          if (url.pathname === '/api/v1/account/me') {
             return Response.json({ data: {
               id: 1,
               name: 'Demo Administrator',
@@ -115,7 +115,7 @@ test(
               created_at: '2026-12-04T12:00:00.000Z',
             } });
           }
-          if (url.pathname === '/api/v1/plans/availability') return Response.json({ available: true });
+          if (url.pathname === '/api/v1/public/plans/availability') return Response.json({ available: true });
           if (url.pathname.startsWith('/api/v1/')) return Response.json({ data: [] });
           return nativeFetch(request, ...options);
         };

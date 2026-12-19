@@ -69,7 +69,7 @@ test(
             document.cookie = 'XSRF-TOKEN=browser-test; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me') return reply({ data: {
+          if (path === '/api/v1/account/me') return reply({ data: {
             id: 1, name: 'Admin', email: 'admin@example.test', permissions: { manage_templates: true },
           }});
           if (path === '/api/v1/admin/users' && method === 'GET')

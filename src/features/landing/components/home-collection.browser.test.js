@@ -45,7 +45,7 @@ test(
       addEventListener('unhandledrejection', event => window.coverflowErrors.push(String(event.reason)));
       window.fetch = (request, ...options) => {
         const url = new URL(typeof request === 'string' ? request : request.url, location.href);
-        if (url.pathname === '/api/v1/templates') {
+        if (url.pathname === '/api/v1/public/templates') {
           window.coverflowRequests.push(url.searchParams.get('per_page'));
           if (params.has('live')) return nativeFetch(request, ...options);
           if (params.has('error')) return Promise.resolve(Response.json({ message: 'Fixture unavailable' }, { status: 503 }));
@@ -54,7 +54,7 @@ test(
             meta: { total: count, current_page: 1, last_page: 1 },
           })), 160));
         }
-        if (url.pathname.startsWith('/api/v1/templates/gift-'))
+        if (url.pathname.startsWith('/api/v1/public/templates/gift-'))
           return Promise.resolve(Response.json({ data: gift(Number(url.pathname.split('-').at(-1)) - 1) }));
         if (url.pathname.startsWith('/api/v1/'))
           return Promise.resolve(Response.json({ data: url.pathname.endsWith('/me') ? null : [] }));

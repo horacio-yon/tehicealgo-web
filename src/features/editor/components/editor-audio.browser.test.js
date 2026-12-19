@@ -131,7 +131,7 @@ async function openAudioEditor(
           document.cookie = 'XSRF-TOKEN=addon-checkout-test; path=/';
           return new Response(null, { status: 204 });
         }
-        if (path === '/api/v1/auth/me') return response({ data: isGuestEditor ? null : {
+        if (path === '/api/v1/account/me') return response({ data: isGuestEditor ? null : {
           id: 42, name: 'Audio Editor', email: 'audio@example.test',
           permissions: { manage_templates: false }, roles: ['user'],
         }});
@@ -144,7 +144,7 @@ async function openAudioEditor(
           },
           preview_origin: 'https://preview.example.test',
         });
-        if (path === '/api/v1/workspace/overview') return response({ data: {
+        if (path === '/api/v1/account/overview') return response({ data: {
           profile: { name: 'Audio Editor', plan: 'plus', plan_ends_at: null },
           capabilities: {
             preview_origin: 'https://preview.example.test',
@@ -152,14 +152,14 @@ async function openAudioEditor(
             custom_publication_subdomain: false,
           },
         }});
-        if (path === '/api/v1/workspace/projects/123') return response({
+        if (path === '/api/v1/account/projects/123') return response({
           data: project,
           preview: {
             url: 'https://preview.example.test/preview/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.html',
             expires_at: new Date(Date.now() + 300000).toISOString(),
           },
         });
-        if (path === '/api/v1/workspace/projects/123/music-addon') {
+        if (path === '/api/v1/account/projects/123/music-addon') {
           window.__addonQuoteRequestCount++;
           const quote = {
             eligible: addonAvailable,
@@ -235,7 +235,7 @@ async function openAudioEditor(
           }
           return response(quote);
         }
-        if (path === '/api/v1/templates/17/checkout/attempts' && method === 'POST') {
+        if (path === '/api/v1/account/templates/17/checkout/attempts' && method === 'POST') {
           const rawBody = options[0]?.body ?? (await request.clone().text());
           const body = JSON.parse(rawBody || '{}');
           window.__addonCheckoutPosts.push(body);
@@ -267,7 +267,7 @@ async function openAudioEditor(
             terminal_confirmed: false,
           });
         }
-        if (path === '/api/v1/template-checkout/attempts/00000000-0000-4000-8000-000000000099') {
+        if (path === '/api/v1/account/template-checkout/attempts/00000000-0000-4000-8000-000000000099') {
           window.__addonRecoveryStatusRequests++;
           return response({
             uuid: '00000000-0000-4000-8000-000000000099',
@@ -290,11 +290,11 @@ async function openAudioEditor(
             terminal_confirmed: false,
           });
         }
-        if (path === '/api/v1/templates/17/checkout/attempts' && options[0]?.method === 'POST') {
+        if (path === '/api/v1/account/templates/17/checkout/attempts' && options[0]?.method === 'POST') {
           window.__addonRecoveryPostCount++;
           return response({ message: 'Unexpected duplicate checkout.' }, 409);
         }
-        if (path === '/api/v1/workspace/projects/123/preview') return response({
+        if (path === '/api/v1/account/projects/123/preview') return response({
           data: {
             url: 'https://preview.example.test/preview/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.html',
             expires_at: new Date(Date.now() + 300000).toISOString(),

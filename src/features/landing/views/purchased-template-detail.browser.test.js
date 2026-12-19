@@ -235,28 +235,28 @@ test(
             document.cookie = 'XSRF-TOKEN=template-layout-test; path=/';
             return Promise.resolve(new Response(null, { status: 204 }));
           }
-          if (path === '/api/v1/auth/me' && fixture.has('guest')) return reply({ message: 'Unauthenticated' }, 401);
-          if (path === '/api/v1/auth/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
-          if (path === '/api/v1/workspace/overview') return reply({ data: {
+          if (path === '/api/v1/account/me' && fixture.has('guest')) return reply({ message: 'Unauthenticated' }, 401);
+          if (path === '/api/v1/account/me') return reply({ data: { id: 91, name: 'Buyer', permissions: {} } });
+          if (path === '/api/v1/account/overview') return reply({ data: {
             profile: { plan: 'free', roles: [] }, metrics: {}, capabilities: {},
           }});
-          if (path === '/api/v1/workspace/purchases') return reply({ data: [], meta: {
+          if (path === '/api/v1/account/purchases') return reply({ data: [], meta: {
             total: 0, current_page: 1, last_page: 1, from: null, to: null,
           }});
-          if (path === '/api/v1/categories') return reply({ data: [] });
-          if (path === '/api/v1/tags') return reply({ data: [] });
-          if (path === '/api/v1/plans/availability') return reply({ available: false });
-          if (path === '/api/v1/templates/purchased-gift') return reply({ data: gift });
-          if (path === '/api/v1/templates') return reply({ data: [], meta: {
+          if (path === '/api/v1/public/categories') return reply({ data: [] });
+          if (path === '/api/v1/public/tags') return reply({ data: [] });
+          if (path === '/api/v1/public/plans/availability') return reply({ available: false });
+          if (path === '/api/v1/public/templates/purchased-gift') return reply({ data: gift });
+          if (path === '/api/v1/public/templates') return reply({ data: [], meta: {
             total: 0, current_page: 1, last_page: 1, from: null, to: null,
           }});
-          if (path === '/api/v1/templates/purchased-gift/experience' && scenario === 'error')
+          if (path === '/api/v1/public/templates/purchased-gift/experience' && scenario === 'error')
             return reply({ message: 'Fixture unavailable' }, 503);
-          if (path === '/api/v1/templates/purchased-gift/experience') return reply({ data: {
+          if (path === '/api/v1/public/templates/purchased-gift/experience') return reply({ data: {
             template: gift,
             template_features: [], plans: [],
           }});
-          if (path === '/api/v1/individual-products') return reply({ data: [{
+          if (path === '/api/v1/public/individual-products') return reply({ data: [{
             id: 701,
             key: scenario === 'permanent-duration' ? 'duration-permanent' : 'duration-30-days',
             product_type: 'page_package',
@@ -297,7 +297,7 @@ test(
                   { id: 7022, currency: 'USD', amount_minor: scenario === 'hosted-addon-total' ? 1000 : 250, billing_mode: 'one_time', version: 1 },
                 ],
           }] });
-          if (path === '/api/v1/templates/purchased-gift/purchase-offers') {
+          if (path === '/api/v1/public/templates/purchased-gift/purchase-offers') {
             const selectedCurrency = url.searchParams.get('selected_currency') || currency;
             const selectedAddonIds = url.searchParams.getAll('selected_addon_product_ids[]').map(Number);
             const durationPackage = {
@@ -513,7 +513,7 @@ test(
             return reply({ found: false, attempt: null });
           if (
             ['hosted-state', 'hosted-failure'].includes(scenario) &&
-            path === '/api/v1/template-checkout/attempts/00000000-0000-4000-8000-000000000001'
+            path === '/api/v1/account/template-checkout/attempts/00000000-0000-4000-8000-000000000001'
           ) {
             return reply({
               uuid: '00000000-0000-4000-8000-000000000001',

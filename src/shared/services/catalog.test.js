@@ -102,7 +102,7 @@ test('separates personalized catalog responses and remembered cards by user', as
     const userId = requestedUsers.length < 2 ? 'buyer-a' : 'buyer-b'
     requestedUsers.push(userId)
     const template = { slug: marker, catalog_access: userId }
-    const isList = new URL(url, 'http://local').pathname === '/api/v1/templates'
+    const isList = new URL(url, 'http://local').pathname === '/api/v1/public/templates'
     return Response.json({ data: isList ? [template] : template })
   })
   const filters = { q: 'identity-' + marker, page: 1, per_page: 6 }
@@ -166,7 +166,7 @@ test('validates a deep-linked template by slug independently of the current cata
     'utf8',
   )
 
-  assert.equal(requestedUrl, '/api/v1/templates/template-on-page-two')
+  assert.equal(requestedUrl, '/api/v1/public/templates/template-on-page-two')
   assert.equal(detail.data.name, 'Second page template')
   assert.match(view, /watch\(\s*\(\) => route\.query\.template/)
   assert.match(view, /templateForCheckoutReturn\(\[\], slug\)/)
@@ -205,7 +205,7 @@ test('loads public plans from the catalog endpoint using the selected locale', a
 
   await catalogService.plans('en')
 
-  assert.equal(requestedUrl, '/api/v1/plans?locale=en')
+  assert.equal(requestedUrl, '/api/v1/public/plans?locale=en')
   assert.equal(requestOptions.credentials, 'include')
 })
 
@@ -218,6 +218,6 @@ test('reads public plan catalog availability from the backend without a frontend
 
   const response = await catalogService.planAvailability()
 
-  assert.equal(requestedUrl, '/api/v1/plans/availability')
+  assert.equal(requestedUrl, '/api/v1/public/plans/availability')
   assert.deepEqual(response, { available: false })
 })

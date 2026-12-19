@@ -167,10 +167,10 @@ test(
               headers: { 'Content-Type': 'application/json' },
             }));
           }
-          if (path === '/api/v1/auth/me') return reply({ data: { id: 31, name: 'Workspace User', email: 'user@example.test', permissions: {}, roles: ['user'] } });
-          if (path === '/api/v1/workspace/overview') return reply({ data: { profile: { plan: 'free' }, metrics: { available: 4, customized: 0, purchased: 0, published: 0 } } });
-          if (path === '/api/v1/workspace/templates') return reply({ data: templates, meta: { total: templates.length } });
-          if (path === '/api/v1/workspace/projects') return reply({ data: projects, meta: { total: projects.length } });
+          if (path === '/api/v1/account/me') return reply({ data: { id: 31, name: 'Workspace User', email: 'user@example.test', permissions: {}, roles: ['user'] } });
+          if (path === '/api/v1/account/overview') return reply({ data: { profile: { plan: 'free' }, metrics: { available: 4, customized: 0, purchased: 0, published: 0 } } });
+          if (path === '/api/v1/account/templates') return reply({ data: templates, meta: { total: templates.length } });
+          if (path === '/api/v1/account/projects') return reply({ data: projects, meta: { total: projects.length } });
           if (path.startsWith('/api/v1/')) return reply({ data: [], meta: { total: 0 } });
           return nativeFetch(request, ...options);
         };

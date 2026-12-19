@@ -173,7 +173,7 @@ test('guest template cover requests reject unrelated paths before sending a requ
   }
 
   await assert.rejects(
-    guestService.templateCover('/api/v1/templates/example/cover/token'),
+    guestService.templateCover('/api/v1/public/templates/example/cover/token'),
     (error) => error instanceof ApiError && error.status === 422,
   )
   assert.equal(calls, 0)

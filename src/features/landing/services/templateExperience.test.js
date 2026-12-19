@@ -425,7 +425,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
           },
         })
       }
-      if (url.split('?')[0] === '/api/v1/individual-products') {
+      if (url.split('?')[0] === '/api/v1/public/individual-products') {
         productCatalogRequests++
         if (productCatalogRequests === 1) {
           return Response.json({ message: 'Temporary catalog failure.' }, { status: 503 })
@@ -916,7 +916,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
     )
     assert.deepEqual(
       { method: checkoutStart.method, url: checkoutStart.url },
-      { method: 'POST', url: '/api/v1/templates/7/checkout/attempts' },
+      { method: 'POST', url: '/api/v1/account/templates/7/checkout/attempts' },
     )
     assert.deepEqual(checkoutStart.body.selected_addon_product_ids, [102, 103])
     assert.equal(checkoutOpens, 1)

@@ -44,11 +44,11 @@ test(
             status,
             headers: { 'Content-Type': 'application/json' },
           }));
-          if (path === '/api/v1/auth/me') return reply({ data: { id: 73, name: 'Catalog buyer' } });
-          if (path === '/api/v1/plans/availability') return reply({ available: false });
-          if (path === '/api/v1/categories') return reply({ data: [], meta: { current_page: 1, last_page: 1 } });
-          if (path === '/api/v1/tags') return reply({ data: [] });
-          if (path === '/api/v1/templates') return reply({ data: ${JSON.stringify(templates)}, meta: { current_page: 1, last_page: 1, total: 3 } });
+          if (path === '/api/v1/account/me') return reply({ data: { id: 73, name: 'Catalog buyer' } });
+          if (path === '/api/v1/public/plans/availability') return reply({ available: false });
+          if (path === '/api/v1/public/categories') return reply({ data: [], meta: { current_page: 1, last_page: 1 } });
+          if (path === '/api/v1/public/tags') return reply({ data: [] });
+          if (path === '/api/v1/public/templates') return reply({ data: ${JSON.stringify(templates)}, meta: { current_page: 1, last_page: 1, total: 3 } });
           return path.startsWith('/api/v1/') ? reply({ data: [] }) : nativeFetch(request, ...options);
         };
       `,

@@ -51,15 +51,15 @@ function installApiFixture(page) {
           document.cookie = 'XSRF-TOKEN=fixture; path=/; SameSite=Lax';
           return new Response(null, { status: 204 });
         }
-        if (url.pathname === '/api/v1/auth/me') return Response.json(currentUser());
-        if (url.pathname === '/api/v1/workspace/overview') {
+        if (url.pathname === '/api/v1/account/me') return Response.json(currentUser());
+        if (url.pathname === '/api/v1/account/overview') {
           return Response.json({ data: {
             profile: { plan: 'guest' },
             metrics: { available: 0, customized: 0, purchased: 0, published: 0 },
             capabilities: { checkout: false, customize: true, publish: false, download: false },
           }});
         }
-        if (url.pathname === '/api/v1/auth/email/verification/status') {
+        if (url.pathname === '/api/v1/account/email/verification/status') {
           return Response.json({ data: {
             email_verified: window.__verified,
             delivery_status: window.__verified ? null : 'sent',
@@ -68,7 +68,7 @@ function installApiFixture(page) {
             expires_at: window.__verified ? null : new Date(Date.now() + 600000).toISOString(),
           }});
         }
-        if (url.pathname === '/api/v1/auth/email/verification/verify') {
+        if (url.pathname === '/api/v1/account/email/verification/verify') {
           if (window.__googleSignupProofRequired) {
             return Response.json({
               message: 'Google sign-up must be verified with a code from this session.',
@@ -82,13 +82,13 @@ function installApiFixture(page) {
           window.__verified = true;
           return Response.json(currentUser());
         }
-        if (url.pathname === '/api/v1/auth/email/verification/send' && window.__rateLimitTest) {
+        if (url.pathname === '/api/v1/account/email/verification/send' && window.__rateLimitTest) {
           return Response.json({ message: 'Too many requests', code: 'too_many_requests', retry_after_seconds: 42 }, {
             status: 429,
             headers: { 'Retry-After': '42' },
           });
         }
-        if (url.pathname === '/api/v1/checkout/attempts') {
+        if (url.pathname === '/api/v1/account/checkout/attempts') {
           return Response.json({ message: 'Verify your email', code: 'email_not_verified' }, { status: 403 });
         }
         return Response.json({ data: [] });
@@ -143,7 +143,7 @@ test(
     const intercepted = await page.evaluate(`(async () => {
     const { api } = await import('/src/core/api.js');
     try {
-      await api('/api/v1/checkout/attempts', { method: 'POST', body: { product: 'pass' } });
+      await api('/api/v1/account/checkout/attempts', { method: 'POST', body: { product: 'pass' } });
       return false;
     } catch (failure) {
       return failure.code === 'email_not_verified';
@@ -290,9 +290,9 @@ test(
     )
     const afterVerify = await page.evaluate(`(() => ({
     verified: window.__verified,
-    protectedCheckoutRequests: window.__requests.filter(request => request.path === '/api/v1/checkout/attempts').length,
-    verificationRequests: window.__requests.filter(request => request.path === '/api/v1/auth/email/verification/verify').length,
-    userRefreshes: window.__requests.filter(request => request.path === '/api/v1/auth/me').length,
+    protectedCheckoutRequests: window.__requests.filter(request => request.path === '/api/v1/account/checkout/attempts').length,
+    verificationRequests: window.__requests.filter(request => request.path === '/api/v1/account/email/verification/verify').length,
+    userRefreshes: window.__requests.filter(request => request.path === '/api/v1/account/me').length,
   }))()`)
     assert.equal(afterVerify.verified, true)
     assert.equal(afterVerify.protectedCheckoutRequests, 1)
@@ -303,7 +303,7 @@ test(
     window.__rateLimitTest = true;
     const { api } = await import('/src/core/api.js');
     try {
-      await api('/api/v1/auth/email/verification/send', { method: 'POST' });
+      await api('/api/v1/account/email/verification/send', { method: 'POST' });
       return null;
     } catch (failure) {
       return { status: failure.status, code: failure.code, retryAfterSeconds: failure.retryAfterSeconds };

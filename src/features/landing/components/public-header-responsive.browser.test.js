@@ -34,7 +34,7 @@ test(
           const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname
           if (!path.startsWith('/api/v1/')) return nativeFetch(request, ...options)
           const reply = (body) => Promise.resolve(Response.json(body))
-          if (path === '/api/v1/auth/me') {
+          if (path === '/api/v1/account/me') {
             return reply(query.get('auth') === 'member' ? { data: { id: 7, name: 'Ana', permissions: {} } } : { data: null })
           }
           if (path.endsWith('/plans/availability')) return reply({ available: true })
