@@ -228,7 +228,7 @@ test('uncertain add-on recovery survives price changes but stays project and pro
       projectId: 123,
       currentKey,
       provider: 'mercadopago',
-      selectedAddonProductIds: [9],
+      selectedAddonProductIds: [10],
     }),
     {
       key: oldKey,
@@ -257,7 +257,7 @@ test('uncertain add-on recovery survives price changes but stays project and pro
       projectId: 123,
       currentKey,
       provider: 'mercadopago',
-      selectedAddonProductIds: [9],
+      selectedAddonProductIds: [10],
     }),
     {
       key: yapeOldKey,
@@ -313,6 +313,15 @@ test('hosted checkout sends only the catalog reference, method and original key;
   try {
     await startHostedAttempt({ product: 'pass', priceId: 7, key: 'original-key', method: 'paypal' })
     await startHostedAttempt({
+      product: 'pass',
+      priceId: 7,
+      key: 'quoted-plan-change',
+      method: 'paypal',
+      quoteId: '00000000-0000-4000-8000-000000000007',
+      consentToDeferredChange: true,
+      action: 'plan_change',
+    })
+    await startHostedAttempt({
       product: 'template',
       templateId: 12,
       priceId: 8,
@@ -332,6 +341,15 @@ test('hosted checkout sends only the catalog reference, method and original key;
       purchaseKind: 'addon',
       projectId: 123,
     })
+    await startHostedAttempt({
+      product: 'pass',
+      priceId: 7,
+      key: 'quoted-immediate-upgrade',
+      method: 'paypal',
+      quoteId: '00000000-0000-4000-8000-000000000008',
+      consentToImmediateUpgrade: true,
+      action: 'immediate_upgrade',
+    })
     await captureHostedAttempt('pass', '00000000-0000-4000-8000-000000000001')
     const posts = requests.filter(({ options }) => options.method === 'POST')
     assert.deepEqual(JSON.parse(posts[0].options.body), {
@@ -341,13 +359,18 @@ test('hosted checkout sends only the catalog reference, method and original key;
       action: 'purchase',
     })
     assert.deepEqual(JSON.parse(posts[1].options.body), {
+      quote_id: '00000000-0000-4000-8000-000000000007',
+      idempotency_key: 'quoted-plan-change',
+      consent_to_deferred_change: true,
+    })
+    assert.deepEqual(JSON.parse(posts[2].options.body), {
       template_price_id: 8,
       idempotency_key: 'template-addon-key',
       payment_method: 'paypal',
       offer_version: 'c'.repeat(64),
       selected_addon_product_ids: [5, 12],
     })
-    assert.deepEqual(JSON.parse(posts[2].options.body), {
+    assert.deepEqual(JSON.parse(posts[3].options.body), {
       template_price_id: 8,
       idempotency_key: 'music-addon-key',
       payment_method: 'paypal',
@@ -356,8 +379,13 @@ test('hosted checkout sends only the catalog reference, method and original key;
       purchase_kind: 'addon',
       project_id: 123,
     })
-    assert.equal(posts[3].options.body, undefined)
-    assert.match(posts[3].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
+    assert.deepEqual(JSON.parse(posts[4].options.body), {
+      quote_id: '00000000-0000-4000-8000-000000000008',
+      idempotency_key: 'quoted-immediate-upgrade',
+      consent_to_immediate_upgrade: true,
+    })
+    assert.equal(posts[5].options.body, undefined)
+    assert.match(posts[5].url, /\/pass\/attempts\/00000000-0000-4000-8000-000000000001\/capture$/)
   } finally {
     globalThis.fetch = originalFetch
     globalThis.document = originalDocument
@@ -374,15 +402,17 @@ test('only the confirmed original UUID can release its saved recovery key for an
   try {
     clearConfirmedHostedAttempt(1, 'pass', { uuid: 'original', status: 'pending' })
     clearConfirmedHostedAttempt(1, 'pass', {
-      uuid: 'other',
+      uuid: 'original',
       status: 'succeeded',
       terminal_confirmed: true,
+      application_status: 'review_required',
     })
     assert.equal(removed.length, 0)
     clearConfirmedHostedAttempt(1, 'pass', {
       uuid: 'original',
       status: 'succeeded',
       terminal_confirmed: true,
+      application_status: 'applied',
     })
     assert.deepEqual(removed, ['manage-template.hosted.1.pass.pass'])
   } finally {
@@ -413,6 +443,7 @@ test('hosted payment return clears the exact confirmed plan recovery key', () =>
       uuid: 'confirmed-plus',
       status: 'succeeded',
       terminal_confirmed: true,
+      application_status: 'applied',
     })
     assert.equal(values.has(key), false)
     assert.equal(values.size, 1)

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
 import { formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
@@ -12,6 +12,8 @@ const props = defineProps({
   heading: { type: String, default: 'h2' },
 })
 const emit = defineEmits(['open', 'remember'])
+const artworkElement = ref(null)
+const pointerOverArtwork = ref(false)
 const { t, locale } = useLocale()
 const commercial = useCommercialCurrencyStore()
 const offer = computed(() => commercialPrice(props.template.prices, commercial.currency))
@@ -60,6 +62,25 @@ const tags = computed(() =>
     .filter((tag) => tag.label)
     .slice(0, 2),
 )
+
+function updateArtworkHover(event) {
+  if (!props.template.preview_video_url || !['mouse', 'pen'].includes(event.pointerType)) return
+
+  const bounds = artworkElement.value?.getBoundingClientRect()
+  const isOverArtwork = Boolean(
+    bounds &&
+    event.buttons === 0 &&
+    event.clientX >= bounds.left &&
+    event.clientX <= bounds.right &&
+    event.clientY >= bounds.top &&
+    event.clientY <= bounds.bottom,
+  )
+  if (pointerOverArtwork.value !== isOverArtwork) pointerOverArtwork.value = isOverArtwork
+}
+
+function leaveCard() {
+  pointerOverArtwork.value = false
+}
 </script>
 
 <template>
@@ -67,6 +88,9 @@ const tags = computed(() =>
     class="template-card catalog-product"
     :class="{ 'catalog-product--shelf': shelf }"
     :data-catalog-access="accessState || 'free'"
+    @pointerenter="updateArtworkHover"
+    @pointermove="updateArtworkHover"
+    @pointerleave="leaveCard"
   >
     <RouterLink
       :to="{ path: '/catalog', query: { template: template.slug } }"
@@ -83,8 +107,8 @@ const tags = computed(() =>
         @contextmenu="emit('remember', template.slug, $event)"
       ></a>
     </RouterLink>
-    <div class="catalog-product-art">
-      <PublicTemplateArtwork :template="template" />
+    <div ref="artworkElement" class="catalog-product-art">
+      <PublicTemplateArtwork :template="template" :hover-intent="pointerOverArtwork" />
       <span
         v-if="accessState && accessState !== 'included'"
         class="catalog-product-badge"

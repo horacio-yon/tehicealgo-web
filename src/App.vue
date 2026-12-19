@@ -15,7 +15,7 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { useEmailVerificationStore } from '@/shared/stores/emailVerification.js'
 import { useLocale } from '@/core/i18n.js'
 import { applyPublicSeo } from '@/core/publicSeo.js'
-import { authService } from '@/shared/services/auth.js'
+import { authService, safeLocalAuthRedirect } from '@/shared/services/auth.js'
 import CatalogView from '@/features/landing/views/CatalogView.vue'
 import LandingView from '@/features/landing/views/LandingView.vue'
 import TermsView from '@/features/landing/views/TermsView.vue'
@@ -48,6 +48,21 @@ const loading = ref(false),
   errors = ref({})
 const isLocalDevelopmentHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(
   globalThis.location?.hostname,
+)
+const requestedReturnPath = computed(() => safeLocalAuthRedirect(route.query.redirect))
+const googleLoginUrl = computed(() => authService.googleRedirectUrl(requestedReturnPath.value))
+const googleErrorKeys = {
+  cancelled: 'auth.google.cancelled',
+  conflict: 'auth.google.conflict',
+  existing_account: 'auth.google.existing_account',
+  failed: 'auth.google.failed',
+  local_unverified: 'auth.google.local_unverified',
+  signup_session_proof_required: 'auth.google.signupSessionProofRequired',
+  unavailable: 'auth.google.unavailable',
+  unverified: 'auth.google.unverified',
+}
+const googleErrorKey = computed(() =>
+  typeof route.query.google_error === 'string' ? googleErrorKeys[route.query.google_error] : null,
 )
 const demoCredentials =
   import.meta.env.DEV && import.meta.env.VITE_DEMO_LOGIN === 'true' && isLocalDevelopmentHost
@@ -145,12 +160,7 @@ async function submit() {
       if (screen.value === 'register') {
         emailVerification.initializeFromRegistration(result.verification_delivery)
       }
-      const requestedRedirect =
-        typeof route.query.redirect === 'string' &&
-        route.query.redirect.startsWith('/') &&
-        !route.query.redirect.startsWith('//')
-          ? route.query.redirect
-          : null
+      const requestedRedirect = requestedReturnPath.value
       const redirect = auth.user.email_verified
         ? requestedRedirect || (auth.canManageTemplates ? '/admin' : '/dashboard')
         : requestedRedirect
@@ -348,6 +358,15 @@ onUnmounted(() => {
           <i class="pi pi-check-circle" aria-hidden="true"></i>
           <span>{{ t(notice) }}</span>
         </p>
+        <p
+          v-if="googleErrorKey"
+          class="auth-feedback auth-feedback--error"
+          role="alert"
+          aria-live="assertive"
+        >
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          <span>{{ t(googleErrorKey) }}</span>
+        </p>
         <p v-if="demoCredentials && screen === 'login'" class="auth-demo-note">
           <span>{{ t('auth.demo.label') }}</span>
           <code>{{ demoCredentials.email }}</code>
@@ -355,6 +374,37 @@ onUnmounted(() => {
           <span>{{ t('auth.demo.passwordLabel') }}</span>
           <code>{{ demoCredentials.password }}</code>
         </p>
+        <div v-if="screen === 'login' || screen === 'register'" class="auth-google-login">
+          <a
+            class="auth-google-button"
+            :href="googleLoginUrl"
+            :aria-label="t('auth.google.button')"
+            @click.stop
+          >
+            <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <path
+                fill="#4285F4"
+                d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.5H5.8v5.3A20 20 0 0 0 24 44Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M12.6 27.4a12 12 0 0 1 0-6.8v-5.3H5.8a20 20 0 0 0 0 17.4l6.8-5.3Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.8 15.3l6.8 5.3c1.6-4.9 6.1-8.5 11.4-8.5Z"
+              />
+            </svg>
+            <span>{{ t('auth.google.button') }}</span>
+          </a>
+          <div class="auth-google-divider" aria-hidden="true">
+            <span>{{ t('auth.google.divider') }}</span>
+          </div>
+        </div>
         <form class="auth-fields" :aria-busy="busy" @submit.prevent="submit">
           <div v-if="screen === 'register'" class="auth-field">
             <label for="auth-name">{{ t('Full name') }}</label>

@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
-import Card from 'primevue/card'
 import Message from 'primevue/message'
 import Tag from 'primevue/tag'
 import HostedCheckout from './HostedCheckout.vue'
@@ -23,7 +22,6 @@ import {
   checkoutTemplateAttempt,
   checkoutTemplateStart,
   createCheckoutIdempotencyKey,
-  pricingPath,
   readTemplateCheckoutAttempt,
   saveTemplateCheckoutAttempt,
   clearTemplateCheckoutAttempt,
@@ -41,17 +39,11 @@ const auth = useAuthStore()
 const experience = ref(null)
 const experienceTitle = ref(null)
 const experienceRoot = ref(null)
-let animatePaymentScroll
-let paymentScrollEndHandler
-let paymentFocusTimeout
-const paymentSection = ref(null)
-const paymentExpanded = ref(false)
-const purchaseCallout = ref(null)
-const inlineCheckoutVisible = ref(false)
 const inlineCheckoutLocked = ref(false)
 const inlineAttemptMayExist = ref(false)
 const selectedInlineMethod = ref('')
 const selectedInlinePriceId = ref(null)
+const restoredInlineSelection = ref(null)
 const loading = ref(false)
 const error = ref('')
 const createError = ref('')
@@ -107,9 +99,15 @@ const checkoutBusy = computed(
 )
 const paymentOptionsVisible = computed(
   () =>
-    paymentExpanded.value ||
-    (!inlineCheckoutVisible.value &&
-      (Boolean(offerNotice.value) || purchaseState.value !== 'idle')),
+    Boolean(auth.user?.id) &&
+    !showAccess.value &&
+    (purchaseAvailable.value ||
+      Boolean(offerNotice.value) ||
+      purchaseOptionsError.value ||
+      offersLoading.value ||
+      inlineCheckoutLocked.value ||
+      inlineAttemptMayExist.value ||
+      purchaseState.value !== 'idle'),
 )
 const confirmedPurchase = computed(
   () =>
@@ -135,15 +133,6 @@ const hasTemplateAccess = computed(
 )
 const showAccess = computed(() => hasTemplateAccess.value || includedInPlan.value)
 const singleOffer = computed(() => (offers.value.length === 1 ? offers.value[0] : null))
-const purchaseLabel = computed(() => t('gift.detail.continuePurchase'))
-function usePurchaseLabel(offer) {
-  return Boolean(
-    singleOffer.value &&
-    !hostedOption(offer) &&
-    !yapeOption(offer) &&
-    offerMethods(offer).length === 1,
-  )
-}
 
 const purchaseAvailable = computed(() => !showAccess.value && offers.value.some(offerHasCheckout))
 const canCreateGift = computed(
@@ -197,9 +186,6 @@ function isCurrentContext(context) {
 }
 
 function invalidateContext() {
-  clearPaymentScrollCompletion()
-  paymentExpanded.value = false
-  inlineCheckoutVisible.value = false
   inlineCheckoutLocked.value = false
   inlineAttemptMayExist.value = false
   selectedInlineMethod.value = ''
@@ -236,82 +222,8 @@ async function focusExperienceTitle() {
   experienceTitle.value?.focus?.({ preventScroll: true })
 }
 
-function clearPaymentScrollCompletion() {
-  if (paymentFocusTimeout) window.clearTimeout(paymentFocusTimeout)
-  paymentFocusTimeout = undefined
-  if (paymentScrollEndHandler) window.removeEventListener('scrollend', paymentScrollEndHandler)
-  paymentScrollEndHandler = undefined
-}
-
-function comparePlans() {
-  router.push(pricingPath(`/catalog?template=${encodeURIComponent(props.template.slug)}`))
-}
-
-async function openPaymentOptions(scrollToInline = false) {
-  if (!auth.user?.id) return signInForPurchase()
-  if (inlinePaymentOptions.value.length) {
-    inlineCheckoutVisible.value = true
-    if (
-      inlineAttemptMayExist.value ||
-      ['processing', 'pending', 'resume', 'review'].includes(purchaseState.value)
-    ) {
-      inlineCheckoutLocked.value = true
-    }
-    paymentExpanded.value = offers.value.some((offer) => optionalBenefits(offer).length > 0)
-    if (!inlinePaymentOptions.value.some((option) => option.key === selectedInlineMethod.value))
-      selectedInlineMethod.value = inlinePaymentOptions.value[0].key
-    await nextTick()
-    purchaseCallout.value?.querySelector('button')?.focus({ preventScroll: true })
-    if (scrollToInline) {
-      purchaseCallout.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-    return
-  }
-  paymentExpanded.value = true
-  await nextTick()
-  if (!paymentSection.value) return
-  clearPaymentScrollCompletion()
-  const destination = paymentSection.value
-  const headerHeight =
-    document.querySelector('.public-header-shell')?.getBoundingClientRect().height || 0
-  const offset = Math.ceil(headerHeight + 16)
-  destination.style.setProperty('--template-payment-offset', `${offset}px`)
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const focusDestination = () => {
-    clearPaymentScrollCompletion()
-    const targetTop = destination.getBoundingClientRect().top
-    const stickyHeaderBottom =
-      document.querySelector('.public-header-shell')?.getBoundingClientRect().bottom || 0
-    if (
-      paymentSection.value === destination &&
-      targetTop >= stickyHeaderBottom - 1 &&
-      targetTop < window.innerHeight
-    ) {
-      destination.focus({ preventScroll: true })
-    }
-  }
-
-  if (reducedMotion) {
-    destination.scrollIntoView({ behavior: 'instant', block: 'start' })
-    focusDestination()
-    return
-  }
-
-  if (Math.abs(destination.getBoundingClientRect().top - offset) < 2) {
-    focusDestination()
-    return
-  }
-
-  if (animatePaymentScroll) {
-    animatePaymentScroll(destination, offset, focusDestination)
-    paymentFocusTimeout = window.setTimeout(focusDestination, 1600)
-    return
-  }
-
-  paymentScrollEndHandler = focusDestination
-  window.addEventListener('scrollend', paymentScrollEndHandler, { once: true })
-  paymentFocusTimeout = window.setTimeout(focusDestination, 1600)
-  destination.scrollIntoView({ behavior: 'smooth', block: 'start' })
+function continueToPurchase() {
+  if (!auth.user?.id) signInForPurchase()
 }
 
 function offerMethods(offer) {
@@ -640,6 +552,11 @@ const inlineOfferOptions = computed(() =>
 watch(
   inlineOfferOptions,
   (options) => {
+    if (restoredInlineSelection.value) {
+      if (options.some((option) => option.id === restoredInlineSelection.value.priceId))
+        selectedInlinePriceId.value = restoredInlineSelection.value.priceId
+      return
+    }
     if (!options.some((option) => option.id === Number(selectedInlinePriceId.value))) {
       const cheapest = offers.value
         .filter(offerHasCheckout)
@@ -661,6 +578,9 @@ const inlinePrimaryOffer = computed(() => {
     ) || lowestOffer.value
   )
 })
+const selectedInlineOfferList = computed(() =>
+  inlinePrimaryOffer.value ? [inlinePrimaryOffer.value] : [],
+)
 const inlinePaymentOptions = computed(() => {
   const methods =
     inlinePrimaryOffer.value?.checkout_methods || inlinePrimaryOffer.value?.payment_methods || []
@@ -735,9 +655,21 @@ watch(
   () => [
     inlinePrimaryOffer.value?.template_price_id,
     inlinePaymentOptions.value.map((option) => option.key).join('|'),
+    restoredInlineSelection.value?.priceId,
+    restoredInlineSelection.value?.optionKey,
   ],
   ([priceId], previous = []) => {
     const previousPriceId = previous[0]
+    const recovered = restoredInlineSelection.value
+    if (recovered && Number(priceId) === recovered.priceId) {
+      const option = inlinePaymentOptions.value.find((entry) => entry.key === recovered.optionKey)
+      if (option) {
+        selectedInlineMethod.value = option.key
+        inlineCheckoutLocked.value = recovered.locked
+        restoredInlineSelection.value = null
+        return
+      }
+    }
     if (!inlinePaymentOptions.value.some((option) => option.key === selectedInlineMethod.value))
       selectedInlineMethod.value = inlinePaymentOptions.value[0]?.key || ''
     if (priceId && previousPriceId && Number(priceId) !== Number(previousPriceId)) {
@@ -810,16 +742,6 @@ function canStartMethod(offer, method) {
   )
 }
 
-function orderExpirationLabel(value) {
-  if (typeof value !== 'string') return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date)
-}
-
 function rightsFor(offer) {
   const rights = offer?.rights ?? offer ?? {}
   return [
@@ -855,6 +777,16 @@ const includesCustomMusic = computed(
           benefit.value === true,
       ),
     ),
+)
+const includesPermanentPage = computed(() =>
+  offers.value.some((offer) =>
+    (offer.selected_addon_snapshot || []).some(
+      (benefit) =>
+        benefit?.assignment_type === 'optional' &&
+        benefit.optional_product?.product_type === 'page_package' &&
+        benefit.optional_product?.is_permanent === true,
+    ),
+  ),
 )
 
 const failedPaymentBrands = ref([])
@@ -925,28 +857,12 @@ watch(
       motion?.revert()
     })
 
-    const [{ gsap }, { ScrollToPlugin }] = await Promise.all([
-      import('gsap').catch(() => ({})),
-      import('gsap/ScrollToPlugin').catch(() => ({})),
-    ])
+    const { gsap } = await import('gsap').catch(() => ({}))
     if (disposed || !gsap) return
-    if (ScrollToPlugin) gsap.registerPlugin(ScrollToPlugin)
     motion = gsap.matchMedia()
     motion.add(
       '(prefers-reduced-motion: no-preference)',
       (context) => {
-        if (ScrollToPlugin) {
-          animatePaymentScroll = context.add(null, (target, offset, onComplete) => {
-            gsap.to(window, {
-              scrollTo: { y: target, offsetY: offset, autoKill: true },
-              duration: 0.48,
-              ease: 'power2.out',
-              overwrite: 'auto',
-              onComplete,
-              onInterrupt: clearPaymentScrollCompletion,
-            })
-          })
-        }
         const stagger = {
           y: 8,
           autoAlpha: 0.72,
@@ -994,7 +910,6 @@ watch(
         element.addEventListener('pointerover', nudge)
         element.addEventListener('focusin', nudge)
         return () => {
-          animatePaymentScroll = undefined
           element.removeEventListener('pointerover', nudge)
           element.removeEventListener('focusin', nudge)
         }
@@ -1031,6 +946,7 @@ function applyAttempt(attempt, context) {
 
   purchaseAttempt.value = attempt
   activePurchasePriceId.value = Number(attempt.template_price_id) || null
+  if (activePurchasePriceId.value) selectedInlinePriceId.value = activePurchasePriceId.value
   rememberAttempt(attempt, context)
 
   if (attempt.status === 'succeeded' && attempt.purchase_confirmed === true) {
@@ -1059,14 +975,14 @@ function applyAttempt(attempt, context) {
   }
   if (attempt.manual_review_required === true || attempt.status === 'review') {
     inlineAttemptMayExist.value = true
-    if (inlineCheckoutVisible.value) inlineCheckoutLocked.value = true
+    inlineCheckoutLocked.value = true
     purchaseState.value = 'review'
     clearPoll()
     return true
   }
 
   inlineAttemptMayExist.value = true
-  if (inlineCheckoutVisible.value) inlineCheckoutLocked.value = true
+  inlineCheckoutLocked.value = true
   purchaseState.value = 'pending'
   schedulePoll(attempt.uuid, 4500, context)
   return true
@@ -1111,19 +1027,48 @@ async function refreshAttempt(uuid, context = captureContext()) {
 async function restoreAttempt(context = captureContext()) {
   if (!context.userId || !isCurrentContext(context)) return
   const saved = readTemplateCheckoutAttempt(context.userId, context.templateId)
-  if (saved) paymentExpanded.value = true
+  let hostedRecord = null
+  let yapeRecord = null
   try {
-    if (
+    hostedRecord = JSON.parse(
       sessionStorage.getItem(hostedStorageKey(context.userId, 'template', context.templateId)) ||
-      sessionStorage.getItem(yapeStorageKey(context.userId, 'template', context.templateId))
+        'null',
     )
-      paymentExpanded.value = true
+    yapeRecord = JSON.parse(
+      sessionStorage.getItem(yapeStorageKey(context.userId, 'template', context.templateId)) ||
+        'null',
+    )
+    if (saved || hostedRecord || yapeRecord) inlineCheckoutLocked.value = true
   } catch {
     // Existing checkout components handle storage errors when a payment starts.
+  }
+  const recoveredRecord = hostedRecord || yapeRecord
+  if (recoveredRecord) {
+    const provider = recoveredRecord.option?.provider
+    const method = recoveredRecord.option?.key || recoveredRecord.method
+    const optionKey =
+      method === 'yape'
+        ? 'yape'
+        : provider === 'paypal'
+          ? 'paypal'
+          : provider === 'mercadopago'
+            ? 'mercadopago'
+            : provider === 'culqi'
+              ? `culqi-${method}`
+              : null
+    const priceId = Number(recoveredRecord.priceId)
+    if (Number.isSafeInteger(priceId) && priceId > 0) selectedInlinePriceId.value = priceId
+    restoredInlineSelection.value = {
+      priceId,
+      optionKey,
+      locked: Boolean(recoveredRecord.uuid || recoveredRecord.postMayHaveStarted),
+    }
+    inlineCheckoutLocked.value = Boolean(recoveredRecord.uuid || recoveredRecord.postMayHaveStarted)
   }
   if (!saved) return
   if (!isCurrentContext(context)) return
   activePurchasePriceId.value = Number(saved.template_price_id) || null
+  if (activePurchasePriceId.value) selectedInlinePriceId.value = activePurchasePriceId.value
   activeIdempotencyKey = saved.idempotency_key
   if (saved.attempt_uuid) {
     purchaseState.value = 'pending'
@@ -1256,7 +1201,7 @@ async function submitAttempt(offer, method, sourceId = null, context = captureCo
       purchaseState.value = 'review'
       purchaseError.value = ''
       inlineAttemptMayExist.value = true
-      if (inlineCheckoutVisible.value) inlineCheckoutLocked.value = true
+      inlineCheckoutLocked.value = true
       return
     }
     if (failure.status === 409) {
@@ -1680,15 +1625,6 @@ watch(
         severity="secondary"
         @click="emit('close')"
       />
-      <Button
-        v-if="purchaseAvailable && !inlineCheckoutVisible"
-        class="experience-mobile-buy"
-        :label="t('gift.detail.quickBuy')"
-        icon="pi pi-shopping-cart"
-        text
-        :disabled="offersLoading || checkoutBusy"
-        @click="openPaymentOptions(true)"
-      />
     </div>
 
     <div
@@ -1740,6 +1676,10 @@ watch(
             <li v-if="includesCustomMusic">
               <i class="pi pi-check-circle" aria-hidden="true"></i>
               <strong>{{ t('gift.detail.includes.customMusic') }}</strong>
+            </li>
+            <li v-if="includesPermanentPage">
+              <i class="pi pi-check-circle" aria-hidden="true"></i>
+              <strong>{{ t('gift.detail.includes.permanentPage') }}</strong>
             </li>
             <li v-for="right in includedRights" :key="right.key">
               <i class="pi pi-check-circle" aria-hidden="true"></i>
@@ -1802,7 +1742,7 @@ watch(
             width="160"
             height="160"
           />
-          <div ref="purchaseCallout" class="experience-purchase-callout">
+          <div v-if="showAccess || !paymentOptionsVisible" class="experience-purchase-callout">
             <template v-if="showAccess">
               <span
                 v-if="catalogPurchased"
@@ -1887,147 +1827,12 @@ watch(
                 <i class="pi pi-shield" aria-hidden="true"></i>{{ t('gift.detail.safePayment') }}
               </p>
               <Button
-                v-if="purchaseAvailable && !inlineCheckoutVisible"
-                :label="t('gift.detail.buy')"
+                v-if="purchaseAvailable && !paymentOptionsVisible"
+                :label="t(selectedInlineOption?.selectLabel || 'Continue with Mercado Pago')"
                 icon="pi pi-shopping-cart"
                 :disabled="offersLoading || checkoutBusy"
-                :aria-expanded="
-                  auth.user ? paymentOptionsVisible || inlineCheckoutVisible : undefined
-                "
-                :aria-controls="
-                  auth.user
-                    ? inlineCheckoutVisible
-                      ? 'inline-template-checkout'
-                      : 'individual-license'
-                    : undefined
-                "
-                @click="openPaymentOptions"
+                @click="continueToPurchase"
               />
-              <div
-                v-else-if="purchaseAvailable && inlineCheckoutVisible && inlinePrimaryOffer"
-                id="inline-template-checkout"
-                class="experience-inline-checkout"
-              >
-                <select
-                  v-if="inlineOfferOptions.length > 1"
-                  v-model.number="selectedInlinePriceId"
-                  :aria-label="t('Purchase option')"
-                  :disabled="inlineCheckoutLocked || checkoutBusy || offersLoading"
-                >
-                  <option v-for="option in inlineOfferOptions" :key="option.id" :value="option.id">
-                    {{ option.label }}
-                  </option>
-                </select>
-                <select
-                  v-if="inlinePaymentOptions.length > 1"
-                  v-model="selectedInlineMethod"
-                  :aria-label="t('Payment provider')"
-                  :disabled="inlineCheckoutLocked || checkoutBusy || offersLoading"
-                >
-                  <option
-                    v-for="option in inlinePaymentOptions"
-                    :key="option.key"
-                    :value="option.key"
-                  >
-                    {{ t(option.selectLabel) }}
-                  </option>
-                </select>
-                <HostedCheckout
-                  v-if="selectedInlineOption?.kind === 'hosted'"
-                  :key="`${inlinePrimaryOffer.template_price_id}-${selectedInlineOption.provider}`"
-                  :price="inlinePrimaryOffer"
-                  product="template"
-                  :template-id="Number(template.id)"
-                  :provider="selectedInlineOption.provider"
-                  :allowed="
-                    !checkoutBusy &&
-                    !offersLoading &&
-                    Number(inlinePrimaryOffer.amount_minor) > 0 &&
-                    offerOptionsReady(inlinePrimaryOffer)
-                  "
-                  :before-start="confirmCurrentOffer"
-                  :on-offer-conflict="handleOfferConflict"
-                  @starting="inlineCheckoutLocked = true"
-                  @lock-change="inlineCheckoutLocked = $event"
-                />
-                <MercadoPagoYapeCheckout
-                  v-else-if="selectedInlineOption?.kind === 'yape'"
-                  :key="`${inlinePrimaryOffer.template_price_id}-yape`"
-                  :price="inlinePrimaryOffer"
-                  product="template"
-                  :template-id="Number(template.id)"
-                  :allowed="
-                    !checkoutBusy &&
-                    !offersLoading &&
-                    Number(inlinePrimaryOffer.amount_minor) > 0 &&
-                    offerOptionsReady(inlinePrimaryOffer)
-                  "
-                  :before-start="confirmCurrentOffer"
-                  :on-offer-conflict="handleOfferConflict"
-                  @selection-locked="inlineCheckoutLocked = true"
-                  @selection-unlocked="inlineCheckoutLocked = false"
-                />
-                <Button
-                  v-else-if="selectedInlineOption?.kind === 'culqi'"
-                  :label="t(inlineDirectRetryable ? 'Try again' : selectedInlineOption.actionLabel)"
-                  :icon="
-                    selectedInlineOption.method === 'qr' ? 'pi pi-qrcode' : 'pi pi-credit-card'
-                  "
-                  :loading="inlineDirectBusy"
-                  :disabled="
-                    inlineDirectBusy ||
-                    !canStartMethod(inlinePrimaryOffer, selectedInlineOption.method)
-                  "
-                  @click="startInlineDirectPayment"
-                />
-                <Button
-                  v-if="selectedInlineOption?.kind === 'culqi' && purchaseState === 'tokenizing'"
-                  :label="t('Cancel card payment')"
-                  icon="pi pi-times"
-                  text
-                  @click="cancelCardCheckout"
-                />
-                <Message v-if="offerNotice" severity="warn" :closable="false" role="alert">
-                  {{ t(offerNotice) }}
-                </Message>
-                <Message
-                  v-else-if="inlineDirectError"
-                  severity="error"
-                  :closable="false"
-                  role="alert"
-                >
-                  {{ inlineDirectError }}
-                </Message>
-                <Message
-                  v-else-if="
-                    selectedInlineOption?.kind === 'culqi' &&
-                    statusBelongsTo(inlinePrimaryOffer) &&
-                    ['processing', 'pending', 'review'].includes(purchaseState)
-                  "
-                  :severity="purchaseState === 'review' ? 'warn' : 'info'"
-                  :closable="false"
-                  role="status"
-                >
-                  {{
-                    t(
-                      purchaseState === 'review'
-                        ? 'This payment needs manual review before access can be granted.'
-                        : 'gift.detail.pendingAccess',
-                    )
-                  }}
-                  <Button
-                    v-if="
-                      selectedInlineOption.method === 'qr' &&
-                      purchaseAttempt?.order_id &&
-                      purchaseState === 'pending'
-                    "
-                    :label="t('Open the same QR payment')"
-                    text
-                    :disabled="checkoutBusy"
-                    @click="openOrder()"
-                  />
-                </Message>
-              </div>
               <Button
                 v-else-if="canCreateGift"
                 :label="t('Create this gift')"
@@ -2041,69 +1846,6 @@ watch(
               </p>
             </template>
           </div>
-          <div v-if="!showAccess" class="experience-actions">
-            <Button
-              v-if="canCreateGift && purchaseAvailable"
-              :label="t('Create this gift')"
-              icon="pi pi-arrow-up-right"
-              text
-              :loading="creating"
-              @click="createGift"
-            />
-            <Button
-              :label="t('Compare plans')"
-              icon="gift-detail-layers pi"
-              severity="secondary"
-              outlined
-              class="experience-compare-button"
-              @click="comparePlans"
-            />
-          </div>
-          <div
-            v-if="
-              purchaseAvailable && (paymentPresentation.brands.length || paymentPresentation.cards)
-            "
-            class="experience-payment-brands"
-          >
-            <h2>{{ t('gift.detail.paymentMethods') }}</h2>
-            <ul class="experience-payment-labels">
-              <li
-                v-for="brand in paymentPresentation.brands"
-                :key="brand.key"
-                :data-brand="brand.key"
-                :class="'experience-payment-brand--' + brand.key"
-              >
-                <img
-                  v-if="!failedPaymentBrands.includes(brand.key)"
-                  :src="paymentBrandImages[brand.key]"
-                  :alt="
-                    loadedPaymentBrands.includes(brand.key)
-                      ? t('gift.detail.paymentLogo.' + brand.key)
-                      : ''
-                  "
-                  :class="{ 'experience-brand-loading': !loadedPaymentBrands.includes(brand.key) }"
-                  referrerpolicy="no-referrer"
-                  loading="lazy"
-                  decoding="async"
-                  @load="loadedPaymentBrands.push(brand.key)"
-                  @error="failedPaymentBrands.push(brand.key)"
-                />
-                <span
-                  v-if="
-                    !loadedPaymentBrands.includes(brand.key) ||
-                    failedPaymentBrands.includes(brand.key)
-                  "
-                >
-                  <i v-if="brand.key === 'paypal'" class="pi pi-paypal" aria-hidden="true"></i>
-                  {{ brand.label }}
-                </span>
-              </li>
-            </ul>
-            <p v-if="paymentPresentation.cards" class="experience-cards-accepted">
-              <i class="pi pi-credit-card" aria-hidden="true"></i>
-              <span>{{ t('gift.detail.cardsAccepted') }}</span>
-            </p>
-          </div>
           <Message v-if="createError" severity="error" :closable="false" role="alert">{{
             t(createError)
           }}</Message>
@@ -2112,12 +1854,10 @@ watch(
             :hidden="!paymentOptionsVisible"
             class="individual-license"
             id="individual-license"
-            ref="paymentSection"
-            tabindex="-1"
             aria-labelledby="individual-license-title"
           >
             <Message
-              v-if="offerNotice && !inlineCheckoutVisible"
+              v-if="offerNotice"
               class="template-purchase-banner"
               severity="warn"
               :closable="false"
@@ -2126,7 +1866,7 @@ watch(
               {{ t(offerNotice) }}
             </Message>
             <Message
-              v-if="unlistedPendingAttempt && !inlineCheckoutVisible"
+              v-if="unlistedPendingAttempt"
               class="template-purchase-banner"
               severity="info"
               :closable="false"
@@ -2142,37 +1882,46 @@ watch(
                 @click="openOrder()"
               />
             </Message>
-            <h2
-              v-if="quoteSelectionConfirmed && offers.length && !purchaseOptionsError"
-              id="individual-license-title"
-            >
-              {{
-                t(
-                  inlineCheckoutVisible
-                    ? 'gift.detail.configurePurchase'
-                    : 'gift.detail.choosePayment',
-                )
-              }}
+            <div class="experience-purchase-overview">
+              <div
+                v-if="inlinePrimaryOffer && offerOptionsReady(inlinePrimaryOffer)"
+                class="experience-purchase-price"
+              >
+                <span>{{ t('gift.detail.totalToPay') }}</span>
+                <strong class="experience-purchase-total">{{
+                  displayPrice(inlinePrimaryOffer)
+                }}</strong>
+              </div>
+              <p v-if="purchaseAvailable" class="experience-safe-payment">
+                <i class="pi pi-shield" aria-hidden="true"></i>
+                <span v-if="inlinePrimaryOffer?.billing_mode === 'one_time'">
+                  {{ t('One-time payment') }} ·
+                </span>
+                <span>{{ t('gift.detail.safePayment') }}</span>
+              </p>
+            </div>
+            <h2 id="individual-license-title" class="individual-license-title-visually-hidden">
+              {{ t('gift.detail.purchaseTitle') }}
             </h2>
-            <div v-if="offers.length" class="individual-license-list">
-              <Card
-                v-for="offer in offers"
+            <label v-if="inlineOfferOptions.length > 1" class="individual-license-choice">
+              {{ t('Purchase option') }}
+              <select
+                v-model.number="selectedInlinePriceId"
+                :disabled="inlineCheckoutLocked || checkoutBusy || offersLoading"
+              >
+                <option v-for="option in inlineOfferOptions" :key="option.id" :value="option.id">
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+            <div v-if="selectedInlineOfferList.length" class="individual-license-list">
+              <div
+                v-for="offer in selectedInlineOfferList"
                 :key="offer.template_price_id"
                 class="individual-license-card"
               >
-                <template #content>
-                  <ul
-                    v-if="offers.length > 1 && rightsFor(offer).length"
-                    class="individual-license-rights"
-                  >
-                    <li v-for="right in rightsFor(offer)" :key="right.key">
-                      <i :class="right.icon" aria-hidden="true"></i><span>{{ right.label }}</span>
-                    </li>
-                  </ul>
-                  <p v-else-if="offers.length > 1" class="individual-license-empty-rights">
-                    {{ t('No additional permissions') }}
-                  </p>
-                  <template v-if="optionalBenefits(offer).length">
+                <template v-if="optionalBenefits(offer).length">
+                  <div class="experience-purchase-extras">
                     <p
                       v-if="individualProductsStatus === 'loading'"
                       class="template-offer-options-status"
@@ -2257,7 +2006,10 @@ watch(
                           />
                           <span class="template-offer-addon-copy">
                             <strong>{{ productName(benefit) }}</strong>
-                            <small v-if="benefit.label || benefit.label_en">{{
+                            <small v-if="benefit.key === 'music_enabled'">
+                              {{ t('gift.detail.musicAddonDescription') }}
+                            </small>
+                            <small v-else-if="benefit.label || benefit.label_en">{{
                               locale === 'en' ? benefit.label_en || benefit.label : benefit.label
                             }}</small>
                           </span>
@@ -2272,226 +2024,157 @@ watch(
                         </label>
                       </fieldset>
                     </template>
-                  </template>
-                  <section
-                    v-if="offerOptionsReady(offer) && quotedExtras(offer).length > 0"
-                    class="template-purchase-summary"
-                    :aria-label="t('gift.detail.purchaseSummary')"
-                    aria-live="polite"
-                  >
-                    <h3>{{ t('gift.detail.purchaseSummary') }}</h3>
-                    <dl>
-                      <div class="template-purchase-summary__row">
-                        <dt>{{ t('gift.detail.templatePrice') }}</dt>
-                        <dd>
-                          {{
-                            displayPrice({
-                              amount_minor: Number(offer.base_amount_minor),
-                              currency: offer.currency,
-                            })
-                          }}
-                        </dd>
-                      </div>
-                      <div
-                        v-for="benefit in quotedExtras(offer)"
-                        :key="`extra-${benefit.optional_product_id}`"
-                        class="template-purchase-summary__row"
-                      >
-                        <dt>
-                          <span>{{ productName(benefit) }}</span>
-                          <small>{{ t('gift.detail.optionalExtra') }}</small>
-                        </dt>
-                        <dd>{{ displayPrice(benefit.optional_product) }}</dd>
-                      </div>
-                      <div
-                        class="template-purchase-summary__row template-purchase-summary__row--total"
-                      >
-                        <dt>{{ t('gift.detail.confirmedTotal') }}</dt>
-                        <dd>
-                          <strong class="individual-license-price">{{
-                            displayPrice(offer)
-                          }}</strong>
-                        </dd>
-                      </div>
-                    </dl>
-                  </section>
-                  <HostedCheckout
-                    v-if="auth.user && !hasTemplateAccess && !inlineCheckoutVisible"
-                    :price="offer"
-                    product="template"
-                    :template-id="Number(template.id)"
-                    :allowed="
-                      !checkoutBusy && Number(offer.amount_minor) > 0 && offerOptionsReady(offer)
-                    "
-                    :before-start="confirmCurrentOffer"
-                    :on-offer-conflict="handleOfferConflict"
-                  />
-                  <MercadoPagoYapeCheckout
-                    v-if="auth.user && !hasTemplateAccess && !inlineCheckoutVisible"
-                    :price="offer"
-                    product="template"
-                    :template-id="Number(template.id)"
-                    :allowed="
-                      !checkoutBusy && Number(offer.amount_minor) > 0 && offerOptionsReady(offer)
-                    "
-                    :before-start="confirmCurrentOffer"
-                    :on-offer-conflict="handleOfferConflict"
-                  />
-                  <div
-                    v-if="
-                      auth.user &&
-                      offerMethods(offer).length &&
-                      !hasTemplateAccess &&
-                      !inlineCheckoutVisible
-                    "
-                    class="template-purchase-methods"
-                  >
-                    <Button
-                      v-if="offerMethods(offer).includes('card')"
-                      :label="usePurchaseLabel(offer) ? purchaseLabel : t('Buy with card')"
-                      :icon="usePurchaseLabel(offer) ? 'pi pi-arrow-right' : 'pi pi-credit-card'"
-                      :icon-pos="usePurchaseLabel(offer) ? 'right' : 'left'"
-                      :disabled="!canStartMethod(offer, 'card')"
-                      @click="openCard(offer)"
-                    />
-                    <Button
-                      v-if="offerMethods(offer).includes('qr')"
-                      :label="usePurchaseLabel(offer) ? purchaseLabel : t('Pay by QR')"
-                      :icon="usePurchaseLabel(offer) ? 'pi pi-arrow-right' : 'pi pi-qrcode'"
-                      :icon-pos="usePurchaseLabel(offer) ? 'right' : 'left'"
-                      severity="secondary"
-                      outlined
-                      :disabled="!canStartMethod(offer, 'qr')"
-                      @click="startQr(offer)"
-                    />
-                  </div>
-                  <Tag
-                    v-else-if="!hasTemplateAccess && !offerHasCheckout(offer)"
-                    :value="t('Checkout unavailable')"
-                    severity="secondary"
-                  />
-                  <div
-                    v-if="
-                      statusBelongsTo(offer) &&
-                      !inlineCheckoutVisible &&
-                      purchaseState !== 'succeeded' &&
-                      (purchaseState !== 'idle' || purchaseError)
-                    "
-                    class="template-purchase-status"
-                    aria-live="polite"
-                  >
-                    <Message
-                      v-if="
-                        ['pending', 'processing', 'tokenizing', 'resume'].includes(purchaseState)
-                      "
-                      severity="info"
-                      :closable="false"
-                      role="status"
-                    >
-                      <span>{{
-                        t(
-                          purchaseState === 'resume'
-                            ? 'Resume this payment with the same attempt.'
-                            : 'gift.detail.pendingAccess',
-                        )
-                      }}</span>
-                      <Button
-                        v-if="purchaseState === 'tokenizing'"
-                        :label="t('Cancel card payment')"
-                        icon="pi pi-times"
-                        text
-                        @click="cancelCardCheckout"
-                      />
-                      <span v-if="purchaseAttempt?.order_expires_at">
-                        {{ t('Order expires') }}
-                        {{ orderExpirationLabel(purchaseAttempt.order_expires_at) }}
-                      </span>
-                      <Button
-                        v-if="
-                          purchaseState === 'pending' &&
-                          purchaseAttempt?.payment_method === 'qr' &&
-                          purchaseAttempt?.order_id
-                        "
-                        :label="t('Open the same QR payment')"
-                        icon="pi pi-qrcode"
-                        text
-                        :disabled="checkoutBusy"
-                        @click="openOrder()"
-                      />
-                      <Button
-                        v-if="
-                          purchaseState === 'resume' && purchaseAttempt?.payment_method === 'qr'
-                        "
-                        :label="t('Resume QR payment')"
-                        icon="pi pi-refresh"
-                        text
-                        :disabled="checkoutBusy"
-                        @click="
-                          startQr(
-                            offers.find(
-                              (entry) =>
-                                Number(entry.template_price_id) ===
-                                Number(purchaseAttempt.template_price_id),
-                            ),
-                          )
-                        "
-                      />
-                    </Message>
-                    <Message
-                      v-else-if="purchaseState === 'expired'"
-                      severity="warn"
-                      :closable="false"
-                      role="status"
-                    >
-                      <span>{{
-                        t('The QR order expired. You can safely start a new payment.')
-                      }}</span>
-                      <Button
-                        :label="t('Try again')"
-                        icon="pi pi-refresh"
-                        text
-                        @click="retryPurchase"
-                      />
-                    </Message>
-                    <Message
-                      v-else-if="purchaseState === 'failed'"
-                      severity="warn"
-                      :closable="false"
-                      role="status"
-                    >
-                      <span>{{ t('The payment was not completed. You can try again.') }}</span>
-                      <Button
-                        :label="t('Try again')"
-                        icon="pi pi-refresh"
-                        text
-                        @click="retryPurchase"
-                      />
-                    </Message>
-                    <Message
-                      v-else-if="purchaseState === 'review'"
-                      severity="warn"
-                      :closable="false"
-                      role="status"
-                    >
-                      {{ t('This payment needs manual review before access can be granted.') }}
-                    </Message>
-                    <Message
-                      v-else-if="purchaseState === 'error' || purchaseError"
-                      severity="error"
-                      :closable="false"
-                      role="alert"
-                    >
-                      <span>{{ t(purchaseError) }}</span>
-                      <Button
-                        :label="t('Try again')"
-                        icon="pi pi-refresh"
-                        text
-                        @click="purchaseState = 'idle'"
-                      />
-                    </Message>
                   </div>
                 </template>
-              </Card>
+                <div
+                  v-if="inlinePrimaryOffer"
+                  id="inline-template-checkout"
+                  class="experience-inline-checkout"
+                >
+                  <select
+                    v-if="inlinePaymentOptions.length > 1"
+                    v-model="selectedInlineMethod"
+                    :aria-label="t('Payment provider')"
+                    :disabled="inlineCheckoutLocked || checkoutBusy || offersLoading"
+                  >
+                    <option
+                      v-for="option in inlinePaymentOptions"
+                      :key="option.key"
+                      :value="option.key"
+                    >
+                      {{ t(option.selectLabel) }}
+                    </option>
+                  </select>
+                  <HostedCheckout
+                    v-if="selectedInlineOption?.kind === 'hosted'"
+                    :key="`${inlinePrimaryOffer.template_price_id}-${selectedInlineOption.provider}`"
+                    :price="inlinePrimaryOffer"
+                    product="template"
+                    :template-id="Number(template.id)"
+                    :provider="selectedInlineOption.provider"
+                    :allowed="
+                      !checkoutBusy &&
+                      !offersLoading &&
+                      Number(inlinePrimaryOffer.amount_minor) > 0 &&
+                      offerOptionsReady(inlinePrimaryOffer)
+                    "
+                    :before-start="confirmCurrentOffer"
+                    :on-offer-conflict="handleOfferConflict"
+                    @starting="inlineCheckoutLocked = true"
+                    @lock-change="inlineCheckoutLocked = $event"
+                  />
+                  <MercadoPagoYapeCheckout
+                    v-else-if="selectedInlineOption?.kind === 'yape'"
+                    :key="`${inlinePrimaryOffer.template_price_id}-yape`"
+                    :price="inlinePrimaryOffer"
+                    product="template"
+                    :template-id="Number(template.id)"
+                    :allowed="
+                      !checkoutBusy &&
+                      !offersLoading &&
+                      Number(inlinePrimaryOffer.amount_minor) > 0 &&
+                      offerOptionsReady(inlinePrimaryOffer)
+                    "
+                    :before-start="confirmCurrentOffer"
+                    :on-offer-conflict="handleOfferConflict"
+                    @selection-locked="inlineCheckoutLocked = true"
+                    @selection-unlocked="inlineCheckoutLocked = false"
+                  />
+                  <Button
+                    v-else-if="selectedInlineOption?.kind === 'culqi'"
+                    :label="
+                      t(inlineDirectRetryable ? 'Try again' : selectedInlineOption.actionLabel)
+                    "
+                    :icon="
+                      selectedInlineOption.method === 'qr' ? 'pi pi-qrcode' : 'pi pi-credit-card'
+                    "
+                    :loading="inlineDirectBusy"
+                    :disabled="
+                      inlineDirectBusy ||
+                      !canStartMethod(inlinePrimaryOffer, selectedInlineOption.method)
+                    "
+                    @click="startInlineDirectPayment"
+                  />
+                  <Button
+                    v-if="selectedInlineOption?.kind === 'culqi' && purchaseState === 'tokenizing'"
+                    :label="t('Cancel card payment')"
+                    icon="pi pi-times"
+                    text
+                    @click="cancelCardCheckout"
+                  />
+                  <Message v-if="inlineDirectError" severity="error" :closable="false" role="alert">
+                    {{ inlineDirectError }}
+                  </Message>
+                  <Message
+                    v-else-if="
+                      selectedInlineOption?.kind === 'culqi' &&
+                      statusBelongsTo(inlinePrimaryOffer) &&
+                      ['processing', 'pending', 'review'].includes(purchaseState)
+                    "
+                    :severity="purchaseState === 'review' ? 'warn' : 'info'"
+                    :closable="false"
+                    role="status"
+                  >
+                    {{
+                      t(
+                        purchaseState === 'review'
+                          ? 'This payment needs manual review before access can be granted.'
+                          : 'gift.detail.pendingAccess',
+                      )
+                    }}
+                    <Button
+                      v-if="
+                        selectedInlineOption.method === 'qr' &&
+                        purchaseAttempt?.order_id &&
+                        purchaseState === 'pending'
+                      "
+                      :label="t('Open the same QR payment')"
+                      text
+                      :disabled="checkoutBusy"
+                      @click="openOrder()"
+                    />
+                  </Message>
+                </div>
+                <section
+                  v-if="offerOptionsReady(offer) && quotedExtras(offer).length > 0"
+                  class="template-purchase-summary"
+                  :aria-label="t('gift.detail.purchaseSummary')"
+                  aria-live="polite"
+                >
+                  <h3>{{ t('gift.detail.purchaseSummary') }}</h3>
+                  <dl>
+                    <div class="template-purchase-summary__row">
+                      <dt>{{ t('gift.detail.templatePrice') }}</dt>
+                      <dd>
+                        {{
+                          displayPrice({
+                            amount_minor: Number(offer.base_amount_minor),
+                            currency: offer.currency,
+                          })
+                        }}
+                      </dd>
+                    </div>
+                    <div
+                      v-for="benefit in quotedExtras(offer)"
+                      :key="`extra-${benefit.optional_product_id}`"
+                      class="template-purchase-summary__row"
+                    >
+                      <dt>
+                        <span>{{ productName(benefit) }}</span>
+                      </dt>
+                      <dd>{{ displayPrice(benefit.optional_product) }}</dd>
+                    </div>
+                    <div
+                      class="template-purchase-summary__row template-purchase-summary__row--total"
+                    >
+                      <dt>{{ t('gift.detail.totalToPay') }}</dt>
+                      <dd>
+                        <strong class="individual-license-price">{{ displayPrice(offer) }}</strong>
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </div>
             </div>
             <Message
               v-if="purchaseOptionsError && paymentOptionsVisible"
@@ -2525,6 +2208,51 @@ watch(
               >{{ t('Pricing unavailable') }}</Message
             >
           </section>
+          <div
+            v-if="
+              purchaseAvailable && (paymentPresentation.brands.length || paymentPresentation.cards)
+            "
+            class="experience-payment-brands"
+          >
+            <h2>{{ t('gift.detail.paymentMethods') }}</h2>
+            <ul class="experience-payment-labels">
+              <li
+                v-for="brand in paymentPresentation.brands"
+                :key="brand.key"
+                :data-brand="brand.key"
+                :class="'experience-payment-brand--' + brand.key"
+              >
+                <img
+                  v-if="!failedPaymentBrands.includes(brand.key)"
+                  :src="paymentBrandImages[brand.key]"
+                  :alt="
+                    loadedPaymentBrands.includes(brand.key)
+                      ? t('gift.detail.paymentLogo.' + brand.key)
+                      : ''
+                  "
+                  :class="{ 'experience-brand-loading': !loadedPaymentBrands.includes(brand.key) }"
+                  referrerpolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                  @load="loadedPaymentBrands.push(brand.key)"
+                  @error="failedPaymentBrands.push(brand.key)"
+                />
+                <span
+                  v-if="
+                    !loadedPaymentBrands.includes(brand.key) ||
+                    failedPaymentBrands.includes(brand.key)
+                  "
+                >
+                  <i v-if="brand.key === 'paypal'" class="pi pi-paypal" aria-hidden="true"></i>
+                  {{ brand.label }}
+                </span>
+              </li>
+            </ul>
+            <p v-if="paymentPresentation.cards" class="experience-cards-accepted">
+              <i class="pi pi-credit-card" aria-hidden="true"></i>
+              <span>{{ t('gift.detail.cardsAccepted') }}</span>
+            </p>
+          </div>
         </template>
       </aside>
     </div>

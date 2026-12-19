@@ -6,6 +6,7 @@ import Message from 'primevue/message'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
 import { formatPrice } from '@/shared/services/catalog.js'
+import { formatSubscriptionPaidUntil } from '@/shared/services/checkout.js'
 import {
   captureHostedAttempt,
   hostedAttempt,
@@ -22,14 +23,49 @@ const attempt = ref(null)
 const needsReview = computed(
   () => attempt.value?.manual_review_required || attempt.value?.status === 'review',
 )
+const accessApplicationReview = computed(
+  () =>
+    attempt.value?.status === 'succeeded' &&
+    attempt.value?.application_status === 'review_required',
+)
+const accessApplicationPending = computed(
+  () =>
+    attempt.value?.status === 'succeeded' &&
+    ['pending', 'retryable'].includes(attempt.value?.application_status) &&
+    !needsReview.value,
+)
 const confirmed = computed(
   () =>
     !needsReview.value &&
+    !accessApplicationReview.value &&
     attempt.value?.status === 'succeeded' &&
     (route.query.product === 'template'
       ? attempt.value.purchase_confirmed === true
-      : attempt.value.terminal_confirmed === true),
+      : attempt.value.terminal_confirmed === true &&
+        attempt.value.application_status === 'applied'),
 )
+const scheduledPlanChangeMessage = computed(() => {
+  const startsAt = attempt.value?.subscription_quote?.effective_starts_at
+  if (
+    route.query.product !== 'pass' ||
+    attempt.value?.action !== 'plan_change' ||
+    typeof startsAt !== 'string' ||
+    !Number.isFinite(Date.parse(startsAt)) ||
+    Date.parse(startsAt) <= Date.now()
+  ) {
+    return ''
+  }
+
+  const date = formatSubscriptionPaidUntil(startsAt, locale.value)
+  return date
+    ? t(
+        'Payment confirmed. Your plan change starts on {date}; your current benefits remain active until then.',
+        {
+          date,
+        },
+      )
+    : ''
+})
 const notCompleted = computed(
   () =>
     attempt.value?.manual_review_required !== true &&
@@ -120,8 +156,20 @@ onBeforeUnmount(() => {
       <strong>{{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}</strong>
     </p>
     <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
+    <Message
+      v-else-if="confirmed && scheduledPlanChangeMessage"
+      severity="success"
+      :closable="false"
+      >{{ scheduledPlanChangeMessage }}</Message
+    >
     <Message v-else-if="confirmed" severity="success" :closable="false">{{
       t('Your payment is confirmed and your access period is active.')
+    }}</Message>
+    <Message v-else-if="accessApplicationReview" severity="warn" :closable="false">{{
+      t('payment.applicationReviewConfirmed')
+    }}</Message>
+    <Message v-else-if="accessApplicationPending" severity="info" :closable="false">{{
+      t('payment.applicationPending')
     }}</Message>
     <Message v-else-if="needsReview" severity="warn" :closable="false">{{
       t("We couldn't confirm the result. Please don't pay again while we review it.")

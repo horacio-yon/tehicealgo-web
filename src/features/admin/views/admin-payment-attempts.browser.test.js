@@ -60,7 +60,19 @@ test(
             created_at: '2026-12-12T12:00:00.000Z', manual_review_required: false,
           },
         ];
+        const orphanNotification = {
+          case_id: 'notification:78', notification_id: 78, product_type: 'notification',
+          buyer_name: 'Provider notification', buyer_email: '', product_name: 'Failed provider notification',
+          provider: 'mercadopago', environment: 'test', payment_method: 'webhook', status: 'failed',
+          created_at: '2026-12-13T08:13:45.000Z', manual_review_required: true,
+          review_reason: 'failed_notification_without_session', age_seconds: 840,
+          evidence: { event_type: 'order', attempts: 4, event_hash: 'hash-event', resource_hash: 'hash-resource' },
+        };
+        window.adminPaymentNotificationTriaged = false;
+        window.adminPaymentTriageRequests = [];
         window.adminPaymentAttemptRequests = [];
+        window.adminPaymentReviewRequests = [];
+        window.adminPaymentReviewActionRequests = [];
         const reply = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), {
           status, headers: { 'Content-Type': 'application/json' },
         }));
@@ -94,6 +106,41 @@ test(
               per_page: perPage, total: filtered.length,
             }});
           }
+          if (path === '/api/v1/admin/payment-review-cases') {
+            window.adminPaymentReviewRequests.push(url.search);
+            const cases = attempts.filter((attempt) => attempt.manual_review_required).map((attempt) => ({
+              ...attempt,
+              review_reason: attempt.product_type === 'template' ? 'provider_resource_mismatch' : 'subscription_timeline_conflict',
+              age_seconds: 840,
+              evidence: {
+                provider_reference_recorded: true,
+                capture_reference_recorded: false,
+                hosted_session: { review_required: true },
+              },
+            }));
+            if (!window.adminPaymentNotificationTriaged) cases.unshift(orphanNotification);
+            const perPage = Number(url.searchParams.get('per_page') || 20);
+            const page = Number(url.searchParams.get('page') || 1);
+            return reply({ data: cases.slice((page - 1) * perPage, page * perPage), meta: {
+              current_page: page, last_page: Math.max(1, Math.ceil(cases.length / perPage)),
+              per_page: perPage, total: cases.length,
+            }});
+          }
+          if (path === '/api/v1/admin/payment-review-notifications/78/triage') {
+            window.adminPaymentTriageRequests.push({ method: options[0]?.method || request.method });
+            window.adminPaymentNotificationTriaged = true;
+            return reply({ data: {
+              outcome: 'orphan_notification_triaged', notification_id: 78,
+              disposition: 'reviewed_no_matching_session', notification_processed: false,
+              payment_changed: false, access_changed: false,
+            } });
+          }
+          if (path.includes('/api/v1/admin/payment-review-cases/')) {
+            const action = path.split('/').at(-1);
+            const method = options[0]?.method || request.method || 'GET';
+            if (method === 'POST') window.adminPaymentReviewActionRequests.push(action);
+            return reply({ data: { outcome: action === 'recheck' ? 'canonical_result_matched' : 'case_remains_open' } });
+          }
           if (path.startsWith('/api/v1/admin/payment-attempts/')) {
             const attempt = attempts.find((item) => item.uuid === path.split('/').at(-1));
             return reply({ data: {
@@ -104,6 +151,17 @@ test(
               manual_review_required: attempt.manual_review_required,
               review_reason: attempt.manual_review_required ? 'hosted_payment_mismatch' : null,
               created_at: attempt.created_at,
+              evidence: {
+                provider_reference_recorded: true,
+                capture_reference_recorded: false,
+                hosted_session: { review_required: true },
+              },
+              latest_action: {
+                action: 'recheck', outcome: 'canonical_result_matched', operator_user_id: 92,
+                canonical_status: 'succeeded', canonical_terms_match: true,
+                canonical_amount_minor: 2000, canonical_currency: 'PEN',
+                canonical_reference_hash: 'reference-hash-safe', canonical_event_hash: 'event-hash-safe',
+              },
             }});
           }
           return path.startsWith('/api/v1/') ? reply({ data: [], meta: { total: 0 } }) : nativeFetch(request, ...options);
@@ -148,6 +206,72 @@ test(
     )
     await captureScreenshot(browser, 'desktop.png')
 
+    await evaluate(
+      "document.querySelector('.admin-payment-attempts-filters button[aria-pressed]')?.click()",
+    )
+    await waitFor(
+      () => evaluate('window.adminPaymentReviewRequests.length > 0'),
+      'review case list request',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "/provider|proveedor/i.test(document.querySelector('.admin-payment-attempts-desktop-table tbody')?.innerText || '')",
+        ),
+      'review reason and evidence in desktop list',
+    )
+    const reviewListText = await evaluate(
+      "document.querySelector('.admin-payment-attempts-desktop-table tbody')?.innerText || ''",
+    )
+    assert.match(reviewListText, /14 min|14 minutos/i, 'the case age is shown in readable units')
+    assert.match(reviewListText, /hosted|alojada/i, 'the summarized provider evidence is visible')
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.admin-payment-attempts-desktop-table .p-datatable-mask')",
+        ),
+      'review case table loading overlay dismissal',
+    )
+    await captureScreenshot(browser, 'desktop-review-cases.png')
+    await evaluate(`(() => {
+      const notificationRow = [...document.querySelectorAll('.admin-payment-attempts-desktop-table tbody tr')]
+        .find((row) => row.innerText.includes('Provider notification'));
+      notificationRow?.querySelector('button')?.click();
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.admin-payment-notification-triage-form textarea'))",
+        ),
+      'orphan notification triage form',
+    )
+    assert.match(
+      await evaluate(
+        "document.querySelector('.admin-payment-notification-triage-form')?.innerText || ''",
+      ),
+      /(notification stays failed and unprocessed; payment and access stay unchanged|notificación seguirá fallida y sin procesar; no se modificarán pagos ni accesos)/i,
+    )
+    await evaluate(`(() => {
+      const reason = document.querySelector('.admin-payment-notification-triage-form textarea');
+      reason.value = 'No matching payment session was found';
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.admin-payment-notification-triage-form button')?.disabled",
+        ),
+      'notification triage reason enables saving',
+    )
+    await evaluate(`(() => {
+      const buttons = document.querySelectorAll('.admin-payment-notification-triage-form button');
+      buttons[0]?.click();
+    })()`)
+    await waitFor(
+      () => evaluate('window.adminPaymentTriageRequests.length === 1'),
+      'orphan notification triage recorded',
+    )
+
     await evaluate(`(() => {
       const input = document.querySelector('.admin-payment-attempts-search input');
       input.value = 'marta';
@@ -163,7 +287,7 @@ test(
     )
     assert.ok(
       await evaluate(
-        "window.adminPaymentAttemptRequests.some((query) => query.includes('q=marta'))",
+        "[...window.adminPaymentAttemptRequests, ...window.adminPaymentReviewRequests].some((query) => query.includes('q=marta'))",
       ),
       'the search field sends the buyer query to the API',
     )
@@ -176,6 +300,50 @@ test(
           "document.querySelector('.admin-payment-review-status h2')?.textContent === 'Holiday Gift'",
         ),
       'attempt detail view',
+    )
+    const canonicalEvidenceText = await evaluate(
+      "document.querySelector('.admin-payment-review-evidence')?.innerText || ''",
+    )
+    assert.match(
+      canonicalEvidenceText,
+      /Canonical provider status|Estado canónico del proveedor/i,
+      'administrative details show canonical status and terms without raw provider references',
+    )
+    await evaluate(`(() => {
+      const reason = document.querySelector('.admin-payment-review-actions textarea');
+      reason.value = 'Review the provider record';
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.admin-payment-review-action-buttons button')?.disabled",
+        ),
+      'review reason enables the action',
+    )
+    await evaluate("document.querySelector('.admin-payment-review-action-buttons button')?.click()")
+    await waitFor(
+      () => evaluate("window.adminPaymentReviewActionRequests.includes('recheck')"),
+      'canonical recheck feedback',
+    )
+    await waitFor(
+      () =>
+        evaluate("Boolean(document.querySelector('.admin-payment-review-actions [role=status]'))"),
+      'canonical recheck result',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.admin-payment-review-action-buttons button:last-child')?.disabled",
+        ),
+      'resolution action becomes available',
+    )
+    await evaluate(
+      "document.querySelector('.admin-payment-review-action-buttons button:last-child')?.click()",
+    )
+    await waitFor(
+      () => evaluate("window.adminPaymentReviewActionRequests.includes('resolve')"),
+      'audited resolution action',
     )
 
     await send('Page.navigate', { url: origin + '/admin/payments' })
@@ -228,5 +396,23 @@ test(
     assert.equal(mobileLayout.desktopTableDisplay, 'none')
     assert.equal(mobileLayout.cardCount, 2)
     await captureScreenshot(browser, 'mobile.png')
+    await evaluate(
+      "document.querySelector('.admin-payment-attempts-filters button[aria-pressed]')?.click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.admin-payment-attempt-card-review')?.innerText.length > 0",
+        ),
+      'mobile review case cause and age',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "!document.querySelector('.admin-payment-attempts-desktop-table .p-datatable-mask')",
+        ),
+      'mobile review case table loading overlay dismissal',
+    )
+    await captureScreenshot(browser, 'mobile-review-cases.png')
   },
 )

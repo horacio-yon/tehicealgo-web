@@ -49,8 +49,12 @@ async function connect(port) {
   })
   let id = 0
   const pending = new Map()
+  const eventHandlers = new Map()
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(data)
+    if (message.method) {
+      for (const handler of eventHandlers.get(message.method) || []) handler(message.params)
+    }
     const request = pending.get(message.id)
     if (!request) return
     pending.delete(message.id)
@@ -75,7 +79,16 @@ async function connect(port) {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description)
     return result.result.value
   }
-  return { send, evaluate, close: () => socket.close() }
+  const onEvent = (method, handler) => {
+    const handlers = eventHandlers.get(method) || new Set()
+    handlers.add(handler)
+    eventHandlers.set(method, handlers)
+    return () => {
+      handlers.delete(handler)
+      if (!handlers.size) eventHandlers.delete(method)
+    }
+  }
+  return { send, evaluate, onEvent, close: () => socket.close() }
 }
 
 export async function openChromiumPage(context) {
@@ -117,7 +130,7 @@ export async function openChromiumPage(context) {
       (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split('\n')[0],
     'Chromium remote debugging port',
   )
-  const { send, evaluate, close } = await connect(port)
+  const { send, evaluate, onEvent, close } = await connect(port)
   context.after(close)
-  return { send, evaluate }
+  return { send, evaluate, onEvent }
 }

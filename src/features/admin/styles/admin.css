@@ -1175,8 +1175,91 @@ form.admin-editor-form {
   margin: 0;
 }
 
+.template-preview-video-field {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.template-preview-video-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 16px;
+}
+.template-preview-video-frame {
+  display: grid;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 12px;
+  background: var(--p-surface-50);
+  color: var(--p-text-muted-color);
+  text-align: center;
+}
+.template-preview-video-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.template-preview-video-frame span {
+  padding: 12px;
+}
+.template-preview-video-controls {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.template-preview-video-controls input[type='file'] {
+  width: 100%;
+  min-width: 0;
+  color: var(--p-text-muted-color);
+  font: inherit;
+  font-size: 11px;
+}
+.template-preview-video-controls input[type='file']::file-selector-button {
+  min-height: 38px;
+  margin-right: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 8px;
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+  font: inherit;
+  cursor: pointer;
+}
+.template-preview-video-controls input[type='file']:focus-visible,
+.template-preview-video-controls input[type='file']::file-selector-button:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}
+.template-preview-video-progress {
+  display: grid;
+  gap: 6px;
+}
+.template-preview-video-progress progress {
+  width: 100%;
+  accent-color: var(--p-primary-color);
+}
+.template-preview-video-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.template-preview-video-field > .p-message {
+  margin: 0;
+}
+
 @media (max-width: 600px) {
   .template-cover-workspace {
+    grid-template-columns: 1fr;
+  }
+  .template-preview-video-workspace {
     grid-template-columns: 1fr;
   }
 }

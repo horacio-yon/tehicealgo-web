@@ -404,6 +404,24 @@ body:has(.project-editor) {
   display: grid;
   gap: 12px;
   font-size: 12px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.project-audio-panel .p-message {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.project-audio-panel .p-message-content,
+.project-audio-panel .p-message-text {
+  min-width: 0;
+}
+.project-audio-panel .p-message-text {
+  display: block;
+  flex: 1 1 0%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .project-music-addon {
   display: grid;
@@ -462,13 +480,26 @@ body:has(.project-editor) {
 }
 .project-audio-rights {
   display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   align-items: flex-start;
   gap: 8px;
   line-height: 1.5;
 }
+.project-audio-rights span {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .project-audio-rights input {
-  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
   margin: 2px 0 0;
+  padding: 0;
 }
 .project-audio-progress {
   width: 100%;
@@ -584,6 +615,9 @@ body:has(.project-editor) {
   min-height: 0;
   padding: 24px;
   overflow: auto;
+}
+.project-editor .editor-preview-scroll {
+  padding: 16px 24px;
 }
 .editor-viewport {
   position: relative;
@@ -724,6 +758,9 @@ body:has(.project-editor) {
   .editor-preview-scroll {
     padding: 16px;
   }
+  .project-editor .editor-preview-scroll {
+    padding: 16px;
+  }
   .editor-preview-toolbar {
     padding-inline: 16px;
   }
@@ -801,6 +838,9 @@ body:has(.project-editor) {
     font-size: 10px;
   }
   .editor-preview-scroll {
+    padding: 10px;
+  }
+  .project-editor .editor-preview-scroll {
     padding: 10px;
   }
   .editor-statusbar {

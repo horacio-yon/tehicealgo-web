@@ -54,6 +54,14 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
   try {
     await startYapeAttempt({
       product: 'pass',
+      priceId: 99,
+      key: 'quoted-yape-plan-change',
+      sourceId: 'yape_tok_87654321',
+      quoteId: '00000000-0000-4000-8000-000000000099',
+      consentToDeferredChange: true,
+    })
+    await startYapeAttempt({
+      product: 'pass',
       priceId: 4,
       key: 'yape-key-1',
       sourceId: 'yape_tok_12345678',
@@ -79,9 +87,24 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       purchaseKind: 'addon',
       projectId: 123,
     })
+    await startYapeAttempt({
+      product: 'pass',
+      priceId: 99,
+      key: 'quoted-yape-immediate-upgrade',
+      sourceId: 'yape_tok_11223344',
+      quoteId: '00000000-0000-4000-8000-000000000098',
+      consentToImmediateUpgrade: true,
+      action: 'immediate_upgrade',
+    })
     const posts = requests.filter(({ options }) => options.method === 'POST')
-    assert.equal(posts[0].url, '/api/v1/checkout/attempts')
     assert.deepEqual(JSON.parse(posts[0].options.body), {
+      quote_id: '00000000-0000-4000-8000-000000000099',
+      idempotency_key: 'quoted-yape-plan-change',
+      source_id: 'yape_tok_87654321',
+      consent_to_deferred_change: true,
+    })
+    assert.equal(posts[0].url, '/api/v1/checkout/attempts')
+    assert.deepEqual(JSON.parse(posts[1].options.body), {
       price_id: 4,
       idempotency_key: 'yape-key-1',
       payment_method: 'yape',
@@ -89,8 +112,8 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       offer_version: 'b'.repeat(64),
       action: 'purchase',
     })
-    assert.equal(posts[1].url, '/api/v1/templates/12/checkout/attempts')
-    assert.deepEqual(JSON.parse(posts[1].options.body), {
+    assert.equal(posts[2].url, '/api/v1/templates/12/checkout/attempts')
+    assert.deepEqual(JSON.parse(posts[2].options.body), {
       template_price_id: 8,
       idempotency_key: 'yape-key-2',
       payment_method: 'yape',
@@ -98,7 +121,7 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       offer_version: 'c'.repeat(64),
       selected_addon_product_ids: [5, 12],
     })
-    assert.deepEqual(JSON.parse(posts[2].options.body), {
+    assert.deepEqual(JSON.parse(posts[3].options.body), {
       template_price_id: 8,
       idempotency_key: 'music-addon-yape-key',
       payment_method: 'yape',
@@ -107,6 +130,12 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
       selected_addon_product_ids: [9],
       purchase_kind: 'addon',
       project_id: 123,
+    })
+    assert.deepEqual(JSON.parse(posts[4].options.body), {
+      quote_id: '00000000-0000-4000-8000-000000000098',
+      idempotency_key: 'quoted-yape-immediate-upgrade',
+      source_id: 'yape_tok_11223344',
+      consent_to_immediate_upgrade: true,
     })
   } finally {
     globalThis.fetch = originalFetch
@@ -123,7 +152,19 @@ test('startYapeAttempt posts token and offer confirmation and clearConfirmedYape
   clearConfirmedYapeAttempt(
     1,
     'pass',
-    { uuid: 'orig', status: 'succeeded', terminal_confirmed: true },
+    {
+      uuid: 'orig',
+      status: 'succeeded',
+      terminal_confirmed: true,
+      application_status: 'review_required',
+    },
+    storage,
+  )
+  assert.equal(removed.length, 0)
+  clearConfirmedYapeAttempt(
+    1,
+    'pass',
+    { uuid: 'orig', status: 'succeeded', terminal_confirmed: true, application_status: 'applied' },
     storage,
   )
   assert.deepEqual(removed, [yapeStorageKey(1, 'pass')])

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   planCheckoutAttemptMatches,
+  planCheckoutActionFallbacks,
+  planCheckoutEffectiveAction,
   planCheckoutRecordMatches,
   planCheckoutStorageKey,
   readPlanCheckoutRecovery,
@@ -225,4 +227,94 @@ test('provider and payment method conflicts retain the uncertain record for stat
   assert.equal(crossProviderRecovery.blocked, true)
   assert.equal(crossProviderRecovery.conflictKey, yapeKey)
   assert.deepEqual(crossProviderRecovery.record, yapeRecord)
+})
+
+test('recovers a quote-backed scheduled fallback using its effective plan action', () => {
+  const requestedAction = 'immediate_upgrade'
+  const acceptedActions = planCheckoutActionFallbacks(requestedAction)
+  const requestedKey = planCheckoutStorageKey(
+    'hosted.',
+    7,
+    'plus',
+    18,
+    requestedAction,
+    'mercadopago',
+    'card',
+  )
+  const effectiveKey = planCheckoutStorageKey(
+    'hosted.',
+    7,
+    'plus',
+    18,
+    'plan_change',
+    'mercadopago',
+    'card',
+  )
+  const record = {
+    planKey: 'plus',
+    priceId: 18,
+    action: 'plan_change',
+    quoteId: '00000000-0000-4000-8000-000000000091',
+    key: 'scheduled-fallback-key',
+    uuid: '00000000-0000-4000-8000-000000000092',
+    method: 'card',
+    option: { provider: 'mercadopago', key: 'card' },
+    postMayHaveStarted: true,
+  }
+  const storage = memoryStorage({ [effectiveKey]: JSON.stringify(record) })
+  const identity = {
+    planKey: 'plus',
+    priceId: 18,
+    action: requestedAction,
+    acceptedActions,
+    provider: 'mercadopago',
+    paymentMethod: 'card',
+  }
+  const recovery = readPlanCheckoutRecovery({
+    storage,
+    scopedKey: requestedKey,
+    legacyKey: 'hosted.7.pass.pass',
+    scopePrefix: 'hosted.7.pass.plus.',
+    ...identity,
+  })
+  const attempt = {
+    plan_key: 'plus',
+    price_id: 18,
+    action: 'plan_change',
+    subscription_quote: { quote_id: record.quoteId, operation: 'plan_change' },
+    provider: 'mercadopago',
+    payment_method: 'card',
+  }
+
+  assert.equal(recovery.blocked, false)
+  assert.equal(recovery.storageKey, effectiveKey)
+  assert.deepEqual(recovery.record, record)
+  assert.equal(planCheckoutEffectiveAction(record, requestedAction), 'plan_change')
+  assert.equal(planCheckoutRecordMatches(record, identity), true)
+  assert.equal(
+    planCheckoutAttemptMatches(attempt, {
+      ...identity,
+      action: planCheckoutEffectiveAction(record, requestedAction),
+    }),
+    true,
+  )
+  assert.equal(
+    planCheckoutEffectiveAction({ ...record, quoteId: null }, requestedAction),
+    requestedAction,
+  )
+  assert.equal(planCheckoutRecordMatches({ ...record, quoteId: null }, identity), false)
+
+  const unquotedStorage = memoryStorage({
+    [effectiveKey]: JSON.stringify({ ...record, quoteId: null }),
+  })
+  const unquotedRecovery = readPlanCheckoutRecovery({
+    storage: unquotedStorage,
+    scopedKey: requestedKey,
+    legacyKey: 'hosted.7.pass.pass',
+    scopePrefix: 'hosted.7.pass.plus.',
+    ...identity,
+  })
+  assert.equal(unquotedRecovery.blocked, true)
+  assert.equal(unquotedRecovery.conflictKey, effectiveKey)
+  assert.deepEqual(unquotedRecovery.record, { ...record, quoteId: null })
 })

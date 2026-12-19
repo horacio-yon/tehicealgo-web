@@ -38,8 +38,10 @@ export const workspaceService = {
   previewTemplate: (id) => api(prefix + '/templates/' + id + '/preview', { method: 'POST' }),
   previewProject: (id, body) =>
     api(prefix + '/projects/' + id + '/preview', { method: 'POST', body }),
-  upgradeProjectVersion: (id) =>
-    api(prefix + '/projects/' + id + '/upgrade-version', { method: 'POST' }),
+  previewLatestProject: (id, body) =>
+    api(prefix + '/projects/' + id + '/preview?target=latest', { method: 'POST', body }),
+  upgradeProjectVersion: (id, body) =>
+    api(prefix + '/projects/' + id + '/upgrade-version', { method: 'POST', body }),
   publish: (id, body) => api(prefix + '/projects/' + id + '/publication', { method: 'PUT', body }),
   unpublish: (id) => api(prefix + '/projects/' + id + '/publication', { method: 'DELETE' }),
   activity: (kind, page, templateId = null) =>

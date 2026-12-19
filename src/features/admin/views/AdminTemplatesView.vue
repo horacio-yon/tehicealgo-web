@@ -17,6 +17,7 @@ import FileUpload from 'primevue/fileupload'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useRouter } from 'vue-router'
+import { apiUrl } from '@/core/api.js'
 import { useLocale } from '@/core/i18n.js'
 import { resolveTemplateLinkPreview } from '@/features/admin/services/templateLinkPreview.js'
 import {
@@ -136,6 +137,29 @@ const coverContext = createTemplateCoverContext()
 const coverDisplayUrl = computed(() =>
   templateCoverDisplayUrl(coverPreview.value || coverUrl.value),
 )
+const previewVideoFile = ref(null)
+const previewVideoUrl = ref('')
+const previewVideoSizeBytes = ref(null)
+const previewVideoStatus = ref('none')
+const previewVideoStatusLoading = ref(false)
+const previewVideoHasReference = ref(false)
+const previewVideoPendingRemove = ref(false)
+const previewVideoPlaybackFailed = ref(false)
+const previewVideoError = ref('')
+const previewVideoStorageError = ref('')
+const previewVideoConfigError = ref('')
+const previewVideoMaxBytes = ref(null)
+const previewVideoTransferProgress = ref(null)
+let previewVideoObjectUrl = ''
+let previewVideoRequest = 0
+let previewVideoConfigRequest = 0
+const previewVideoDisplayUrl = computed(() => {
+  if (previewVideoFile.value) return previewVideoObjectUrl
+  if (previewVideoPendingRemove.value || previewVideoStatus.value !== 'available') return ''
+  if (!previewVideoUrl.value || previewVideoPlaybackFailed.value) return ''
+
+  return apiUrl(previewVideoUrl.value)
+})
 const testProjects = ref([]),
   testProjectsLoading = ref(false)
 const originalSchema = ref('[]')
@@ -500,12 +524,16 @@ async function lookup(kind, search = '') {
   }
 }
 async function edit(item = null) {
-  if (isTemplates.value) await loadCommercialBenefitOptions()
+  if (isTemplates.value) {
+    await loadCommercialBenefitOptions()
+    loadPreviewVideoConfig()
+  }
   coverContext.activate(item?.id ?? null)
   editing.value = item?.id || null
   originalTemplateSlug.value = isTemplates.value ? item?.slug || '' : ''
   editingPublishedTemplate.value = isTemplates.value && item?.status === 'published'
   clearCoverSelection()
+  resetPreviewVideo(item)
   coverUrl.value = item?.cover?.url || ''
   coverError.value = ''
   coverBusy.value = false
@@ -569,8 +597,134 @@ async function edit(item = null) {
   formError.value = ''
   visible.value = true
   if (isTemplates.value && item) {
-    await Promise.all([loadVersions(item.id), loadTestProjects(item.id)])
+    const tasks = [loadVersions(item.id), loadTestProjects(item.id)]
+    tasks.push(loadPreviewVideoStatus(item.id))
+    await Promise.all(tasks)
   }
+}
+async function loadPreviewVideoConfig() {
+  const current = ++previewVideoConfigRequest
+  previewVideoConfigError.value = ''
+  try {
+    const response = await adminService.previewVideoConfig()
+    const maxBytes = Number(response?.data?.max_size_bytes)
+    if (!isViewMounted || current !== previewVideoConfigRequest) return
+    if (!Number.isFinite(maxBytes) || maxBytes < 1) throw new Error('Invalid video size limit.')
+    previewVideoMaxBytes.value = maxBytes
+  } catch (failure) {
+    if (!isViewMounted || current !== previewVideoConfigRequest) return
+    previewVideoMaxBytes.value = null
+    previewVideoConfigError.value = t(failure.message || 'Could not load the video size limit.')
+  }
+}
+async function loadPreviewVideoStatus(templateId) {
+  const current = ++previewVideoRequest
+  previewVideoStatusLoading.value = true
+  previewVideoStorageError.value = ''
+  previewVideoStatus.value = 'checking'
+  try {
+    const response = await adminService.previewVideoStatus(templateId)
+    if (!isViewMounted || current !== previewVideoRequest || editing.value !== templateId) return
+    const status = response?.data?.status || 'missing'
+    previewVideoStatus.value = status
+    previewVideoHasReference.value = status !== 'none'
+    previewVideoUrl.value = response?.data?.url || ''
+    previewVideoSizeBytes.value = response?.data?.size_bytes ?? null
+    previewVideoPlaybackFailed.value = false
+  } catch (failure) {
+    if (!isViewMounted || current !== previewVideoRequest || editing.value !== templateId) return
+    previewVideoStatus.value = 'unavailable'
+    previewVideoStorageError.value = t(
+      failure.message || 'Could not check the saved preview video right now.',
+    )
+  } finally {
+    if (isViewMounted && current === previewVideoRequest && editing.value === templateId) {
+      previewVideoStatusLoading.value = false
+    }
+  }
+}
+function resetPreviewVideo(item = null) {
+  clearPreviewVideoSelection()
+  previewVideoRequest++
+  previewVideoUrl.value = ''
+  previewVideoSizeBytes.value = null
+  previewVideoStatus.value = item ? 'checking' : 'none'
+  previewVideoStatusLoading.value = false
+  previewVideoHasReference.value = Boolean(item?.preview_video_url)
+  previewVideoPendingRemove.value = false
+  previewVideoPlaybackFailed.value = false
+  previewVideoError.value = ''
+  previewVideoStorageError.value = ''
+  previewVideoTransferProgress.value = null
+}
+function clearPreviewVideoSelection() {
+  if (previewVideoObjectUrl) URL.revokeObjectURL(previewVideoObjectUrl)
+  previewVideoObjectUrl = ''
+  previewVideoFile.value = null
+}
+function clearPreviewVideoError() {
+  previewVideoError.value = ''
+  if (!errors.value.preview_video) return
+
+  const nextErrors = { ...errors.value }
+  delete nextErrors.preview_video
+  errors.value = nextErrors
+}
+function selectPreviewVideo(event) {
+  const selected = event.target.files?.[0] || null
+  event.target.value = ''
+  clearPreviewVideoError()
+  previewVideoPlaybackFailed.value = false
+  clearPreviewVideoSelection()
+  previewVideoPendingRemove.value = false
+
+  if (!selected) return
+  if (!/\.mp4$/i.test(selected.name)) {
+    previewVideoError.value = t('The preview video filename must end in .mp4.')
+    return
+  }
+  if (previewVideoMaxBytes.value === null) {
+    previewVideoError.value = t('Could not load the video size limit.')
+    return
+  }
+  if (selected.size > previewVideoMaxBytes.value) {
+    previewVideoError.value = t('The preview video exceeds the configured size limit.')
+    return
+  }
+
+  previewVideoFile.value = selected
+  previewVideoObjectUrl = URL.createObjectURL(selected)
+}
+function cancelPreviewVideoSelection() {
+  clearPreviewVideoSelection()
+  previewVideoPendingRemove.value = false
+  clearPreviewVideoError()
+  previewVideoPlaybackFailed.value = false
+}
+function togglePreviewVideoRemoval() {
+  if (previewVideoFile.value) {
+    cancelPreviewVideoSelection()
+    return
+  }
+  if (!previewVideoHasReference.value) return
+  previewVideoPendingRemove.value = !previewVideoPendingRemove.value
+  clearPreviewVideoError()
+  previewVideoPlaybackFailed.value = false
+}
+function formatFileSize(bytes) {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value < 0) return ''
+  if (value >= 1024 * 1024) {
+    return `${(value / (1024 * 1024)).toLocaleString(locale.value, { maximumFractionDigits: 1 })} MiB`
+  }
+
+  return `${Math.ceil(value / 1024).toLocaleString(locale.value)} KiB`
+}
+function retryPreviewVideoStatus() {
+  if (editing.value) loadPreviewVideoStatus(editing.value)
+}
+function previewVideoLoadFailed() {
+  previewVideoPlaybackFailed.value = true
 }
 async function loadVersions(templateId = editing.value) {
   if (!templateId) {
@@ -657,7 +811,13 @@ function invalidateCoverContext() {
 watch(
   visible,
   (isVisible) => {
-    if (!isVisible) invalidateCoverContext()
+    if (!isVisible) {
+      invalidateCoverContext()
+      previewVideoRequest++
+      previewVideoStatusLoading.value = false
+      clearPreviewVideoSelection()
+      previewVideoPendingRemove.value = false
+    }
   },
   { flush: 'sync' },
 )
@@ -1063,14 +1223,19 @@ function removeTestProject(testProject) {
   })
 }
 async function save() {
+  if (busy.value) return
   busy.value = true
   formError.value = ''
   errors.value = {}
+  previewVideoError.value = ''
+  previewVideoTransferProgress.value = null
   try {
     const prices = isTemplates.value ? commercialPricePayload() : null
     if (isTemplates.value && prices === null) return
     const features = isTemplates.value ? commercialFeaturePayload() : null
     if (isTemplates.value && features === null) return
+    const videoFile = isTemplates.value ? previewVideoFile.value : null
+    const removeVideo = isTemplates.value && previewVideoPendingRemove.value
     const result = await adminService.save(
       props.mode,
       editing.value,
@@ -1082,12 +1247,28 @@ async function save() {
             ...(form.is_premium ? { duration_package_keys: durationPackagePayload() } : {}),
           }
         : { name: form.name, slug: form.slug },
+      {
+        previewVideoFile: videoFile,
+        removePreviewVideo: removeVideo,
+        onUploadProgress: (progress) => {
+          previewVideoTransferProgress.value = progress
+        },
+      },
     )
     if (isTemplates.value) {
       const isNewTemplate = !editing.value
       editing.value = result.data.id
       loadCommercialPrices(result.data)
       if (isNewTemplate) coverContext.activate(result.data.id)
+      if (videoFile || removeVideo) {
+        previewVideoUrl.value = result.data.preview_video_url || ''
+        previewVideoStatus.value = previewVideoUrl.value ? 'available' : 'none'
+        previewVideoHasReference.value = Boolean(previewVideoUrl.value)
+        previewVideoSizeBytes.value = videoFile?.size ?? null
+        previewVideoPendingRemove.value = false
+        previewVideoPlaybackFailed.value = false
+        clearPreviewVideoSelection()
+      }
       await loadVersions(result.data.id)
     } else {
       visible.value = false
@@ -1097,6 +1278,12 @@ async function save() {
   } catch (failure) {
     formError.value = failure.message
     errors.value = failure.errors || {}
+    if (isTemplates.value && previewVideoFile.value) {
+      const backendPreviewError = failure.errors?.preview_video?.[0]
+      previewVideoError.value = t(
+        backendPreviewError || failure.message || 'Could not save preview video.',
+      )
+    }
   } finally {
     busy.value = false
   }
@@ -1205,9 +1392,12 @@ onMounted(() => {
 onUnmounted(() => {
   isViewMounted = false
   frontendConfigRequest++
+  previewVideoConfigRequest++
+  previewVideoRequest++
   request++
   invalidateCoverContext()
   if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl)
+  if (previewVideoObjectUrl) URL.revokeObjectURL(previewVideoObjectUrl)
 })
 </script>
 
@@ -1952,12 +2142,178 @@ onUnmounted(() => {
               {{ coverError }}
             </Message>
           </section>
+          <section
+            v-if="isTemplates"
+            class="template-preview-video-field"
+            :aria-busy="previewVideoStatusLoading || (busy && Boolean(previewVideoFile))"
+          >
+            <div class="editor-section-heading">
+              <span class="step-number">05</span>
+              <div>
+                <h3>{{ t('Animated preview') }}</h3>
+                <p>{{ t('Add an optional MP4 preview for this template.') }}</p>
+              </div>
+            </div>
+            <p id="template-preview-video-help" class="field-help">
+              {{
+                t(
+                  'This video will play when hovering over the cover on computers or pressing the play button on touch devices.',
+                )
+              }}
+            </p>
+            <p class="field-help">
+              {{
+                t(
+                  'MP4 format; H.264 recommended; 8 to 15 seconds; 24 or 30 FPS; target size 500 KB to 1.5 MB; use the same aspect ratio as the cover.',
+                )
+              }}
+              <span v-if="previewVideoMaxBytes !== null">
+                {{
+                  t('Maximum file size: {size}.', { size: formatFileSize(previewVideoMaxBytes) })
+                }}
+              </span>
+              <span v-else>{{ t('Loading the video size limit.') }}</span>
+            </p>
+            <div class="template-preview-video-workspace">
+              <div class="template-preview-video-frame">
+                <video
+                  v-if="previewVideoDisplayUrl"
+                  :key="previewVideoDisplayUrl"
+                  :src="previewVideoDisplayUrl"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  :aria-label="t('Animated preview video')"
+                  @error="previewVideoLoadFailed"
+                />
+                <span v-else-if="previewVideoPlaybackFailed">{{
+                  t('The video preview could not be played.')
+                }}</span>
+                <span v-else-if="previewVideoPendingRemove">{{
+                  t('This video will be removed when you save the template.')
+                }}</span>
+                <span v-else-if="previewVideoStatus === 'checking'">{{
+                  t('Checking the saved video…')
+                }}</span>
+                <span v-else-if="previewVideoStatus === 'missing'">{{
+                  t('The saved video file is missing.')
+                }}</span>
+                <span v-else>{{ t('No animated preview selected') }}</span>
+              </div>
+              <div class="template-preview-video-controls">
+                <label for="template-preview-video-file" class="template-cover-file-label">
+                  {{ t('Choose MP4 video') }}
+                </label>
+                <input
+                  id="template-preview-video-file"
+                  type="file"
+                  accept="video/mp4,.mp4"
+                  aria-describedby="template-preview-video-help template-preview-video-error"
+                  :aria-invalid="Boolean(previewVideoError || errors.preview_video)"
+                  :disabled="busy || previewVideoMaxBytes === null"
+                  @change="selectPreviewVideo"
+                />
+                <small v-if="previewVideoFile" class="field-help">
+                  {{ previewVideoFile.name }} · {{ formatFileSize(previewVideoFile.size) }}
+                </small>
+                <small
+                  v-else-if="previewVideoStatus === 'available' && previewVideoSizeBytes !== null"
+                  class="field-help"
+                >
+                  {{ t('Saved preview video') }} · {{ formatFileSize(previewVideoSizeBytes) }}
+                </small>
+                <Button
+                  v-if="previewVideoFile || previewVideoPendingRemove"
+                  type="button"
+                  :label="t('Cancel video change')"
+                  severity="secondary"
+                  outlined
+                  :disabled="busy"
+                  @click="cancelPreviewVideoSelection"
+                />
+                <Button
+                  v-else-if="previewVideoHasReference"
+                  type="button"
+                  :label="t('Remove animated preview')"
+                  icon="pi pi-trash"
+                  severity="secondary"
+                  outlined
+                  :disabled="busy"
+                  @click="togglePreviewVideoRemoval"
+                />
+              </div>
+            </div>
+            <div
+              v-if="busy && previewVideoFile"
+              class="template-preview-video-progress"
+              role="status"
+            >
+              <progress
+                max="100"
+                :value="
+                  previewVideoTransferProgress === null ? undefined : previewVideoTransferProgress
+                "
+                :aria-label="t('Uploading animated preview')"
+              ></progress>
+              <small aria-live="polite">
+                {{
+                  previewVideoTransferProgress === 100
+                    ? t('Upload complete; waiting for server confirmation.')
+                    : previewVideoTransferProgress === null
+                      ? t('Uploading preview video…')
+                      : t('Uploading preview video: {progress}%.', {
+                          progress: previewVideoTransferProgress,
+                        })
+                }}
+              </small>
+            </div>
+            <Message v-if="previewVideoConfigError" severity="error" :closable="false" role="alert">
+              {{ previewVideoConfigError }}
+            </Message>
+            <Message v-if="previewVideoStorageError" severity="warn" :closable="false" role="alert">
+              <div class="template-preview-video-warning">
+                <span>{{ previewVideoStorageError }}</span>
+                <Button
+                  type="button"
+                  :label="t('Retry check')"
+                  size="small"
+                  severity="warn"
+                  text
+                  :disabled="previewVideoStatusLoading"
+                  @click="retryPreviewVideoStatus"
+                />
+              </div>
+            </Message>
+            <Message v-else-if="previewVideoStatus === 'missing'" severity="warn" :closable="false">
+              {{ t('The saved video file is missing. Replace it or remove its reference.') }}
+            </Message>
+            <Message v-if="previewVideoPendingRemove" severity="secondary" :closable="false">
+              {{
+                t(
+                  'Save the template to remove the current video. You can cancel this change first.',
+                )
+              }}
+            </Message>
+            <Message
+              v-if="previewVideoError"
+              id="template-preview-video-error"
+              severity="error"
+              :closable="false"
+              role="alert"
+            >
+              {{ previewVideoError }}
+            </Message>
+          </section>
           <Message v-if="!editing" severity="secondary" :closable="false">{{
             t('Save the template details first to upload its project files.')
           }}</Message></template
         >
         <div
-          v-if="Object.keys(errors).some((key) => !['name', 'slug', 'description'].includes(key))"
+          v-if="
+            Object.keys(errors).some(
+              (key) => !['name', 'slug', 'description', 'preview_video'].includes(key),
+            )
+          "
           class="field-error"
           role="alert"
         >

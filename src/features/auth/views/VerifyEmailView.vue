@@ -178,6 +178,24 @@ async function verifyCode(code) {
       errorKey.value = 'emailVerification.actionResumeFailed'
     }
   } catch (failure) {
+    if (failure.code === 'google_signup_session_proof_required') {
+      stopPendingDeliveryPoll()
+      auth.expire()
+      verification.reset()
+      enteredCode.value = ''
+      await otp.value?.clear()
+
+      const redirect = safeInternalPath(route.query.returnTo)
+      await router.replace({
+        path: '/login',
+        query: {
+          google_error: 'signup_session_proof_required',
+          ...(redirect ? { redirect } : {}),
+        },
+      })
+      return
+    }
+
     setFailure(failure, 'verify')
     await otp.value?.clear()
   } finally {

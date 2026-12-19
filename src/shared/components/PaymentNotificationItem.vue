@@ -31,11 +31,13 @@ const title = computed(() => {
       ? 'notifications.templateTitle'
       : data.value.event === 'pass_renewed'
         ? 'notifications.passRenewedTitle'
-        : data.value.event === 'pass_upgraded'
-          ? 'notifications.passUpgradedTitle'
-          : data.value.event === 'payment_review_required'
-            ? 'notifications.reviewTitle'
-            : 'notifications.passActivatedTitle'
+        : data.value.event === 'pass_change_scheduled'
+          ? 'notifications.passScheduledTitle'
+          : data.value.event === 'pass_upgraded'
+            ? 'notifications.passUpgradedTitle'
+            : data.value.event === 'payment_review_required'
+              ? 'notifications.reviewTitle'
+              : 'notifications.passActivatedTitle'
 
   return t(key, { product: product.value })
 })
@@ -45,15 +47,19 @@ const description = computed(() => {
       ? 'notifications.templateBody'
       : data.value.event === 'pass_renewed'
         ? 'notifications.passRenewedBody'
-        : data.value.event === 'pass_upgraded'
-          ? 'notifications.passUpgradedBody'
-          : data.value.event === 'payment_review_required'
-            ? 'notifications.reviewBody'
-            : 'notifications.passActivatedBody'
-  const date = data.value.ends_at
+        : data.value.event === 'pass_change_scheduled'
+          ? 'notifications.passScheduledBody'
+          : data.value.event === 'pass_upgraded'
+            ? 'notifications.passUpgradedBody'
+            : data.value.event === 'payment_review_required'
+              ? 'notifications.reviewBody'
+              : 'notifications.passActivatedBody'
+  const dateValue =
+    data.value.event === 'pass_change_scheduled' ? data.value.starts_at : data.value.ends_at
+  const date = dateValue
     ? new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
         dateStyle: 'medium',
-      }).format(new Date(data.value.ends_at))
+      }).format(new Date(dateValue))
     : ''
 
   return t(key, { product: product.value, amount: amount.value, date })

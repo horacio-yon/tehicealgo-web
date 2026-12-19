@@ -20,7 +20,7 @@ test(
     await send('Runtime.enable')
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
-        localStorage.setItem('manage-template.locale', 'es');
+        localStorage.setItem('manage-template.locale', new URLSearchParams(location.search).get('locale') || 'es');
         localStorage.setItem('manage-template.theme', 'light');
         window.__paymentAttemptCalls = [];
         window.__paymentAttemptResponses = [];
@@ -67,10 +67,25 @@ test(
             window.__paymentAttemptCalls.push(path);
             const product = templateAttempt ? 'template' : 'pass';
             const scenario = fixture.get('scenario');
+            const appliedScenarios = [
+              'template-confirmed',
+              'access-review',
+              'application-pending',
+              'application-retryable',
+              'application-applied',
+              'scheduled-plan-change',
+            ];
             const status = scenario === 'yape-pending' ? 'pending'
               : scenario === 'manual-review' ? 'review'
                 : scenario === 'card-expired' ? 'expired'
-                  : scenario === 'template-confirmed' ? 'succeeded' : 'failed';
+                  : appliedScenarios.includes(scenario) ? 'succeeded' : 'failed';
+            const applicationStatus = {
+              'access-review': 'review_required',
+              'application-pending': 'pending',
+              'application-retryable': 'retryable',
+              'application-applied': 'applied',
+              'scheduled-plan-change': 'applied',
+            }[scenario] || null;
             const response = {
               uuid: templateAttempt || planAttempt,
               product,
@@ -78,9 +93,19 @@ test(
               template_slug: 'navidad2',
               provider: product === 'pass' ? 'paypal' : 'mercadopago',
               payment_method: fixture.get('method') || 'yape',
+              action: scenario === 'scheduled-plan-change' ? 'plan_change' : undefined,
+              subscription_quote: scenario === 'scheduled-plan-change'
+                ? {
+                    quote_id: '0a8a09da-beb5-4fb9-aec0-ccfb59642e79',
+                    operation: 'plan_change',
+                    effective_starts_at: '2099-12-20T05:00:00.000Z',
+                  }
+                : null,
               status,
               terminal_confirmed: ['failed', 'expired', 'succeeded'].includes(status),
-              manual_review_required: scenario === 'manual-review',
+              application_status: applicationStatus,
+              application_failure_reason: scenario === 'access-review' ? 'subscription_timeline_conflict' : null,
+              manual_review_required: ['manual-review', 'access-review'].includes(scenario),
               purchase_confirmed: scenario === 'template-confirmed',
               capture_available: false,
               amount_minor: 1000,
@@ -95,13 +120,25 @@ test(
     })
 
     const attemptUuid = '5fc2c7fb-5636-40d8-b67c-a9a9d3e6777f'
-    const navigateToReturn = async (product, scenario, method, collectionStatus = 'rejected') => {
+    const recoveryKey = `manage-template.hosted.91.pass.plus.${attemptUuid}.purchase`
+    const seedPassRecovery = () =>
+      evaluate(
+        `sessionStorage.setItem(${JSON.stringify(recoveryKey)}, JSON.stringify({ uuid: ${JSON.stringify(attemptUuid)} }))`,
+      )
+    const navigateToReturn = async (
+      product,
+      scenario,
+      method,
+      collectionStatus = 'rejected',
+      locale = 'es',
+    ) => {
       const query = new URLSearchParams({
         product,
         attempt: attemptUuid,
         collection_status: collectionStatus,
         scenario,
         method,
+        locale,
       })
       await send('Page.navigate', { url: origin + '/dashboard/payment-return?' + query })
       await waitFor(
@@ -257,6 +294,113 @@ test(
       await evaluate('window.__paymentAttemptResponses.length'),
       manualReviewResponseCount,
       'manual review stops automatic status polling',
+    )
+
+    await seedPassRecovery()
+    await navigateToReturn('pass', 'application-pending', 'card')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('El pago está confirmado y estamos aplicando tu acceso.')",
+        ),
+      'confirmed payment while access application is pending',
+    )
+    assert.equal(
+      await evaluate('window.__paymentAttemptResponses.at(-1).application_status'),
+      'pending',
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).terminal_confirmed'), true)
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('El pago está confirmado y tu período de acceso está activo.')",
+      ),
+      false,
+    )
+    assert.notEqual(await evaluate(`sessionStorage.getItem(${JSON.stringify(recoveryKey)})`), null)
+
+    await seedPassRecovery()
+    await navigateToReturn('pass', 'application-retryable', 'card')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('El pago está confirmado y estamos aplicando tu acceso.')",
+        ),
+      'confirmed payment while access application is retryable',
+    )
+    assert.equal(
+      await evaluate('window.__paymentAttemptResponses.at(-1).application_status'),
+      'retryable',
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).terminal_confirmed'), true)
+    assert.notEqual(await evaluate(`sessionStorage.getItem(${JSON.stringify(recoveryKey)})`), null)
+
+    await seedPassRecovery()
+    await navigateToReturn('pass', 'access-review', 'card')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
+        ),
+      'confirmed payment with access application under review',
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).status'), 'succeeded')
+    assert.equal(
+      await evaluate('window.__paymentAttemptResponses.at(-1).application_status'),
+      'review_required',
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).terminal_confirmed'), true)
+    assert.notEqual(await evaluate(`sessionStorage.getItem(${JSON.stringify(recoveryKey)})`), null)
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+      ),
+      false,
+    )
+    assert.equal(
+      await evaluate("document.body.innerText.includes('El pago no se complet\\u00f3.')"),
+      false,
+    )
+
+    await seedPassRecovery()
+    await navigateToReturn('pass', 'application-applied', 'card')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('El pago está confirmado y tu período de acceso está activo.')",
+        ),
+      'confirmed pass after access application is applied',
+    )
+    assert.equal(
+      await evaluate('window.__paymentAttemptResponses.at(-1).application_status'),
+      'applied',
+    )
+    assert.equal(await evaluate(`sessionStorage.getItem(${JSON.stringify(recoveryKey)})`), null)
+
+    await navigateToReturn('pass', 'scheduled-plan-change', 'card')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('tus beneficios actuales seguirán activos hasta entonces.')",
+        ),
+      'Spanish confirmation explains the scheduled plan change and current benefits',
+    )
+    assert.match(
+      await evaluate('document.body.innerText'),
+      /Pago confirmado\..*20.*dic.*2099.*beneficios actuales seguirán activos hasta entonces/s,
+    )
+    assert.equal(await evaluate('window.__paymentAttemptResponses.at(-1).action'), 'plan_change')
+
+    await navigateToReturn('pass', 'scheduled-plan-change', 'card', 'rejected', 'en')
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('your current benefits remain active until then.')",
+        ),
+      'English confirmation explains the scheduled plan change and current benefits',
+    )
+    assert.match(
+      await evaluate('document.body.innerText'),
+      /Payment confirmed\..*Dec 20, 2099.*current benefits remain active until then/s,
     )
   },
 )

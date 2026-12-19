@@ -575,13 +575,12 @@ test(
       'cached premium detail',
     )
     await waitFor(() => offerPrice('19'), 'fresh quote after reopening')
-    await evaluate("document.querySelector('.experience-purchase-callout .p-button').click()")
     offerRevision = 2
     await evaluate(`document.querySelector('${hostedButton}').click()`)
     await waitFor(() => offerPrice('20'), 'the changed offer')
     const conflictNotice = () =>
       evaluate(
-        "document.querySelector('#inline-template-checkout [role=alert]')?.textContent.includes('La oferta cambió')",
+        "document.querySelector('#individual-license [role=alert]')?.textContent.includes('La oferta cambió')",
       )
     assert.equal(await conflictNotice(), true)
     assert.deepEqual(postedOffers, [])

@@ -46,8 +46,45 @@ export const Dialog = defineComponent({
       props.visible
         ? h(
             'div',
-            { ...attrs, role: 'dialog', 'aria-modal': 'true', 'data-header': props.header },
+            {
+              ...attrs,
+              role: 'dialog',
+              'aria-modal': 'true',
+              'data-header': props.header,
+            },
             slots.default?.(),
+          )
+        : null
+  },
+})
+
+export const TestDialog = defineComponent({
+  props: { visible: Boolean, header: String, modal: Boolean, closeOnEscape: Boolean, pt: Object },
+  emits: ['update:visible'],
+  setup(props, { attrs, emit, slots }) {
+    return () =>
+      props.visible
+        ? h(
+            'div',
+            {
+              ...attrs,
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': props.pt?.root?.['aria-label'],
+              'data-header': props.header,
+            },
+            [
+              h(
+                'button',
+                {
+                  type: 'button',
+                  'data-test-dialog-close': '',
+                  onClick: () => emit('update:visible', false),
+                },
+                'Close',
+              ),
+              ...(slots.default?.() || []),
+            ],
           )
         : null
   },

@@ -27,6 +27,7 @@ test(
         'window.planCatalogRequests = 0;',
         'window.checkoutPostCount = 0;',
         'window.culqiOpenAmounts = [];',
+        'window.subscriptionQuoteRequests = 0;',
         'window.CulqiCheckout = class {',
         '  constructor(publicKey, config) { window.activeCulqiCheckout = this; this.config = config; }',
         '  open() { window.culqiOpenAmounts.push(this.config.settings.amount); }',
@@ -38,6 +39,7 @@ test(
         '};',
         'window.fetch = (request, ...options) => {',
         '  const path = new URL(typeof request === "string" ? request : request.url, location.href).pathname;',
+        '  const body = options[0]?.body ? JSON.parse(options[0].body) : null;',
         '  const response = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));',
         '  if (path === "/sanctum/csrf-cookie") { document.cookie = "XSRF-TOKEN=pricing-test-token; path=/"; return Promise.resolve(new Response(null, { status: 204 })); }',
         '  if (path === "/api/v1/auth/me") return response({ data: { id: 42, name: "Pricing User", email: "pricing@example.test", permissions: { manage_templates: false }, roles: ["user"] } });',
@@ -49,6 +51,11 @@ test(
         '    return response({ data: [{ key: "pro", name: "PRO", description: "For creating multiple digital experiences.", icon: "pi pi-crown", is_recommended: true, price_state: "confirmed", benefits: [], prices: [{ id: 77, currency: "PEN", amount_minor: amount, billing_mode: "prepaid_pass", period_days: 30, credits_included: null, checkout_methods: [{ key: "card", provider: "culqi" }], offer_version: offerVersion }] }] });',
         '  }',
         '  if (path === "/api/v1/checkout/subscription-options") return response({ subscriptions: [] });',
+        '  if (path === "/api/v1/checkout/subscription-quotes" && options[0]?.method === "POST") {',
+        '    window.subscriptionQuoteRequests += 1;',
+        '    const amount = body.offer_version === "a".repeat(64) ? 4200 : 4500;',
+        '    return response({ data: { quote_id: window.subscriptionQuoteRequests === 1 ? "00000000-0000-4000-8000-000000000071" : "00000000-0000-4000-8000-000000000072", operation: body.action, plan_key: "pro", price_id: body.price_id, payment_method: body.payment_method, currency: "PEN", amount_minor: amount, credit_minor: 0, total_minor: amount, period_days: 30, start_rule: "payment_confirmation", effective_starts_at: null, effective_ends_at: null, expires_at: new Date(Date.now() + 3600000).toISOString(), requires_deferred_change_consent: false, terms_version: "subscription-stage-2-v1", offer_version: body.offer_version, quote_version: "c".repeat(64) } }, 201);',
+        '  }',
         '  if (path === "/api/v1/checkout/attempts" && options[0]?.method === "POST") {',
         '    window.checkoutPostCount += 1;',
         '    return response({ message: "The selected plan offer has changed." }, 409);',
@@ -77,6 +84,13 @@ test(
     )
     await evaluate(
       'document.querySelector(".pricing-card--recommended .pricing-continue-button")?.click()',
+    )
+    await waitFor(
+      () => evaluate('Boolean(document.querySelector(".checkout-quote-terms"))'),
+      'initial server quote terms',
+    )
+    await evaluate(
+      'document.querySelector(".checkout-quote-actions .p-button:last-child")?.click()',
     )
     await waitFor(() => evaluate('window.culqiOpenAmounts.length === 1'), 'initial Culqi card form')
 
@@ -109,6 +123,13 @@ test(
     )
     await evaluate(
       'document.querySelector(".pricing-card--recommended .pricing-continue-button")?.click()',
+    )
+    await waitFor(
+      () => evaluate('Boolean(document.querySelector(".checkout-quote-terms"))'),
+      'reconfirmed server quote terms',
+    )
+    await evaluate(
+      'document.querySelector(".checkout-quote-actions .p-button:last-child")?.click()',
     )
     await waitFor(
       () => evaluate('window.culqiOpenAmounts.length === 2'),

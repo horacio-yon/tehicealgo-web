@@ -1,4 +1,5 @@
 import { api } from '@/core/api.js'
+import { confirmedCheckoutAttempt } from './checkout.js'
 import { planCheckoutStorageKey } from './planCheckoutRecovery.js'
 
 export function clearConfirmedHostedAttempt(userId, product, attempt, keyOverride = null) {
@@ -6,7 +7,7 @@ export function clearConfirmedHostedAttempt(userId, product, attempt, keyOverrid
     attempt?.status !== 'succeeded' ||
     (product === 'template'
       ? attempt.purchase_confirmed !== true
-      : attempt.terminal_confirmed !== true)
+      : !confirmedCheckoutAttempt(attempt))
   )
     return
   const legacyKey = `manage-template.hosted.${userId}.${product}.${product === 'template' ? attempt.template_id : 'pass'}`
@@ -86,7 +87,6 @@ export function findTemplateAddonRecovery({
     return null
 
   const prefix = `manage-template.${namespace}.${Number(userId)}.template.addon.${Number(projectId)}.`
-  const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   const candidates = []
 
   try {
@@ -96,15 +96,13 @@ export function findTemplateAddonRecovery({
 
       try {
         const record = JSON.parse(storage.getItem(key) || 'null')
+        const hasUncertainAttempt = Boolean(record?.uuid || record?.postMayHaveStarted)
         if (
           record?.purchaseKind !== 'addon' ||
           Number(record.projectId) !== Number(projectId) ||
           (record.templateId != null && Number(record.templateId) !== Number(templateId)) ||
           (provider && record.option?.provider && record.option.provider !== provider) ||
-          (!record.uuid && record.postMayHaveStarted !== true) ||
-          JSON.stringify(
-            [...(record.selectedAddonProductIds || [])].map(Number).sort((a, b) => a - b),
-          ) !== JSON.stringify(selectedIds)
+          !hasUncertainAttempt
         )
           continue
 
@@ -220,7 +218,9 @@ export function startHostedAttempt({
   selectedAddonProductIds = [],
   retryExisting = false,
   action = 'purchase',
-  subscriptionLink = null,
+  quoteId = null,
+  consentToDeferredChange = false,
+  consentToImmediateUpgrade = false,
   purchaseKind = 'template',
   projectId = null,
 }) {
@@ -242,6 +242,8 @@ export function startHostedAttempt({
         (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))))
   )
     throw new TypeError('A current template offer confirmation is required.')
+  if (product === 'pass' && quoteId !== null && !/^[0-9a-f-]{36}$/i.test(quoteId))
+    throw new TypeError('A valid subscription quote is required.')
   if (
     product === 'template' &&
     (!Array.isArray(selectedAddonProductIds) ||
@@ -259,21 +261,30 @@ export function startHostedAttempt({
           selectedAddonProductIds.length !== 1)))
   )
     throw new TypeError('A project and one selected add-on are required for an add-on purchase.')
-  const body = {
-    [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
-    idempotency_key: key,
-    payment_method: method,
+  const body =
+    product === 'pass' && quoteId
+      ? {
+          quote_id: quoteId,
+          idempotency_key: key,
+          ...(consentToDeferredChange ? { consent_to_deferred_change: true } : {}),
+          ...(consentToImmediateUpgrade ? { consent_to_immediate_upgrade: true } : {}),
+        }
+      : {
+          idempotency_key: key,
+          payment_method: method,
+        }
+  if (!(product === 'pass' && quoteId)) {
+    body[product === 'pass' ? 'price_id' : 'template_price_id'] = Number(priceId)
+    if (offerVersion) body.offer_version = offerVersion
   }
-  if (offerVersion) body.offer_version = offerVersion
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
   if (product === 'template' && purchaseKind === 'addon') {
     body.purchase_kind = 'addon'
     body.project_id = Number(projectId)
   }
-  if (product === 'pass') {
+  if (product === 'pass' && !quoteId) {
     body.action = action
-    if (action === 'renew') body.logical_subscription_id = subscriptionLink
   }
   return api(
     product === 'pass'

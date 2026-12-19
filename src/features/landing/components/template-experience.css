@@ -86,6 +86,7 @@
 }
 .experience-image-badge {
   position: absolute;
+  z-index: 4;
   inset: 12px auto auto 12px;
   pointer-events: none;
   color: white;
@@ -211,33 +212,38 @@
   position: relative;
   display: grid;
   gap: 12px;
-  padding: clamp(15px, 1.6vw, 25px);
+  padding: clamp(18px, 1.6vw, 24px);
   background: linear-gradient(145deg, var(--experience-surface), var(--public-soft));
 }
 .experience-bow {
   position: absolute;
   inset: -15px -7px auto auto;
+  z-index: 1;
   width: clamp(81px, 9.2vw, 122px);
   height: auto;
   pointer-events: none;
   filter: saturate(0.88) brightness(1.06);
 }
 .experience-commerce:has(.experience-bow) .experience-purchase-price {
-  padding-inline-end: 72px;
+  padding-inline-end: clamp(92px, calc(9.2vw + 12px), 134px);
 }
 .experience-purchase-callout,
 .experience-actions {
   display: grid;
   gap: 10px;
 }
+.experience-purchase-callout[hidden] {
+  display: none;
+}
 .experience-inline-checkout {
+  order: 1;
   display: grid;
   gap: 8px;
   min-width: 0;
+  width: 100%;
 }
 .experience-inline-checkout:has(> select) {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
 }
 .experience-inline-checkout > select {
   width: 100%;
@@ -266,6 +272,27 @@
   min-width: 0;
   min-height: 50px;
 }
+.template-experience .experience-inline-checkout .p-button:not(.p-button-outlined, .p-button-text) {
+  border-color: transparent;
+  background-color: var(--experience-action-end);
+  background-image: linear-gradient(
+    150deg,
+    var(--experience-action-start),
+    var(--experience-action-end)
+  );
+  color: #fff;
+  box-shadow: 0 6px 14px -8px var(--experience-action-end);
+}
+.template-experience .experience-inline-checkout .p-button:not(:disabled, .p-button-text):hover {
+  background-color: var(--experience-action-end);
+  background-image: linear-gradient(
+    150deg,
+    var(--experience-action-start),
+    var(--experience-action-end)
+  );
+  color: #fff;
+  filter: brightness(1.1);
+}
 .experience-inline-checkout > .p-message {
   grid-column: 1 / -1;
   margin: 0;
@@ -274,6 +301,11 @@
   display: grid;
   gap: 3px;
   overflow-wrap: anywhere;
+}
+.experience-purchase-overview {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
 }
 .experience-purchase-price span {
   justify-self: start;
@@ -284,6 +316,8 @@
   color: var(--experience-accent);
 }
 .experience-purchase-price strong {
+  justify-self: start;
+  max-width: 100%;
   font-size: clamp(1.7rem, 2.6vw, 2.55rem);
   line-height: 1.13;
   letter-spacing: -0.035em;
@@ -294,6 +328,21 @@
   gap: 7px;
   margin: 0;
   font-size: 0.82rem;
+}
+.experience-purchase-extras {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--experience-divider);
+}
+.purchase-redirect-notice {
+  margin: 0;
+  color: var(--public-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
 }
 .experience-commerce .p-button {
   justify-content: center;
@@ -349,12 +398,16 @@
 }
 .experience-payment-brands {
   grid-column: 1 / -1;
-  padding-top: 15px;
+  padding-top: 16px;
   border-top: 1px solid var(--experience-divider);
 }
 .experience-payment-brands h2 {
-  font-size: 0.88rem;
-  margin-bottom: 11px;
+  margin: 0 0 8px;
+  font-family: var(--public-body-font, inherit);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  line-height: 1.3;
   text-align: center;
 }
 .experience-payment-labels {
@@ -362,7 +415,7 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 20px;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -375,8 +428,11 @@
   align-items: center;
   place-items: center;
   min-width: 0;
-  min-height: 54px;
-  padding: 2px 4px;
+  width: auto;
+  max-width: min(180px, 100%);
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -390,7 +446,7 @@
   display: block;
   width: auto;
   max-width: 100%;
-  height: 32px;
+  height: 42px;
   object-fit: contain;
   object-position: center;
 }
@@ -398,18 +454,6 @@
   position: absolute;
   opacity: 0;
   pointer-events: none;
-}
-.experience-payment-brand--mercadopago img {
-  max-width: 142px;
-  height: 42px;
-}
-.experience-payment-brand--yape img {
-  max-width: 96px;
-  height: 46px;
-}
-.experience-payment-brand--paypal img {
-  max-width: 76px;
-  height: 34px;
 }
 .experience-payment-labels li span {
   display: flex;
@@ -428,10 +472,8 @@
   gap: 8px;
   width: fit-content;
   max-width: 100%;
-  padding: 7px 12px;
-  margin: 10px auto 0;
-  border-radius: 999px;
-  background: var(--experience-icon-bg);
+  padding: 0;
+  margin: 8px auto 0;
   color: var(--public-muted);
   font-size: 0.85rem;
   line-height: 1.3;
@@ -448,10 +490,6 @@
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-.experience-topbar .experience-mobile-buy {
-  display: none;
-}
-
 .template-experience-access-badge {
   position: static;
   width: fit-content;
@@ -577,12 +615,24 @@
   grid-column: 1 / -1;
   gap: 14px;
   min-width: 0;
-  padding-block-start: 16px;
-  border-top: 1px solid var(--experience-divider);
+  padding-block-start: 0;
+  border-top: 0;
+}
+
+.individual-license-title-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
 .template-experience #individual-license {
-  scroll-margin-top: var(--template-payment-offset, var(--public-anchor-offset));
+  scroll-margin-top: var(--public-anchor-offset);
 }
 
 .individual-license[hidden] {
@@ -608,21 +658,15 @@
   grid-column: 1 / -1;
 }
 
-.individual-license-card.p-card {
+.individual-license-card {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-.individual-license-card .p-card-body {
-  padding: 0;
-}
-
-.individual-license-card .p-card-content {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
 }
 
 .individual-license-card + .individual-license-card {
@@ -630,38 +674,18 @@
   border-top: 1px solid var(--experience-divider);
 }
 
-.individual-license-rights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.individual-license-rights li {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 14px;
-}
-
-.individual-license-rights i {
-  color: var(--public-accent);
-}
-
 .template-offer-addons {
   display: grid;
-  gap: 8px;
-  width: min(100%, 560px);
+  gap: 7px;
+  width: 100%;
   margin: 0;
-  padding: 12px;
-  border: 1px solid var(--experience-divider);
-  border-radius: 12px;
+  padding: 0;
+  border: 0;
 }
 
 .template-offer-addons legend {
-  padding-inline: 6px;
+  padding: 0;
+  margin-bottom: 3px;
   color: var(--public-muted);
   font-size: 13px;
   font-weight: 700;
@@ -678,8 +702,22 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  min-height: 42px;
+  min-height: 50px;
+  padding: 9px 10px;
+  border: 1px solid var(--experience-divider);
+  border-radius: 11px;
+  background: var(--experience-surface);
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.template-offer-extras .template-offer-addon {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
 }
 
 .template-offer-duration-option,
@@ -705,6 +743,11 @@
   accent-color: var(--public-accent);
 }
 
+.template-offer-extras .template-offer-addon input {
+  width: 22px;
+  height: 22px;
+}
+
 .template-offer-addon input:focus-visible {
   outline: 3px solid var(--public-accent);
   outline-offset: 2px;
@@ -716,8 +759,15 @@
   min-width: 0;
 }
 
+.template-offer-addon-copy strong {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
 .template-offer-addon-copy small {
   color: var(--public-muted);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .template-offer-recommended {
@@ -733,22 +783,18 @@
 
 .template-purchase-summary {
   display: grid;
-  gap: 10px;
-  width: min(100%, 560px);
-  padding: 14px 16px;
-  border: 1px solid var(--experience-divider);
-  border-radius: 14px;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--public-surface) 92%, var(--public-accent)),
-    var(--public-soft)
-  );
+  order: 2;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--experience-divider);
 }
 
 .template-purchase-summary h3 {
   margin: 0;
   color: var(--public-text);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -769,14 +815,9 @@
 }
 
 .template-purchase-summary__row dt {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
   min-width: 0;
-}
-
-.template-purchase-summary__row dt small {
-  color: var(--public-text);
-  font-size: 13px;
 }
 
 .template-purchase-summary__row dd {
@@ -789,7 +830,7 @@
 
 .template-purchase-summary__row--total {
   margin-top: 2px;
-  padding-top: 11px;
+  padding-top: 8px;
   border-top: 1px solid var(--experience-divider);
   color: var(--public-text);
   font-size: 15px;
@@ -802,86 +843,16 @@
 
 .individual-license-price {
   color: inherit;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
 .template-offer-addons:disabled .template-offer-addon {
   cursor: not-allowed;
-  opacity: 0.65;
+  opacity: 0.8;
 }
 
-.template-purchase-methods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-
-.template-purchase-methods .p-button {
-  min-height: 46px;
-  width: auto;
-  padding-inline: 20px;
-  font-size: 14px;
-  border-radius: 999px;
-  border-color: var(--public-accent);
-  background: var(--public-accent);
-  color: var(--public-on-accent);
-  transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
-}
-.template-purchase-methods .p-button .p-button-label,
-.template-purchase-methods .p-button .p-button-icon {
-  color: inherit;
-  opacity: 1;
-}
-.template-purchase-methods .p-button.p-button-outlined {
-  border-color: var(--public-control-border);
-  background: var(--public-surface);
-  color: var(--public-text);
-}
-.template-purchase-methods .p-button:not(:disabled):hover {
-  border-color: var(--public-accent-hover);
-  background: var(--public-accent-hover);
-  color: var(--public-on-accent);
-}
-.template-purchase-methods .p-button.p-button-outlined:not(:disabled):hover {
-  border-color: var(--public-accent);
-  background: var(--public-soft);
-  color: var(--public-text);
-}
-.template-purchase-methods .p-button:disabled {
-  border-color: var(--public-border);
-  background: var(--public-soft);
-  color: var(--public-muted);
-  opacity: 1;
-  cursor: not-allowed;
-}
-.template-purchase-methods .p-button:focus-visible {
-  outline: 3px solid var(--public-accent);
-  outline-offset: 3px;
-}
-.template-purchase-status {
-  min-width: 0;
-}
-.template-purchase-status .p-message {
-  max-width: none;
-  margin: 4px 0 0;
-}
-.template-purchase-status .p-message-content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-}
-.individual-license-card .p-card-content > strong {
-  color: var(--public-text);
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-}
 .individual-license-card .p-tag {
   width: fit-content;
 }
@@ -889,10 +860,6 @@
 @media (max-width: 650px) {
   .template-experience .individual-license {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .template-experience .template-purchase-methods .p-button {
-    width: 100%;
   }
 }
 
@@ -924,15 +891,6 @@
     border-inline-start: 1px solid var(--experience-divider);
   }
 }
-@media (max-width: 700px) {
-  .experience-topbar .experience-mobile-buy {
-    display: inline-flex;
-    flex: none;
-    width: auto;
-    min-height: 44px;
-  }
-}
-
 /* Individual purchase access: keep the existing subscription and checkout cards unchanged. */
 .experience-commerce--purchased {
   display: block;

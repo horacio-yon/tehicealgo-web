@@ -27,7 +27,9 @@ import {
   yapeStorageKey,
 } from '@/shared/services/yapeCheckout.js'
 import {
+  planCheckoutActionFallbacks,
   planCheckoutAttemptMatches,
+  planCheckoutEffectiveAction,
   planCheckoutRecordMatches,
   readPlanCheckoutRecovery,
 } from '@/shared/services/planCheckoutRecovery.js'
@@ -77,21 +79,10 @@ const attempt = ref(null)
 const conflictingAttempt = ref(null)
 const savedRecord = ref(null)
 const activeStorageKey = ref(null)
-const subscriptionLink = ref(null)
 const matchingSubscriptions = computed(() =>
   uniquePlanSubscriptions(props.subscriptions, props.planKey),
 )
-const selectedSubscriptionLink = computed(() =>
-  matchingSubscriptions.value.length === 1
-    ? matchingSubscriptions.value[0].logical_subscription_id
-    : subscriptionLink.value,
-)
-const selectedRenewalSubscription = computed(
-  () =>
-    matchingSubscriptions.value.find(
-      (entry) => entry.logical_subscription_id === selectedSubscriptionLink.value,
-    ) || null,
-)
+const selectedRenewalSubscription = computed(() => matchingSubscriptions.value[0] || null)
 const renewalSummary = computed(() =>
   props.action !== 'purchase' && selectedRenewalSubscription.value
     ? renewalSubscriptionLabel(selectedRenewalSubscription.value)
@@ -105,6 +96,7 @@ function renewalSubscriptionLabel(subscription) {
 }
 const phoneNumber = ref('')
 const otp = ref('')
+const confirmedSubscriptionQuote = ref(null)
 
 async function retryMusicAddonQuote() {
   if (quoteRetrying.value || !props.beforeStart) return
@@ -139,7 +131,23 @@ const checkoutButtonLabel = computed(() => {
   }
 
   if (props.product !== 'pass') return t('Pay with Yape')
-  return props.action === 'renew' ? planRenewalLabel.value : planPurchaseLabel.value
+  if (['renewal', 'renew'].includes(props.action)) return planRenewalLabel.value
+  if (props.action === 'plan_change') {
+    return t('Change to {plan}', {
+      plan: formatPlanDisplayName(props.planName || props.planKey, locale.value),
+    })
+  }
+  if (props.action === 'immediate_upgrade') {
+    return t('Upgrade to {plan} now', {
+      plan: formatPlanDisplayName(props.planName || props.planKey, locale.value),
+    })
+  }
+  if (props.action === 'reactivation') {
+    return t('Reactivate {plan}', {
+      plan: formatPlanDisplayName(props.planName || props.planKey, locale.value),
+    })
+  }
+  return planPurchaseLabel.value
 })
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const context = computed(
@@ -167,8 +175,22 @@ const storageScopePrefix = computed(() =>
     : null,
 )
 const confirmed = computed(() => isConfirmedYapeAttempt(props.product, attempt.value))
+const confirmedPlanMessage = computed(() => {
+  const startsAt = attempt.value?.subscription_quote?.effective_starts_at
+  if (props.product === 'pass' && attempt.value?.action === 'plan_change' && startsAt) {
+    return t(
+      'Your payment is confirmed. The plan change is scheduled for {date}; benefits start then.',
+      {
+        date: formatSubscriptionPaidUntil(startsAt, locale.value),
+      },
+    )
+  }
+
+  return t('Your payment is confirmed and your access period is active.')
+})
 const needsReview = computed(
   () =>
+    attempt.value?.application_status === 'review_required' ||
     attempt.value?.manual_review_required === true ||
     attempt.value?.status === 'review' ||
     attempt.value?.status === 'expired',
@@ -185,18 +207,11 @@ const pending = computed(
 const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
 )
-const formLocked = computed(
-  () =>
-    busy.value ||
-    manualReviewBlocked.value ||
-    recoveryConflict.value ||
-    Boolean(attempt.value?.uuid) ||
-    recoveryPending.value,
-)
 const lockedForOtherCheckouts = computed(
   () =>
     dialogVisible.value ||
     busy.value ||
+    needsReview.value ||
     Boolean(attempt.value?.uuid && attempt.value?.terminal_confirmed !== true) ||
     pending.value ||
     recoveryPending.value ||
@@ -246,8 +261,9 @@ function recordMatchesCard(record) {
       (record.templateId == null || Number(record.templateId) === Number(props.templateId)) &&
       (!record.option?.provider || record.option.provider === 'mercadopago') &&
       (hasUncertainAttempt || Number(record.priceId) === priceId.value) &&
-      JSON.stringify(record.selectedAddonProductIds || []) ===
-        JSON.stringify(props.price.selected_addon_product_ids || [])
+      (hasUncertainAttempt ||
+        JSON.stringify(record.selectedAddonProductIds || []) ===
+          JSON.stringify(props.price.selected_addon_product_ids || []))
     )
   }
   return (
@@ -256,7 +272,7 @@ function recordMatchesCard(record) {
     planCheckoutRecordMatches(record, {
       planKey: props.planKey,
       priceId: priceId.value,
-      action: props.action,
+      action: planCheckoutEffectiveAction(record, props.action),
       provider: 'mercadopago',
       paymentMethod: 'yape',
     })
@@ -270,9 +286,20 @@ function attemptMatchesCard(value) {
       Number(value.project_id) === Number(props.projectId) &&
       Number(value.template_id) === Number(props.templateId) &&
       value.provider === 'mercadopago' &&
-      JSON.stringify(value.selected_addon_product_ids || []) ===
-        JSON.stringify(props.price.selected_addon_product_ids || [])
+      (savedRecord.value?.uuid === value.uuid ||
+        savedRecord.value?.postMayHaveStarted === true ||
+        JSON.stringify(value.selected_addon_product_ids || []) ===
+          JSON.stringify(props.price.selected_addon_product_ids || []))
     )
+  }
+  const effectiveAction = planCheckoutEffectiveAction(savedRecord.value || value, props.action)
+  if (
+    effectiveAction === 'plan_change' &&
+    props.action === 'immediate_upgrade' &&
+    value?.subscription_quote?.quote_id !==
+      (savedRecord.value?.quoteId || savedRecord.value?.subscription_quote?.quote_id)
+  ) {
+    return false
   }
   return (
     props.product !== 'pass' ||
@@ -280,15 +307,75 @@ function attemptMatchesCard(value) {
     planCheckoutAttemptMatches(value, {
       planKey: props.planKey,
       priceId: priceId.value,
-      action: props.action,
+      action: effectiveAction,
       provider: 'mercadopago',
       paymentMethod: 'yape',
     })
   )
 }
 
+function effectivePlanStorageKey(action) {
+  return yapeStorageKey(
+    auth.user?.id,
+    props.product,
+    props.templateId,
+    props.planKey,
+    priceId.value,
+    action,
+    props.purchaseKind,
+    props.projectId,
+    'yape',
+  )
+}
+
+function moveToEffectivePlanStorageKey(record, currentKey) {
+  if (props.product !== 'pass' || !props.planKey || record.action === props.action)
+    return currentKey
+  if (planCheckoutEffectiveAction(record, props.action) !== record.action) {
+    recoveryConflict.value = true
+    return null
+  }
+
+  const effectiveKey = effectivePlanStorageKey(record.action)
+  if (effectiveKey === currentKey) return currentKey
+
+  let existing
+  try {
+    existing = JSON.parse(sessionStorage.getItem(effectiveKey) || 'null')
+  } catch {
+    recoveryConflict.value = true
+    return null
+  }
+  if (
+    existing &&
+    existing.key !== record.key &&
+    (existing.uuid || existing.postMayHaveStarted === true)
+  ) {
+    recoveryConflict.value = true
+    conflictingAttempt.value = existing.uuid ? existing : null
+    savedRecord.value = existing
+    activeStorageKey.value = effectiveKey
+    return null
+  }
+
+  try {
+    const previous = JSON.parse(sessionStorage.getItem(currentKey) || 'null')
+    if (previous && !previous.uuid && previous.postMayHaveStarted !== true)
+      sessionStorage.removeItem(currentKey)
+  } catch {
+    recoveryConflict.value = true
+    return null
+  }
+
+  activeStorageKey.value = effectiveKey
+  return effectiveKey
+}
+
 function clearResolvedRecovery(value, keyName) {
-  if (value?.terminal_confirmed !== true || value?.requires_reconciliation === true) return false
+  const resolved =
+    isConfirmedYapeAttempt(props.product, value) ||
+    (value?.status === 'failed' && value?.terminal_confirmed === true)
+  if (!resolved || value?.requires_reconciliation === true) return false
 
   if (keyName) sessionStorage.removeItem(keyName)
   savedRecord.value = null
@@ -339,7 +426,12 @@ function applyAttempt(value, record, keyName, current, originalContext) {
     return true
   }
 
-  if (value.status === 'failed' || value.manual_review_required || value.status === 'review') {
+  if (
+    value.status === 'failed' ||
+    value.manual_review_required ||
+    value.status === 'review' ||
+    value.application_status === 'review_required'
+  ) {
     clearPoll()
     if (value.status === 'failed' && value.terminal_confirmed) {
       sessionStorage.removeItem(keyName)
@@ -425,7 +517,7 @@ async function check(isAutomatic = false) {
   }
 }
 
-function openYapeModal() {
+async function openYapeModal() {
   if (manualReviewBlocked.value || recoveryConflict.value) return
   if (!auth.user) {
     return router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
@@ -438,11 +530,28 @@ function openYapeModal() {
   if (!props.allowed) return
   emit('selection-locked')
   error.value = ''
+  if (props.product === 'pass' && props.beforeStart) {
+    busy.value = true
+    try {
+      confirmedSubscriptionQuote.value = await props.beforeStart(props.price, 'yape')
+    } catch (failure) {
+      error.value = failure.message
+      emit('selection-unlocked')
+      return
+    } finally {
+      busy.value = false
+    }
+    if (!confirmedSubscriptionQuote.value) {
+      emit('selection-unlocked')
+      return
+    }
+  }
   dialogVisible.value = true
 }
 
 function handleDialogHide() {
   clearSecrets()
+  confirmedSubscriptionQuote.value = null
   if (!busy.value) emit('selection-unlocked')
 }
 
@@ -468,16 +577,14 @@ async function submitYape() {
     !props.allowed
   )
     return
-  if (props.action !== 'purchase' && !selectedSubscriptionLink.value) return
-
   const current = generation
   const originalContext = context.value
-  const keyName = activeStorageKey.value || storageKey.value
+  let keyName = activeStorageKey.value || storageKey.value
   error.value = ''
   busy.value = true
 
   try {
-    let activeOffer = props.price
+    let activeOffer = confirmedSubscriptionQuote.value || props.price
     if (props.product === 'template' && props.beforeStart) {
       const refreshed = await props.beforeStart(props.price)
       if (!refreshed) {
@@ -523,8 +630,16 @@ async function submitYape() {
       !saved.postMayHaveStarted &&
       saved.priceId === Number(activeOffer.id || activeOffer.template_price_id) &&
       saved.offerVersion === activeOffer.offer_version &&
-      saved.action === props.action &&
-      saved.subscriptionLink === selectedSubscriptionLink.value &&
+      planCheckoutEffectiveAction(saved, props.action) === saved.action &&
+      saved.action ===
+        planCheckoutEffectiveAction(
+          {
+            action: activeOffer.subscription_quote?.operation,
+            quoteId: activeOffer.subscription_quote?.quote_id,
+          },
+          props.action,
+        ) &&
+      saved.quoteId === (activeOffer.subscription_quote?.quote_id || null) &&
       JSON.stringify(saved.selectedAddonProductIds || []) ===
         JSON.stringify(activeOffer.selected_addon_product_ids || []) &&
       saved.purchaseKind === props.purchaseKind &&
@@ -540,14 +655,25 @@ async function submitYape() {
           method: 'yape',
           option: { key: 'yape', provider: 'mercadopago' },
           key: createCheckoutIdempotencyKey(),
-          action: props.action,
-          subscriptionLink: selectedSubscriptionLink.value,
+          action: planCheckoutEffectiveAction(
+            {
+              action: activeOffer.subscription_quote?.operation,
+              quoteId: activeOffer.subscription_quote?.quote_id,
+            },
+            props.action,
+          ),
+          quoteId: activeOffer.subscription_quote?.quote_id || null,
+          consentToDeferredChange: activeOffer.consent_to_deferred_change === true,
+          consentToImmediateUpgrade: activeOffer.consent_to_immediate_upgrade === true,
           selectedAddonProductIds: activeOffer.selected_addon_product_ids || [],
           purchaseKind: props.purchaseKind,
           projectId: props.projectId,
         }
 
     const sending = { ...record, postMayHaveStarted: true }
+    const effectiveKeyName = moveToEffectivePlanStorageKey(sending, keyName)
+    if (!effectiveKeyName) return
+    keyName = effectiveKeyName
     sessionStorage.setItem(keyName, JSON.stringify(sending))
     savedRecord.value = sending
 
@@ -560,7 +686,9 @@ async function submitYape() {
       offerVersion: record.offerVersion,
       selectedAddonProductIds: record.selectedAddonProductIds || [],
       action: record.action,
-      subscriptionLink: record.subscriptionLink,
+      quoteId: record.quoteId,
+      consentToDeferredChange: record.consentToDeferredChange,
+      consentToImmediateUpgrade: record.consentToImmediateUpgrade,
       purchaseKind: props.purchaseKind,
       projectId: props.projectId,
     })
@@ -635,10 +763,6 @@ watch(
     conflictingAttempt.value = null
     busy.value = false
     dialogVisible.value = false
-    subscriptionLink.value =
-      matchingSubscriptions.value.length === 1
-        ? matchingSubscriptions.value[0].logical_subscription_id
-        : null
     if (!auth.user) return
     try {
       let saved
@@ -658,6 +782,7 @@ watch(
           action: props.action,
           provider: 'mercadopago',
           paymentMethod: 'yape',
+          acceptedActions: planCheckoutActionFallbacks(props.action),
         })
         if (recovery.blocked) {
           keyName = recovery.storageKey || recovery.conflictKey || storageKey.value
@@ -732,11 +857,7 @@ onBeforeUnmount(() => {
     />
     <Message v-if="confirmed" severity="success" :closable="false">
       {{
-        t(
-          purchaseKind === 'addon'
-            ? 'Your custom music add-on is active.'
-            : 'Your payment is confirmed and your access period is active.',
-        )
+        purchaseKind === 'addon' ? t('Your custom music add-on is active.') : confirmedPlanMessage
       }}
     </Message>
     <RouterLink
@@ -785,19 +906,6 @@ onBeforeUnmount(() => {
           <strong>{{ formatPrice(attempt || price, locale === 'es' ? 'es-PE' : 'en-US') }}</strong>
         </p>
 
-        <label v-if="action !== 'purchase' && matchingSubscriptions.length > 1" class="yape-field">
-          <span>{{ t('Choose a subscription to renew.') }}</span>
-          <select v-model="subscriptionLink" :disabled="formLocked">
-            <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
-            <option
-              v-for="link in matchingSubscriptions"
-              :key="link.logical_subscription_id"
-              :value="link.logical_subscription_id"
-            >
-              {{ renewalSubscriptionLabel(link) }}
-            </option>
-          </select>
-        </label>
         <p v-if="renewalSummary" class="renewal-current-plan">
           <i class="pi pi-calendar" aria-hidden="true"></i>
           <span>{{ renewalSummary }}</span>
@@ -818,7 +926,7 @@ onBeforeUnmount(() => {
 
         <template v-if="confirmed">
           <Message severity="success" :closable="false" role="status">
-            {{ t('Your payment is confirmed and your access period is active.') }}
+            {{ confirmedPlanMessage }}
           </Message>
           <RouterLink
             :to="product === 'template' ? '/dashboard/purchases' : '/dashboard/subscription'"
@@ -830,7 +938,13 @@ onBeforeUnmount(() => {
 
         <template v-else-if="needsReview">
           <Message severity="warn" :closable="false" role="status">
-            {{ t('This payment needs manual review before access can be granted.') }}
+            {{
+              t(
+                attempt?.application_status === 'review_required'
+                  ? 'payment.applicationReviewConfirmed'
+                  : 'This payment needs manual review before access can be granted.',
+              )
+            }}
           </Message>
           <Button :label="t('Check payment status')" :loading="busy" @click="check()" />
         </template>
@@ -900,7 +1014,7 @@ onBeforeUnmount(() => {
             :label="t('Pay with Yape')"
             icon="pi pi-mobile"
             :loading="busy"
-            :disabled="busy || !allowed || (action !== 'purchase' && !selectedSubscriptionLink)"
+            :disabled="busy || !allowed"
           />
         </form>
 

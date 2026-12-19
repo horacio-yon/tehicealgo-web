@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
+import { yapeStorageKey } from '@/shared/services/yapeCheckout.js'
 
 async function mountYapeCheckout(props) {
   const sourceUrl = new URL('./MercadoPagoYapeCheckout.vue', import.meta.url)
@@ -158,6 +159,7 @@ test('Yape checkout renders only when backend offers Mercado Pago Yape and submi
           payment_method: 'yape',
           status: 'succeeded',
           terminal_confirmed: true,
+          application_status: 'applied',
         }),
         { headers: { 'Content-Type': 'application/json' } },
       )
@@ -223,7 +225,7 @@ test('Yape checkout renders only when backend offers Mercado Pago Yape and submi
   }
 })
 
-test('Yape renewal hides a unique subscription selector and preserves IDs when selected', async () => {
+test('a captured Yape payment awaiting access review retains recovery and blocks other checkouts', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
@@ -231,11 +233,123 @@ test('Yape renewal hides a unique subscription selector and preserves IDs when s
     sessionStorage: globalThis.sessionStorage,
   }
   const previousLocale = i18n.global.locale.value
-  const firstId = 'a8232e4c-9413-4870-8f23-f0df986d87cd'
-  const secondId = '7b9fa193-6b4d-4a42-bb06-930fbd240cc5'
+  const values = new Map()
+  const selectionEvents = []
+  let mounted = null
+
+  i18n.global.locale.value = 'en'
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'en' } }
+  globalThis.window = {
+    MercadoPago: class FakeMercadoPago {
+      yape() {
+        return {
+          async create() {
+            return { id: 'yape_tok_test_review1234' }
+          },
+        }
+      }
+    },
+  }
+  globalThis.sessionStorage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      return new Response(
+        JSON.stringify({
+          uuid: '00000000-0000-4000-8000-000000000018',
+          price_id: 5,
+          plan_key: 'plus',
+          action: 'purchase',
+          idempotency_key: body.idempotency_key,
+          provider: 'mercadopago',
+          payment_method: 'yape',
+          status: 'succeeded',
+          application_status: 'review_required',
+          terminal_confirmed: true,
+          manual_review_required: true,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountYapeCheckout({
+      product: 'pass',
+      planKey: 'plus',
+      planName: 'Plus',
+      action: 'purchase',
+      publicKey: 'TEST-public-yape-key',
+      price: {
+        id: 5,
+        currency: 'PEN',
+        amount_minor: 2500,
+        offer_version: 'd'.repeat(64),
+        checkout_methods: [{ key: 'yape', provider: 'mercadopago' }],
+      },
+      onSelectionLocked: () => selectionEvents.push('locked'),
+      onSelectionUnlocked: () => selectionEvents.push('unlocked'),
+    })
+
+    mounted
+      .nodes()
+      .find((node) => node.type === 'button')
+      .props.onClick({})
+    await nextTick()
+    mounted
+      .nodes()
+      .find((node) => node.props?.id === 'yape-phone')
+      .props.onInput({
+        target: { value: '111111111' },
+      })
+    mounted
+      .nodes()
+      .find((node) => node.props?.id === 'yape-otp')
+      .props.onInput({
+        target: { value: '123456' },
+      })
+    await mounted
+      .nodes()
+      .find((node) => node.type === 'form')
+      .props.onSubmit({
+        preventDefault() {},
+      })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    const text = mounted
+      .nodes()
+      .map((node) => node.text || '')
+      .join(' ')
+    const recovery = values.get(yapeStorageKey(1, 'pass', null, 'plus', 5, 'purchase'))
+    assert.match(text, /Your payment was received and confirmed\. Access is under review\./)
+    assert.doesNotMatch(text, /Your payment is confirmed and your access period is active\./)
+    assert.ok(JSON.parse(recovery)?.uuid === '00000000-0000-4000-8000-000000000018')
+    assert.equal(selectionEvents.at(-1), 'locked')
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+    i18n.global.locale.value = previousLocale
+  }
+})
+
+test('Yape renewal uses the account timeline without a selector or period ID', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const previousLocale = i18n.global.locale.value
   const subscriptions = [
-    { plan_key: 'plus', logical_subscription_id: firstId, paid_until: '2027-01-14T04:59:00.000Z' },
-    { plan_key: 'plus', logical_subscription_id: secondId, paid_until: '2027-02-14T04:59:00.000Z' },
+    { plan_key: 'plus', paid_until: '2027-01-14T04:59:00.000Z' },
+    { plan_key: 'plus', paid_until: '2027-02-14T04:59:00.000Z' },
   ]
   const values = new Map()
   let mounted
@@ -273,6 +387,7 @@ test('Yape renewal hides a unique subscription selector and preserves IDs when s
           payment_method: 'yape',
           status: 'succeeded',
           terminal_confirmed: true,
+          application_status: 'applied',
         }),
         { status: 201, headers: { 'Content-Type': 'application/json' } },
       )
@@ -341,7 +456,7 @@ test('Yape renewal hides a unique subscription selector and preserves IDs when s
     otp.props.onInput({ target: { value: '123456' } })
     await form.props.onSubmit({ preventDefault() {} })
     await nextTick()
-    assert.equal(postedBodies.at(-1).logical_subscription_id, firstId)
+    assert.equal(postedBodies.at(-1).logical_subscription_id, undefined)
     assert.equal(postedBodies.at(-1).action, 'renew')
     await mounted.close()
     mounted = null
@@ -349,21 +464,22 @@ test('Yape renewal hides a unique subscription selector and preserves IDs when s
     mounted = await mountYapeCheckout(props('renew'))
     await nextTick()
     button = mounted.nodes().find((node) => node.type === 'button')
-    assert.equal(button.props.disabled, false, 'the dialog must open before a renewal is selected')
+    assert.equal(button.props.disabled, false, 'the current account period can be renewed directly')
     button.props.onClick({})
     await nextTick()
-    const select = mounted.nodes().find((node) => node.type === 'select')
-    assert.ok(select)
-    assert.deepEqual(
-      select.options.map((option) => option.props.value),
-      [null, firstId, secondId],
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
     )
-    assert.match(select.options[1].text, /Tu plan actual.*13 ene\.? 2027/)
-    assert.match(select.options[2].text, /Tu plan actual.*13 feb\.? 2027/)
+    summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Tu plan actual.*13 feb\. 2027/,
+    )
     const yapeSubmit = mounted
       .nodes()
       .find((node) => node.type === 'button' && node.props['data-label'] === 'Pagar con Yape')
-    assert.equal(yapeSubmit.props.disabled, true, 'multiple renewals require a selection')
+    assert.equal(yapeSubmit.props.disabled, false)
 
     i18n.global.locale.value = 'en'
     await mounted.close()
@@ -382,6 +498,169 @@ test('Yape renewal hides a unique subscription selector and preserves IDs when s
   } finally {
     await mounted?.close()
     i18n.global.locale.value = previousLocale
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('a scheduled fallback plan change is saved and recovered after reload for Yape', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000095'
+  const quoteId = '00000000-0000-4000-8000-000000000094'
+  const values = new Map()
+  const postedBodies = []
+  const getRequests = []
+  let yapeTokenCreated = false
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+    key: (index) => [...values.keys()][index] || null,
+    get length() {
+      return values.size
+    },
+  }
+  const effectiveKey = yapeStorageKey(1, 'pass', null, 'plus', 12, 'plan_change')
+  let mounted = null
+  const quote = async () => ({
+    id: 12,
+    subscription_quote: {
+      quote_id: quoteId,
+      operation: 'plan_change',
+      effective_starts_at: '2099-12-20T05:00:00.000Z',
+    },
+    consent_to_deferred_change: true,
+  })
+  const props = {
+    product: 'pass',
+    planKey: 'plus',
+    planName: 'Plus',
+    planPriceIds: [12],
+    action: 'immediate_upgrade',
+    publicKey: 'TEST-public-yape-key',
+    beforeStart: quote,
+    price: {
+      id: 12,
+      amount_minor: 3400,
+      currency: 'PEN',
+      offer_version: 'd'.repeat(64),
+      checkout_methods: [{ key: 'yape', provider: 'mercadopago' }],
+    },
+  }
+  const attempt = (key) => ({
+    uuid,
+    price_id: 12,
+    plan_key: 'plus',
+    action: 'plan_change',
+    subscription_quote: {
+      quote_id: quoteId,
+      operation: 'plan_change',
+      effective_starts_at: '2099-12-20T05:00:00.000Z',
+    },
+    idempotency_key: key,
+    provider: 'mercadopago',
+    payment_method: 'yape',
+    status: 'pending',
+    terminal_confirmed: false,
+  })
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.window = {
+    MercadoPago: class FakeMercadoPago {
+      yape() {
+        return {
+          async create() {
+            yapeTokenCreated = true
+            return { id: 'yape_tok_test_12345678' }
+          },
+        }
+      }
+    },
+  }
+  globalThis.sessionStorage = storage
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      postedBodies.push(body)
+      return new Response(JSON.stringify(attempt(body.idempotency_key)), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    if (url === `/api/v1/checkout/attempts/${uuid}`) {
+      getRequests.push(url)
+      return new Response(JSON.stringify(attempt(JSON.parse(values.get(effectiveKey)).key)), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountYapeCheckout(props)
+    mounted
+      .nodes()
+      .find((node) => node.type === 'button')
+      .props.onClick({})
+    for (
+      let turn = 0;
+      turn < 30 && !mounted.nodes().some((node) => node.props?.id === 'yape-phone');
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await nextTick()
+    const phone = mounted.nodes().find((node) => node.props?.id === 'yape-phone')
+    const otp = mounted.nodes().find((node) => node.props?.id === 'yape-otp')
+    const form = mounted.nodes().find((node) => node.type === 'form')
+    assert.ok(phone && otp && form, 'the Yape dialog accepts token fields before submission')
+    phone.props.onInput({ target: { value: '111111111' } })
+    otp.props.onInput({ target: { value: '123456' } })
+    await form.props.onSubmit({ preventDefault() {} })
+    for (let turn = 0; turn < 30 && postedBodies.length === 0; turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    assert.equal(
+      postedBodies.length,
+      1,
+      JSON.stringify({
+        text: mounted
+          .nodes()
+          .map((node) => node.text || '')
+          .join(' '),
+        yapeTokenCreated,
+        saved: values.get(effectiveKey),
+      }),
+    )
+    assert.equal(postedBodies[0].quote_id, quoteId)
+    const saved = JSON.parse(values.get(effectiveKey))
+    assert.equal(saved.action, 'plan_change')
+    assert.equal(saved.quoteId, quoteId)
+    await mounted.close()
+    mounted = null
+
+    mounted = await mountYapeCheckout(props)
+    for (let turn = 0; turn < 30 && getRequests.length === 0; turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    assert.equal(getRequests.length, 1, 'reload performs a GET for the saved attempt')
+    assert.equal(postedBodies.length, 1, 'reload does not create another Yape attempt')
+    assert.equal(
+      mounted
+        .nodes()
+        .map((node) => node.text || '')
+        .join(' ')
+        .includes('pricing.paymentRecoveryMismatch'),
+      false,
+      'the recovered plan_change attempt is not rejected as an action mismatch',
+    )
+    assert.equal(JSON.parse(values.get(effectiveKey)).action, 'plan_change')
+  } finally {
+    await mounted?.close()
     Object.assign(globalThis, originals)
   }
 })
@@ -451,6 +730,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
           payment_method: 'yape',
           status: 'succeeded',
           terminal_confirmed: true,
+          application_status: 'applied',
         }),
         { headers: { 'Content-Type': 'application/json' } },
       )

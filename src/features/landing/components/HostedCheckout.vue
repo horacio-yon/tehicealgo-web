@@ -7,6 +7,7 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
 import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import {
+  confirmedCheckoutAttempt,
   createCheckoutIdempotencyKey,
   formatPlanDisplayName,
   formatSubscriptionPaidUntil,
@@ -24,7 +25,9 @@ import {
   clearConfirmedHostedAttempt,
 } from '@/shared/services/hostedCheckout.js'
 import {
+  planCheckoutActionFallbacks,
   planCheckoutAttemptMatches,
+  planCheckoutEffectiveAction,
   planCheckoutRecordMatches,
   readPlanCheckoutRecovery,
 } from '@/shared/services/planCheckoutRecovery.js'
@@ -51,6 +54,8 @@ const emit = defineEmits(['starting', 'lock-change', 'confirmed', 'recovery-reso
 const auth = useAuthStore()
 const router = useRouter()
 const { t, locale } = useLocale()
+const musicAddonQuoteError =
+  'We could not confirm the current music add-on price. The displayed amount may be outdated; retry the quote before paying.'
 const busy = ref(false)
 const error = ref('')
 const manualReviewBlocked = ref(false)
@@ -59,21 +64,10 @@ const attempt = ref(null)
 const conflictingAttempt = ref(null)
 const savedRecord = ref(null)
 const activeStorageKey = ref(null)
-const subscriptionLink = ref(null)
 const matchingSubscriptions = computed(() =>
   uniquePlanSubscriptions(props.subscriptions, props.planKey),
 )
-const selectedSubscriptionLink = computed(() =>
-  matchingSubscriptions.value.length === 1
-    ? matchingSubscriptions.value[0].logical_subscription_id
-    : subscriptionLink.value,
-)
-const selectedRenewalSubscription = computed(
-  () =>
-    matchingSubscriptions.value.find(
-      (entry) => entry.logical_subscription_id === selectedSubscriptionLink.value,
-    ) || null,
-)
+const selectedRenewalSubscription = computed(() => matchingSubscriptions.value[0] || null)
 const renewalSummary = computed(() =>
   props.action !== 'purchase' && selectedRenewalSubscription.value
     ? renewalSubscriptionLabel(selectedRenewalSubscription.value)
@@ -98,8 +92,17 @@ const templatePurchase = computed(
 const templateAddonPurchase = computed(
   () => props.product === 'template' && props.purchaseKind === 'addon',
 )
+const musicAddonQuoteUnavailable = computed(
+  () => templateAddonPurchase.value && error.value === musicAddonQuoteError,
+)
 const approvalUrl = computed(() =>
   safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider, attempt.value?.environment),
+)
+const applicationReviewRequired = computed(
+  () =>
+    props.product === 'pass' &&
+    attempt.value?.status === 'succeeded' &&
+    attempt.value?.application_status === 'review_required',
 )
 const label = computed(() =>
   (attempt.value?.provider || savedRecord.value?.option?.provider || option.value?.provider) ===
@@ -110,10 +113,34 @@ const label = computed(() =>
 const buttonLabel = computed(() => {
   if (props.product === 'pass') {
     const planName = formatPlanDisplayName(props.planName || props.planKey, locale.value)
-    return t(props.action === 'renew' ? 'Renew {plan}' : 'Get {plan}', { plan: planName })
+    const label = ['renewal', 'renew'].includes(props.action)
+      ? 'Renew {plan}'
+      : props.action === 'plan_change'
+        ? 'Change to {plan}'
+        : props.action === 'immediate_upgrade'
+          ? 'Upgrade to {plan} now'
+          : props.action === 'reactivation'
+            ? 'Reactivate {plan}'
+            : 'Get {plan}'
+    return t(label, { plan: planName })
   }
 
   return t(label.value)
+})
+const confirmedMessage = computed(() => {
+  if (templateAddonPurchase.value) return t('Your custom music add-on is active.')
+
+  const startsAt = attempt.value?.subscription_quote?.effective_starts_at
+  if (props.product === 'pass' && attempt.value?.action === 'plan_change' && startsAt) {
+    return t(
+      'Your payment is confirmed. The plan change is scheduled for {date}; benefits start then.',
+      {
+        date: formatSubscriptionPaidUntil(startsAt, locale.value),
+      },
+    )
+  }
+
+  return t('Your payment is confirmed and your access period is active.')
 })
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const storageProvider = computed(
@@ -155,12 +182,20 @@ const locked = computed(
     busy.value ||
     Boolean(attempt.value?.uuid && attempt.value?.terminal_confirmed !== true) ||
     recoveryPending.value ||
+    applicationReviewRequired.value ||
     manualReviewBlocked.value ||
     recoveryConflict.value ||
-    savedRecord.value?.postMayHaveStarted === true,
+    savedRecord.value?.postMayHaveStarted === true ||
+    musicAddonQuoteUnavailable.value,
 )
 
 watch(locked, (value) => emit('lock-change', value), { immediate: true })
+watch(
+  () => props.allowed,
+  (allowed) => {
+    if (allowed && error.value === musicAddonQuoteError) error.value = ''
+  },
+)
 
 function recoveredRecord(record, value) {
   const provider = value.provider || record.option?.provider
@@ -172,6 +207,9 @@ function recoveredRecord(record, value) {
     priceId: value.price_id || value.template_price_id || record.priceId,
     planKey: value.plan_key || record.planKey || props.planKey || undefined,
     action: value.action || record.action || props.action,
+    quoteId: value.subscription_quote?.quote_id || record.quoteId || null,
+    consentToDeferredChange: record.consentToDeferredChange === true,
+    consentToImmediateUpgrade: record.consentToImmediateUpgrade === true,
     purchaseKind: value.purchase_kind || record.purchaseKind || props.purchaseKind,
     projectId: value.project_id ?? record.projectId ?? props.projectId,
     templateId: value.template_id ?? record.templateId ?? props.templateId,
@@ -191,8 +229,9 @@ function recordMatchesCard(record) {
       (record.templateId == null || Number(record.templateId) === Number(props.templateId)) &&
       (!record.option?.provider || record.option.provider === storageProvider.value) &&
       (hasUncertainAttempt || Number(record.priceId) === priceId.value) &&
-      JSON.stringify(record.selectedAddonProductIds || []) ===
-        JSON.stringify(props.price.selected_addon_product_ids || [])
+      (hasUncertainAttempt ||
+        JSON.stringify(record.selectedAddonProductIds || []) ===
+          JSON.stringify(props.price.selected_addon_product_ids || []))
     )
   }
   return (
@@ -201,7 +240,7 @@ function recordMatchesCard(record) {
     planCheckoutRecordMatches(record, {
       planKey: props.planKey,
       priceId: priceId.value,
-      action: props.action,
+      action: planCheckoutEffectiveAction(record, props.action),
       provider: storageProvider.value,
       paymentMethod: paymentMethod.value,
     })
@@ -215,9 +254,20 @@ function attemptMatchesCard(value) {
       Number(value.project_id) === Number(props.projectId) &&
       Number(value.template_id) === Number(props.templateId) &&
       value.provider === storageProvider.value &&
-      JSON.stringify(value.selected_addon_product_ids || []) ===
-        JSON.stringify(props.price.selected_addon_product_ids || [])
+      (savedRecord.value?.uuid === value.uuid ||
+        savedRecord.value?.postMayHaveStarted === true ||
+        JSON.stringify(value.selected_addon_product_ids || []) ===
+          JSON.stringify(props.price.selected_addon_product_ids || []))
     )
+  }
+  const effectiveAction = planCheckoutEffectiveAction(savedRecord.value || value, props.action)
+  if (
+    effectiveAction === 'plan_change' &&
+    props.action === 'immediate_upgrade' &&
+    value?.subscription_quote?.quote_id !==
+      (savedRecord.value?.quoteId || savedRecord.value?.subscription_quote?.quote_id)
+  ) {
+    return false
   }
   return (
     props.product !== 'pass' ||
@@ -225,15 +275,75 @@ function attemptMatchesCard(value) {
     planCheckoutAttemptMatches(value, {
       planKey: props.planKey,
       priceId: priceId.value,
-      action: props.action,
+      action: effectiveAction,
       provider: storageProvider.value,
       paymentMethod: paymentMethod.value,
     })
   )
 }
 
+function effectivePlanStorageKey(action) {
+  return hostedStorageKey(
+    auth.user?.id,
+    props.product,
+    props.templateId,
+    props.planKey,
+    priceId.value,
+    action,
+    storageProvider.value,
+    props.purchaseKind,
+    props.projectId,
+    paymentMethod.value,
+  )
+}
+
+function moveToEffectivePlanStorageKey(record, currentKey) {
+  if (props.product !== 'pass' || !props.planKey || record.action === props.action)
+    return currentKey
+  if (planCheckoutEffectiveAction(record, props.action) !== record.action) {
+    recoveryConflict.value = true
+    return null
+  }
+
+  const effectiveKey = effectivePlanStorageKey(record.action)
+  if (effectiveKey === currentKey) return currentKey
+
+  let existing
+  try {
+    existing = JSON.parse(sessionStorage.getItem(effectiveKey) || 'null')
+  } catch {
+    recoveryConflict.value = true
+    return null
+  }
+  if (
+    existing &&
+    existing.key !== record.key &&
+    (existing.uuid || existing.postMayHaveStarted === true)
+  ) {
+    recoveryConflict.value = true
+    conflictingAttempt.value = existing.uuid ? existing : null
+    savedRecord.value = existing
+    activeStorageKey.value = effectiveKey
+    return null
+  }
+
+  try {
+    const previous = JSON.parse(sessionStorage.getItem(currentKey) || 'null')
+    if (previous && !previous.uuid && previous.postMayHaveStarted !== true)
+      sessionStorage.removeItem(currentKey)
+  } catch {
+    recoveryConflict.value = true
+    return null
+  }
+
+  activeStorageKey.value = effectiveKey
+  return effectiveKey
+}
+
 function clearResolvedRecovery(value, keyName) {
-  if (value?.terminal_confirmed !== true || value?.requires_reconciliation === true) return false
+  const resolved =
+    confirmed(value) || (value?.status === 'failed' && value?.terminal_confirmed === true)
+  if (!resolved || value?.requires_reconciliation === true) return false
 
   if (keyName) sessionStorage.removeItem(keyName)
   savedRecord.value = null
@@ -270,12 +380,9 @@ function acceptAttempt(value, record, keyName) {
 }
 
 function confirmed(value) {
-  return (
-    value?.status === 'succeeded' &&
-    (props.product === 'pass'
-      ? value.terminal_confirmed === true
-      : value.purchase_confirmed === true)
-  )
+  return props.product === 'pass'
+    ? confirmedCheckoutAttempt(value)
+    : value?.status === 'succeeded' && value?.purchase_confirmed === true
 }
 
 const templatePurchaseState = computed(() => {
@@ -289,7 +396,7 @@ const templatePurchaseState = computed(() => {
 async function check() {
   const current = generation
   const originalContext = context.value
-  const keyName = activeStorageKey.value || storageKey.value
+  let keyName = activeStorageKey.value || storageKey.value
   const record = savedRecord.value
   const uuid = attempt.value?.uuid || conflictingAttempt.value?.uuid
   if (busy.value) return
@@ -371,10 +478,12 @@ async function sendHostedStart(record, keyName, current, originalContext) {
       key: record.key,
       method: record.method,
       offerVersion: record.offerVersion,
+      quoteId: record.quoteId,
+      consentToDeferredChange: record.consentToDeferredChange,
+      consentToImmediateUpgrade: record.consentToImmediateUpgrade,
       selectedAddonProductIds: record.selectedAddonProductIds || [],
       retryExisting: Boolean(record.uuid),
       action: record.action,
-      subscriptionLink: record.subscriptionLink,
       purchaseKind: props.purchaseKind,
       projectId: props.projectId,
     })
@@ -429,14 +538,14 @@ async function start() {
     busy.value ||
     manualReviewBlocked.value ||
     recoveryConflict.value ||
-    !props.allowed ||
-    (props.action !== 'purchase' && !selectedSubscriptionLink.value && !savedRecord.value)
+    musicAddonQuoteUnavailable.value ||
+    !props.allowed
   )
     return
   if (attempt.value?.uuid) return check()
   const current = generation
   const originalContext = context.value
-  const keyName = activeStorageKey.value || storageKey.value
+  let keyName = activeStorageKey.value || storageKey.value
   emit('starting')
   busy.value = true
   error.value = ''
@@ -453,7 +562,6 @@ async function start() {
       method: option.value.key,
       key: createCheckoutIdempotencyKey(),
       action: props.action,
-      subscriptionLink: selectedSubscriptionLink.value,
       option: option.value,
       offerVersion: props.price.offer_version,
       selectedAddonProductIds: props.price.selected_addon_product_ids || [],
@@ -475,7 +583,11 @@ async function start() {
         templateAddonPurchase.value && !props.beforeStart
           ? props.price
           : await props.beforeStart?.(props.price)
-      if (!offer || disposed || generation !== current || originalContext !== context.value) return
+      if (!offer) {
+        if (templateAddonPurchase.value) error.value = musicAddonQuoteError
+        return
+      }
+      if (disposed || generation !== current || originalContext !== context.value) return
       const method = hostedOption(offer, props.provider)
       if (!method) return
       const sameQuote =
@@ -503,8 +615,7 @@ async function start() {
         record.priceId === priceId.value &&
         record.offerVersion === props.price.offer_version &&
         record.method === option.value.key &&
-        record.action === props.action &&
-        record.subscriptionLink === selectedSubscriptionLink.value &&
+        planCheckoutEffectiveAction(record, props.action) === record.action &&
         JSON.stringify(record.selectedAddonProductIds || []) ===
           JSON.stringify(props.price.selected_addon_product_ids || [])
       if (!sameQuote) {
@@ -516,11 +627,33 @@ async function start() {
           option: option.value,
           key: createCheckoutIdempotencyKey(),
           action: props.action,
-          subscriptionLink: selectedSubscriptionLink.value,
           selectedAddonProductIds: props.price.selected_addon_product_ids || [],
         }
       }
     }
+    if (props.product === 'pass' && !record.quoteId && props.beforeStart) {
+      const quoted = await props.beforeStart(props.price, option.value.key)
+      if (!quoted || disposed || generation !== current || originalContext !== context.value) return
+      record = {
+        ...record,
+        priceId: priceId.value,
+        offerVersion: props.price.offer_version,
+        quoteId: quoted.subscription_quote?.quote_id,
+        consentToDeferredChange: quoted.consent_to_deferred_change === true,
+        consentToImmediateUpgrade: quoted.consent_to_immediate_upgrade === true,
+        action: planCheckoutEffectiveAction(
+          {
+            action: quoted.subscription_quote?.operation,
+            quoteId: quoted.subscription_quote?.quote_id,
+          },
+          props.action,
+        ),
+      }
+      if (!record.quoteId) throw new Error('pricing.subscriptionQuoteUnavailable')
+    }
+    const effectiveKeyName = moveToEffectivePlanStorageKey(record, keyName)
+    if (!effectiveKeyName) return
+    keyName = effectiveKeyName
     await sendHostedStart(record, keyName, current, originalContext)
   } catch (failure) {
     if (!disposed && generation === current && originalContext === context.value)
@@ -559,10 +692,6 @@ watch(
     recoveryConflict.value = false
     conflictingAttempt.value = null
     busy.value = false
-    subscriptionLink.value =
-      matchingSubscriptions.value.length === 1
-        ? matchingSubscriptions.value[0].logical_subscription_id
-        : null
     if (!auth.user) return
     try {
       let saved
@@ -582,6 +711,7 @@ watch(
           action: props.action,
           provider: storageProvider.value,
           paymentMethod: paymentMethod.value,
+          acceptedActions: planCheckoutActionFallbacks(props.action),
         })
         if (recovery.blocked) {
           keyName = recovery.storageKey || recovery.conflictKey || storageKey.value
@@ -646,24 +776,13 @@ onBeforeUnmount(() => {
     <strong v-if="attempt?.amount_minor && !templatePurchase">{{
       formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US')
     }}</strong>
-    <label v-if="action !== 'purchase' && matchingSubscriptions.length > 1">
-      {{ t('Choose a subscription to renew.') }}
-      <select v-model="subscriptionLink" :disabled="busy || Boolean(attempt)">
-        <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
-        <option
-          v-for="link in matchingSubscriptions"
-          :key="link.logical_subscription_id"
-          :value="link.logical_subscription_id"
-        >
-          {{ renewalSubscriptionLabel(link) }}
-        </option>
-      </select>
-    </label>
     <p v-if="showRenewalSummary && renewalSummary" class="renewal-current-plan">
       <i class="pi pi-calendar" aria-hidden="true"></i>
       <span>{{ renewalSummary }}</span>
     </p>
-    <Message v-if="error" severity="error" :closable="false">{{ t(error) }}</Message>
+    <Message v-if="error && !musicAddonQuoteUnavailable" severity="error" :closable="false">
+      {{ t(error) }}
+    </Message>
     <div
       :key="templatePurchase ? templatePurchaseState : 'shared-checkout-state'"
       :class="
@@ -671,18 +790,16 @@ onBeforeUnmount(() => {
           ? [
               'hosted-checkout__template-action',
               `hosted-checkout__template-action--${templatePurchaseState}`,
+              {
+                'hosted-checkout__template-action--payment-ready':
+                  templatePurchase && Boolean(approvalUrl),
+              },
             ]
           : 'hosted-checkout__state-content'
       "
     >
       <Message v-if="confirmed(attempt)" severity="success" :closable="false" role="status">
-        {{
-          t(
-            templateAddonPurchase
-              ? 'Your custom music add-on is active.'
-              : 'Your payment is confirmed and your access period is active.',
-          )
-        }}
+        {{ confirmedMessage }}
         <strong
           v-if="templatePurchase && attempt?.amount_minor"
           class="hosted-checkout__template-amount"
@@ -711,20 +828,13 @@ onBeforeUnmount(() => {
         }}</RouterLink
       >
       <template v-else-if="attempt?.uuid">
-        <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
-          {{ t('Your checkout is ready. Complete your payment on the next page.') }}
-          <strong
-            v-if="templatePurchase && attempt?.amount_minor"
-            class="hosted-checkout__template-amount"
-          >
-            {{ formatPrice(attempt, locale === 'es' ? 'es-PE' : 'en-US') }}
-          </strong>
-        </p>
-        <Message v-else severity="info" :closable="false" role="status">
+        <Message v-if="!approvalUrl" severity="info" :closable="false" role="status">
           {{
             t(
               attempt.manual_review_required || attempt.status === 'review'
-                ? 'This payment needs manual review before access can be granted.'
+                ? attempt.application_status === 'review_required'
+                  ? 'payment.applicationReviewConfirmed'
+                  : 'This payment needs manual review before access can be granted.'
                 : attempt.preference_retry_available === true
                   ? 'The payment page was not created. You can safely retry the same attempt.'
                   : 'Payment is pending confirmation from the provider.',
@@ -738,30 +848,69 @@ onBeforeUnmount(() => {
           </strong>
         </Message>
         <div
-          :class="
-            templatePurchase ? 'hosted-checkout__template-actions' : 'hosted-checkout__action-group'
-          "
+          v-if="templatePurchase && approvalUrl"
+          class="hosted-checkout__template-actions hosted-checkout__template-actions--continue"
         >
           <Button
-            v-if="approvalUrl"
             as="a"
             :href="approvalUrl"
             :label="buttonLabel"
             icon="pi pi-arrow-up-right"
             icon-pos="right"
-            :class="
-              templatePurchase ? 'hosted-checkout__template-continue' : 'hosted-checkout__continue'
-            "
+            class="hosted-checkout__template-continue"
+          />
+        </div>
+        <div
+          v-if="!templatePurchase || !approvalUrl"
+          :class="
+            templatePurchase ? 'hosted-checkout__template-actions' : 'hosted-checkout__action-group'
+          "
+        >
+          <Button
+            v-if="approvalUrl && !templatePurchase"
+            as="a"
+            :href="approvalUrl"
+            :label="buttonLabel"
+            icon="pi pi-arrow-up-right"
+            icon-pos="right"
+            class="hosted-checkout__continue"
           />
           <Button
             :label="t('Check payment status')"
-            :text="!!approvalUrl"
+            :text="!!approvalUrl || templatePurchase"
             :loading="busy"
             @click="check"
           />
           <Button
             v-if="attempt.preference_retry_available === true"
             :label="t('Retry the same attempt')"
+            :loading="busy"
+            :disabled="busy"
+            @click="retryHostedStart"
+          />
+        </div>
+        <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
+          <i class="pi pi-check-circle" aria-hidden="true"></i>
+          {{ t('Payment is ready') }}
+        </p>
+        <p v-if="templatePurchase && approvalUrl" class="purchase-redirect-notice">
+          {{
+            t(
+              storageProvider === 'paypal'
+                ? 'gift.detail.paypalRedirectNotice'
+                : 'gift.detail.redirectNotice',
+            )
+          }}
+        </p>
+        <div
+          v-if="templatePurchase && approvalUrl"
+          class="hosted-checkout__template-actions hosted-checkout__template-actions--status"
+        >
+          <Button :label="t('Check payment status')" text :loading="busy" @click="check" />
+          <Button
+            v-if="attempt.preference_retry_available === true"
+            :label="t('Retry the same attempt')"
+            text
             :loading="busy"
             :disabled="busy"
             @click="retryHostedStart"
@@ -795,15 +944,29 @@ onBeforeUnmount(() => {
           <Button :label="t('Check payment status')" :loading="busy" @click="check" />
         </div>
       </template>
-      <Button
-        v-else-if="allowed && (product !== 'template' || beforeStart || templateAddonPurchase)"
-        :label="buttonLabel"
-        :loading="busy"
-        :disabled="
-          busy || !allowed || (action !== 'purchase' && !selectedSubscriptionLink && !savedRecord)
+      <template
+        v-else-if="
+          !attempt?.uuid &&
+          allowed &&
+          (product !== 'template' || beforeStart || templateAddonPurchase)
         "
-        @click="start"
-      />
+      >
+        <Button
+          :label="buttonLabel"
+          :loading="busy"
+          :disabled="locked || !allowed"
+          @click="start"
+        />
+        <p v-if="templatePurchase" class="purchase-redirect-notice">
+          {{
+            t(
+              storageProvider === 'paypal'
+                ? 'gift.detail.paypalRedirectNotice'
+                : 'gift.detail.redirectNotice',
+            )
+          }}
+        </p>
+      </template>
     </div>
     <PurchaseLegalNotice v-if="product === 'pass' && showPurchaseLegalNotice" kind="plan" />
   </div>
@@ -858,6 +1021,46 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 50px;
 }
+.hosted-checkout__template-action--payment-ready {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.hosted-checkout__template-action--payment-ready > .hosted-checkout__template-actions--continue {
+  align-self: stretch;
+  width: 100%;
+}
+.hosted-checkout__template-actions--continue {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+.hosted-checkout__template-actions--continue > .hosted-checkout__template-continue,
+.hosted-checkout__template-action--ready > .p-button {
+  width: 100%;
+  min-height: 50px;
+  justify-content: center;
+}
+.hosted-checkout__template-action--payment-ready > .hosted-checkout__next-step {
+  flex: 0 1 auto;
+  align-self: center;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--public-muted, inherit);
+  text-align: center;
+}
+.hosted-checkout__template-action--payment-ready > .purchase-redirect-notice {
+  align-self: center;
+  font-size: 0.78rem;
+}
+.hosted-checkout__template-actions--status {
+  align-self: center;
+  justify-content: center;
+  gap: 8px 10px;
+}
+.hosted-checkout__template-actions--status > .p-button {
+  min-height: 32px;
+}
 .hosted-checkout__template-actions {
   display: flex;
   flex: 0 0 auto;
@@ -867,7 +1070,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 .hosted-checkout__template-continue {
-  min-height: 44px;
+  min-height: 50px;
   white-space: normal;
 }
 .hosted-checkout__template-link {
@@ -894,7 +1097,14 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 .hosted-checkout__next-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
+}
+.hosted-checkout__next-step .pi-check-circle {
+  flex: 0 0 auto;
+  color: var(--experience-positive, #16803c);
 }
 .hosted-checkout__continue {
   width: 100%;

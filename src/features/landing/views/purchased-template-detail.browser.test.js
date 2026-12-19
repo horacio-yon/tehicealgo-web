@@ -5,9 +5,61 @@ import { join } from 'node:path'
 import { createBrowserViteServer } from '../../../../tests/vite.js'
 import { openChromiumPage, waitFor } from '../../../../tests/chromium.js'
 
+const visiblePaymentBrandMetrics = `(() => {
+  const section = document.querySelector('.experience-payment-brands')?.getBoundingClientRect()
+  const items = [...document.querySelectorAll('.experience-payment-labels li')]
+  const content = items.map(item => {
+    const image = item.querySelector('img')
+    const loaded = Boolean(image && image.complete && image.naturalWidth > 0 && !image.classList.contains('experience-brand-loading'))
+    const element = loaded ? image : item.querySelector('span')
+    const box = element?.getBoundingClientRect()
+    return {
+      brand: item.dataset.brand,
+      kind: loaded ? 'image' : 'text-fallback',
+      naturalWidth: image?.naturalWidth || 0,
+      naturalHeight: image?.naturalHeight || 0,
+      left: box?.left ?? null,
+      right: box?.right ?? null,
+      top: box?.top ?? null,
+      width: box?.width ?? null,
+      height: box?.height ?? null,
+    }
+  })
+  const heading = document.querySelector('.experience-payment-brands h2')?.getBoundingClientRect()
+  const cards = document.querySelector('.experience-cards-accepted')?.getBoundingClientRect()
+  const groupCenter = content.length ? (content[0].left + content.at(-1).right) / 2 : null
+  return {
+    brands: items.map(item => item.dataset.brand),
+    content,
+    sameRow: content.length < 2 || Math.abs(content[0].top - content[1].top) <= 1,
+    visibleContentGap: content.length > 1 ? content[1].left - content[0].right : null,
+    loadedImageCount: content.filter(item => item.kind === 'image').length,
+    imageCount: items.filter(item => item.querySelector('img')).length,
+    groupCenterOffset: section && groupCenter !== null ? Math.abs((section.left + section.width / 2) - groupCenter) : null,
+    headingCenterOffset: section && heading ? Math.abs((section.left + section.width / 2) - (heading.left + heading.width / 2)) : null,
+    cardsCenterOffset: section && cards ? Math.abs((section.left + section.width / 2) - (cards.left + cards.width / 2)) : null,
+    cards: document.querySelector('.experience-cards-accepted')?.textContent.trim() || '',
+  }
+})()`
+
+const assertVisiblePaymentBrandLayout = (metrics, label) => {
+  assert.equal(metrics.sameRow, true, `${label}: payment brands share a row`)
+  assert.ok(
+    metrics.visibleContentGap >= 16 && metrics.visibleContentGap <= 24,
+    `${label}: visible content gap is ${metrics.visibleContentGap}px`,
+  )
+  assert.ok(metrics.groupCenterOffset <= 1, `${label}: payment brands are centered`)
+  if (metrics.loadedImageCount === metrics.imageCount) {
+    assert.ok(
+      metrics.content.every((item) => item.height >= 40 && item.height <= 44),
+      `${label}: loaded logos render at 40–44px high`,
+    )
+  }
+}
+
 test(
   'gift detail adapts the purchase, access and gallery states across viewport sizes',
-  { timeout: 90_000 },
+  { timeout: 180_000 },
   async (context) => {
     const browser = await openChromiumPage(context)
     if (!browser) return
@@ -37,6 +89,24 @@ test(
         clip,
       })
       await writeFile(join(quoteCaptureDir, filename), Buffer.from(data, 'base64'))
+    }
+    const captureCommerce = async (filename) => {
+      if (!quoteCaptureDir) return
+      const clip = await evaluate(`(() => {
+        const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
+        return { x: Math.max(0, x - 12), y: Math.max(0, top + scrollY - 24), width: width + 24, height: height + 24, scale: 1 }
+      })()`)
+      const { data } = await send('Page.captureScreenshot', {
+        format: 'png',
+        captureBeyondViewport: true,
+        clip,
+      })
+      await writeFile(join(quoteCaptureDir, filename), Buffer.from(data, 'base64'))
+    }
+    const captureViewport = async (directory, filename) => {
+      if (!directory) return
+      const { data } = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(directory, filename), Buffer.from(data, 'base64'))
     }
     const template = {
       id: 91,
@@ -86,7 +156,11 @@ test(
         const currency = fixture.get('currency') || 'PEN';
         const zeroBase = fixture.has('zero-base');
         const addonPriceMissing = scenario === 'unconfirmed-addon';
-        if (['currency-slow', 'currency-failure', 'quote-refresh-slow'].includes(scenario)) {
+        if (
+          ['currency-slow', 'currency-failure', 'quote-refresh-slow', 'unavailable'].includes(
+            scenario,
+          )
+        ) {
           sessionStorage.clear();
         }
         localStorage.setItem('manage-template.locale', fixture.get('locale') || 'es');
@@ -94,6 +168,9 @@ test(
         localStorage.setItem('manage-template.commercial-currency', currency);
         const gift = ${JSON.stringify(template)};
         if (zeroBase) gift.prices.forEach((price) => { price.amount_minor = 0; });
+        if (scenario === 'hosted-addon-total') {
+          gift.prices.forEach((price) => { price.amount_minor = 3400; });
+        }
         if (scenario === 'music-addon-configured') {
           gift.prices.forEach((price) => {
             const musicBenefit = price.benefits.find((benefit) => benefit.optional_product_id === 702);
@@ -125,6 +202,7 @@ test(
         }
         const nativeFetch = window.fetch.bind(window);
         window.__checkoutPostCount = 0;
+        window.__attemptStartBodies = [];
         window.__purchaseOfferRequests = [];
         window.__usdQuoteFailureServed = false;
         window.__hostedAttemptStatus = 'pending';
@@ -180,9 +258,11 @@ test(
           }});
           if (path === '/api/v1/individual-products') return reply({ data: [{
             id: 701,
-            key: 'duration-30-days',
+            key: scenario === 'permanent-duration' ? 'duration-permanent' : 'duration-30-days',
             product_type: 'page_package',
-            name: '30 days',
+            name: scenario === 'permanent-duration' ? 'Permanent' : '30 days',
+            validity_days: scenario === 'permanent-duration' ? null : 30,
+            is_permanent: scenario === 'permanent-duration',
             is_recommended: true,
             commercially_available: true,
             price_state: 'confirmed',
@@ -206,14 +286,15 @@ test(
             id: 702,
             key: scenario === 'music-addon-configured' ? 'music_addon' : 'music-addon',
             product_type: 'page_addon',
-            name: 'Custom music',
+            name: fixture.get('locale') === 'en' ? 'Custom music' : '\u004d\u00fasica personalizada',
+            name_en: 'Custom music',
             commercially_available: true,
             price_state: addonPriceMissing ? 'pending' : 'confirmed',
             prices: addonPriceMissing || scenario === 'music-addon-configured'
               ? []
               : [
-                  { id: 7021, currency: 'PEN', amount_minor: 250, billing_mode: 'one_time', version: 1 },
-                  { id: 7022, currency: 'USD', amount_minor: 250, billing_mode: 'one_time', version: 1 },
+                  { id: 7021, currency: 'PEN', amount_minor: scenario === 'hosted-addon-total' ? 1000 : 250, billing_mode: 'one_time', version: 1 },
+                  { id: 7022, currency: 'USD', amount_minor: scenario === 'hosted-addon-total' ? 1000 : 250, billing_mode: 'one_time', version: 1 },
                 ],
           }] });
           if (path === '/api/v1/templates/purchased-gift/purchase-offers') {
@@ -221,10 +302,10 @@ test(
             const selectedAddonIds = url.searchParams.getAll('selected_addon_product_ids[]').map(Number);
             const durationPackage = {
               id: 701,
-              key: 'duration-30-days',
+              key: scenario === 'permanent-duration' ? 'duration-permanent' : 'duration-30-days',
               product_type: 'page_package',
-              validity_days: 30,
-              is_permanent: false,
+              validity_days: scenario === 'permanent-duration' ? null : 30,
+              is_permanent: scenario === 'permanent-duration',
             };
             const annualDurationPackage = {
               id: 703,
@@ -253,7 +334,7 @@ test(
                 key: scenario === 'music-addon-configured' ? 'music_addon' : 'music-addon',
                 name: 'Custom music',
                 product_type: 'page_addon',
-                amount_minor: scenario === 'music-addon-configured' ? 350 : 250,
+                amount_minor: scenario === 'hosted-addon-total' ? 1000 : scenario === 'music-addon-configured' ? 350 : 250,
                 currency: selectedCurrency,
                 version: 1,
               },
@@ -265,7 +346,7 @@ test(
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'paypal', provider: 'paypal' },
                     ]
-                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state', 'hosted-failure'].includes(scenario)
+                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state', 'hosted-failure', 'hosted-addon-total', 'permanent-duration'].includes(scenario)
                   ? [{ key: 'card', provider: 'mercadopago' }]
                   : scenario === 'yape-direct'
                     ? [{ key: 'yape', provider: 'mercadopago' }]
@@ -279,14 +360,21 @@ test(
                       : [{ key: 'card', provider: 'culqi' }];
             const offer = (price, selectDuration) => ({
               template_price_id: price.id,
-              base_amount_minor: zeroBase ? 0 : 1000,
+              billing_mode: 'one_time',
+              base_amount_minor: zeroBase ? 0 : scenario === 'hosted-addon-total' ? 3400 : 1000,
               amount_minor:
-                (zeroBase ? 0 : 1000) +
+                (zeroBase ? 0 : scenario === 'hosted-addon-total' ? 3400 : 1000) +
                 (selectDuration
                   ? selectedAddonIds.reduce(
                       (total, id) =>
                         total +
-                        (id === 702 ? (scenario === 'music-addon-configured' ? 350 : 250) : 0),
+                        (id === 702
+                          ? scenario === 'hosted-addon-total'
+                            ? 1000
+                            : scenario === 'music-addon-configured'
+                              ? 350
+                              : 250
+                          : 0),
                       0,
                     )
                   : 0),
@@ -354,6 +442,25 @@ test(
           }
           if (path.endsWith('/attempts') && method === 'POST') {
             window.__checkoutPostCount++;
+            if (scenario === 'hosted-addon-total') {
+              const body = JSON.parse(options[0]?.body || '{}');
+              window.__attemptStartBodies.push(body);
+              return reply({
+                uuid: '00000000-0000-4000-8000-000000000044',
+                template_id: 91,
+                template_price_id: 501,
+                idempotency_key: body.idempotency_key,
+                status: 'pending',
+                amount_minor: body.selected_addon_product_ids?.includes(702) ? 4400 : 3400,
+                currency: 'PEN',
+                provider: 'mercadopago',
+                payment_method: 'card',
+                environment: 'test',
+                approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                purchase_confirmed: false,
+                preference_retry_available: false,
+              });
+            }
             if (scenario === 'culqi-inline') {
               if (window.__uncertainCheckoutStart) return Promise.reject(new TypeError('Failed to fetch'));
               const body = JSON.parse(options[0]?.body || '{}');
@@ -694,6 +801,7 @@ test(
       const currency = index % 2 ? 'USD' : 'PEN'
       const locale = index % 2 ? 'en' : 'es'
       const scenario = index % 3 === 0 || width === 1440 ? 'gallery' : 'single'
+      const isGuest = Boolean(index % 2 && width !== 1440 && width !== 430)
       await send('Emulation.setDeviceMetricsOverride', {
         width,
         height: 1050,
@@ -708,7 +816,7 @@ test(
           origin +
           '/catalog?template=purchased-gift&' +
           new URLSearchParams({ scenario, theme, currency, locale }) +
-          (index % 2 && width !== 1440 && width !== 430 ? '&guest' : ''),
+          (isGuest ? '&guest' : ''),
       })
       await waitFor(
         () =>
@@ -723,6 +831,9 @@ test(
         columns: getComputedStyle(document.querySelector('.experience-hero')).gridTemplateColumns.split(' ').length,
         images: document.querySelectorAll('.public-template-artwork-gallery button').length,
         providers: [...document.querySelectorAll('.experience-payment-labels li')].map(item => item.dataset.brand),
+        brandSizes: [...document.querySelectorAll('.experience-payment-labels li')].map(item => { const box = item.getBoundingClientRect(); return [box.width, box.height] }),
+        methodHeadingCenterOffset: (() => { const section = document.querySelector('.experience-payment-brands')?.getBoundingClientRect(); const heading = document.querySelector('.experience-payment-brands h2')?.getBoundingClientRect(); return section && heading ? Math.abs((section.left + section.width / 2) - (heading.left + heading.width / 2)) : null })(),
+        cardsCenterOffset: (() => { const section = document.querySelector('.experience-payment-brands')?.getBoundingClientRect(); const cards = document.querySelector('.experience-cards-accepted')?.getBoundingClientRect(); return section && cards ? Math.abs((section.left + section.width / 2) - (cards.left + cards.width / 2)) : null })(),
         cardsAccepted: document.querySelector('.experience-cards-accepted')?.textContent.trim() || null,
         compareInline: Boolean(document.querySelector('.plan-picker, .plan-benefits-section')),
         steps: document.querySelectorAll('.experience-steps li').length,
@@ -731,12 +842,15 @@ test(
       assert.equal(layout.columns, width > 1080 ? 3 : width > 700 ? 2 : 1)
       assert.equal(layout.images, scenario === 'gallery' ? 2 : 0)
       assert.deepEqual(layout.providers, currency === 'USD' ? ['paypal'] : [])
+      assert.ok(layout.brandSizes.every(([width, height]) => width > 0 && height === 44))
+      assert.ok(layout.methodHeadingCenterOffset === null || layout.methodHeadingCenterOffset <= 1)
+      assert.ok(layout.cardsCenterOffset === null || layout.cardsCenterOffset <= 1)
       assert.equal(layout.cardsAccepted, currency === 'PEN' ? 'Tarjetas de crédito y débito' : null)
       assert.equal(layout.compareInline, false)
       assert.equal(layout.steps, 3)
       if (theme === 'dark' && (width === 1440 || width === 430)) {
         const purchaseButtonStyle = await evaluate(`(() => {
-          const button = document.querySelector('.experience-purchase-callout button')
+          const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button')
           const style = getComputedStyle(button)
           return {
             backgroundColor: style.backgroundColor,
@@ -749,7 +863,7 @@ test(
         assert.equal(purchaseButtonStyle.color, 'rgb(255, 255, 255)')
         const buttonPoint = await evaluate(`(() => {
           const { x, y, width, height } = document
-            .querySelector('.experience-purchase-callout button')
+            .querySelector('#individual-license .hosted-checkout__template-action--ready button')
             .getBoundingClientRect()
           return { x: x + width / 2, y: y + height / 2 }
         })()`)
@@ -759,20 +873,30 @@ test(
           y: buttonPoint.y,
         })
         const purchaseButtonHoverStyle = await evaluate(`(() => {
-          const style = getComputedStyle(document.querySelector('.experience-purchase-callout button'))
+          const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button')
+          const style = getComputedStyle(button)
           return {
             backgroundColor: style.backgroundColor,
             backgroundImage: style.backgroundImage,
             color: style.color,
+            className: button.className,
+            parentClass: button.parentElement?.className,
+            cardClass: button.closest('.experience-inline-checkout')?.className,
+            rootClass: button.closest('.template-experience')?.className,
+            matchesSelector: button.matches('.template-experience .experience-inline-checkout .p-button:not(.p-button-outlined, .p-button-text)'),
           }
         })()`)
-        assert.match(purchaseButtonHoverStyle.backgroundImage, /linear-gradient/)
+        assert.match(
+          purchaseButtonHoverStyle.backgroundImage,
+          /linear-gradient/,
+          JSON.stringify(purchaseButtonHoverStyle),
+        )
         assert.notEqual(purchaseButtonHoverStyle.backgroundColor, 'rgb(255, 255, 255)')
         assert.equal(purchaseButtonHoverStyle.color, 'rgb(255, 255, 255)')
         if (captures) {
           const clip = await evaluate(`(() => {
             const { x, y, width, height } = document
-              .querySelector('.experience-purchase-callout button')
+              .querySelector('#individual-license .hosted-checkout__template-action--ready button')
               .getBoundingClientRect()
             return { x, y: y + scrollY, width, height, scale: 1 }
           })()`)
@@ -801,108 +925,111 @@ test(
         ),
         false,
       )
-      if ([1920, 1440, 430, 390].includes(width)) {
+      if ([1920, 1440, 430, 390].includes(width) && !isGuest) {
+        const compactCard = await evaluate(`(() => {
+          const card = document.querySelector('#individual-license')
+          const commerce = document.querySelector('.experience-commerce')
+          const action = document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)')
+          const { width: cardWidth, right: cardRight } = card.getBoundingClientRect()
+          const { width: commerceWidth, right: commerceRight } = commerce.getBoundingClientRect()
+          const actionBox = action.getBoundingClientRect()
+          return {
+            cardDisplay: getComputedStyle(card).display,
+            cardWidth,
+            commerceWidth,
+            withinCommerce: cardRight <= commerceRight + 1,
+            actionTop: actionBox.top,
+            actionBottom: actionBox.bottom,
+            viewportHeight: innerHeight,
+            amount: document.querySelector('.experience-purchase-total')?.textContent.trim() || '',
+            addonChecked: document.querySelector('.template-offer-extras input[type=checkbox]')?.checked ?? null,
+            breakdown: Boolean(document.querySelector('.template-purchase-summary')),
+            summaryText: document.querySelector('.template-purchase-summary')?.innerText || null,
+            selectedAddonIds: window.__purchaseOfferRequests.at(-1)?.selectedAddonIds || [],
+            checkedOptions: [...document.querySelectorAll('#individual-license input[type=checkbox]')].filter(input => input.checked).map(input => input.closest('label')?.innerText.trim()),
+            purchaseHeading: (() => {
+              const heading = document.querySelector('#individual-license-title')
+              return heading ? { className: heading.className, width: heading.getBoundingClientRect().width, height: heading.getBoundingClientRect().height } : null
+            })(),
+            repeatedRights: document.querySelectorAll('#individual-license .individual-license-rights').length,
+            startButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)').length,
+            hasWizard: Boolean(document.querySelector('.purchase-wizard-progress, .purchase-wizard-actions, .purchase-wizard-next')),
+            hasCompare: [...document.querySelectorAll('button, a')].some(node => /compare plans|comparar planes/i.test(node.textContent)),
+            scrollY,
+          }
+        })()`)
+        assert.equal(compactCard.cardDisplay, 'grid')
+        assert.ok(compactCard.cardWidth <= compactCard.commerceWidth + 1)
+        assert.equal(compactCard.withinCommerce, true)
+        assert.match(compactCard.amount, /10\.00/)
+        assert.equal(compactCard.addonChecked, false)
         assert.equal(
-          await evaluate("getComputedStyle(document.querySelector('#individual-license')).display"),
-          'none',
-        )
-        const button =
-          width === 390 ? '.experience-mobile-buy' : '.experience-purchase-callout button'
-        await evaluate('document.querySelector(' + JSON.stringify(button) + ').click()')
-        await waitFor(
-          () => evaluate("Boolean(document.activeElement?.closest('#inline-template-checkout'))"),
-          'focused checkout',
+          compactCard.breakdown,
+          false,
+          `no breakdown element or blank space without add-ons: ${JSON.stringify(compactCard)}`,
         )
         assert.equal(
-          await evaluate(
-            "document.querySelector('.experience-commerce #individual-license') !== null",
-          ),
-          true,
+          compactCard.purchaseHeading?.className,
+          'individual-license-title-visually-hidden',
         )
-        assert.equal(await evaluate('window.__checkoutPostCount'), 0)
         assert.ok(
-          await evaluate(
-            "document.querySelector('.experience-purchase-total')?.textContent.includes('10.00')",
-          ),
-          `the confirmed template price remains the total at ${width}px`,
+          compactCard.purchaseHeading?.width <= 1 && compactCard.purchaseHeading?.height <= 1,
         )
+        assert.equal(
+          compactCard.repeatedRights,
+          0,
+          'offer rights are not repeated in the purchase card',
+        )
+        assert.equal(compactCard.startButtons, 1, 'the card has one checkout action')
+        assert.equal(compactCard.hasWizard, false)
+        assert.equal(compactCard.hasCompare, false)
+        assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+        if (width > 700) assert.ok(compactCard.actionBottom <= compactCard.viewportHeight)
         if (width === 1920) {
           assert.equal(
             await evaluate("document.querySelector('.template-offer-packages') !== null"),
             false,
-            'a single duration is applied without displaying a choice selector',
           )
-          assert.equal(
-            await evaluate("document.querySelector('.template-purchase-summary') !== null"),
-            false,
-            'without optional extras, only the confirmed total is shown',
-          )
-          if (captures) {
-            const fullClip = await evaluate(`(() => {
-              const { x, top, width, height } = document.querySelector('.template-experience').getBoundingClientRect()
-              return { x, y: top + scrollY, width, height, scale: 1 }
-            })()`)
-            const fullPage = await send('Page.captureScreenshot', {
-              format: 'png',
-              captureBeyondViewport: true,
-              clip: fullClip,
-            })
-            await writeFile(
-              join(captures, 'purchase-total-no-extras-desktop-full.png'),
-              Buffer.from(fullPage.data, 'base64'),
-            )
-            const commerceClip = await evaluate(`(() => {
-              const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
-              return { x, y: top + scrollY, width, height, scale: 1 }
-            })()`)
-            const { data } = await send('Page.captureScreenshot', {
-              format: 'png',
-              captureBeyondViewport: true,
-              clip: commerceClip,
-            })
-            await writeFile(
-              join(captures, 'purchase-total-no-extras-desktop.png'),
-              Buffer.from(data, 'base64'),
-            )
-          }
-          const readSummary = () =>
-            evaluate(`(() => ({
-            lineAmounts: [...document.querySelectorAll(
-              '.template-purchase-summary__row:not(.template-purchase-summary__row--total) dd',
-            )].map((node) => node.textContent.trim()),
-            total: document.querySelector('.template-purchase-summary__row--total dd')
-              ?.textContent.trim() || null,
-          }))()`)
+          if (captures) await captureElement('.experience-commerce', 'compact-no-addon-desktop.png')
+          const before = compactCard.actionTop
           await evaluate(
             "document.querySelector('.template-offer-extras input[type=checkbox]').click()",
           )
           await waitFor(
             () =>
               evaluate(
-                "document.querySelector('.template-purchase-summary__row--total dd')?.textContent.includes('12.50')",
+                "document.querySelector('.experience-purchase-total')?.textContent.includes('12.50') && document.querySelector('.template-purchase-summary') !== null && document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)') !== null",
               ),
-            'confirmed purchase summary with an extra',
+            'updated total and add-on breakdown',
           )
-          assert.deepEqual(await readSummary(), {
-            lineAmounts: ['S/ 10.00', 'S/ 2.50'],
-            total: 'S/ 12.50',
-          })
-        } else if (width === 390 && captures) {
-          const clip = await evaluate(`(() => {
-            const { x, top, width, height } = document.querySelector('.experience-commerce').getBoundingClientRect()
-            return { x, y: top + scrollY, width, height, scale: 1 }
+          const selectedLayout = await evaluate(`(() => {
+            const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)')
+            const summary = document.querySelector('.template-purchase-summary')
+            return {
+              checked: document.querySelector('.template-offer-extras input[type=checkbox]')?.checked,
+              buttonTop: button.getBoundingClientRect().top,
+              buttonBottom: button.getBoundingClientRect().bottom,
+              summaryTop: summary.getBoundingClientRect().top,
+              redirectNotice: Boolean(document.querySelector('.purchase-redirect-notice')),
+              scrollY,
+            }
           })()`)
-          const { data } = await send('Page.captureScreenshot', {
-            format: 'png',
-            captureBeyondViewport: true,
-            clip,
-          })
-          await writeFile(
-            join(captures, 'purchase-total-no-extras-mobile.png'),
-            Buffer.from(data, 'base64'),
+          assert.equal(selectedLayout.checked, true)
+          assert.ok(
+            Math.abs(selectedLayout.buttonTop - before) <= 1,
+            'add-on does not move the checkout CTA',
           )
+          assert.ok(selectedLayout.summaryTop >= selectedLayout.buttonBottom)
+          assert.equal(selectedLayout.redirectNotice, scenario.startsWith('hosted-'))
+          assert.equal(
+            selectedLayout.scrollY,
+            compactCard.scrollY,
+            'selecting an add-on does not scroll the page',
+          )
+          assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+          if (captures)
+            await captureElement('.experience-commerce', 'compact-with-addon-desktop.png')
         }
-        await evaluate("scrollTo({ top: 0, behavior: 'instant' })")
       }
 
       if (scenario === 'gallery') {
@@ -952,6 +1079,489 @@ test(
       }
     }
 
+    const compactLayoutMeasurements = []
+    for (const [width, height, theme, locale, currency] of [
+      [1920, 1080, 'light', 'es', 'PEN'],
+      [1440, 900, 'dark', 'en', 'USD'],
+      [1366, 768, 'light', 'en', 'USD'],
+      [1366, 650, 'light', 'es', 'PEN'],
+      [1280, 720, 'dark', 'es', 'PEN'],
+      [390, 844, 'light', 'es', 'PEN'],
+      [390, 844, 'dark', 'en', 'USD'],
+    ]) {
+      const mobile = width <= 430
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: mobile ? 2 : 1,
+        mobile,
+      })
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario: 'hosted-mercadopago', theme, locale, currency }),
+      })
+      await waitFor(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready button') && document.querySelector('.template-offer-extras input[type=checkbox]') && document.querySelector('.experience-art img')?.naturalWidth)",
+          ),
+        'compact purchase card at ' + width + 'x' + height,
+      )
+      const initial = await evaluate(`(() => {
+        const buttonElement = document.querySelector('#individual-license .hosted-checkout__template-action--ready button')
+        const button = buttonElement.getBoundingClientRect()
+        const checkout = document.querySelector('#inline-template-checkout').getBoundingClientRect()
+        const bowElement = document.querySelector('.experience-bow')
+        const bow = bowElement?.getBoundingClientRect()
+        const intersects = (first, second) => Boolean(first && second && first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top)
+        const bowConflictSelectors = ['.experience-purchase-total', '.experience-purchase-price > span', '.experience-safe-payment', '.template-offer-extras', '#inline-template-checkout .p-button', '.purchase-redirect-notice']
+        return {
+          viewport: { width: innerWidth, height: innerHeight },
+          documentWidth: document.documentElement.scrollWidth,
+          scrollY,
+          buttonTop: button.top,
+          buttonBottom: button.bottom,
+          buttonWidth: button.width,
+          checkoutWidth: checkout.width,
+          buttonCenter: button.left + button.width / 2,
+          checkoutCenter: checkout.left + checkout.width / 2,
+          total: document.querySelector('.experience-purchase-total')?.textContent.trim() || '',
+          totalLabel: document.querySelector('#individual-license .experience-purchase-price > span')?.textContent.trim() || '',
+          safePaymentParts: [...document.querySelectorAll('#individual-license .experience-safe-payment span')].map(part => part.textContent.trim()),
+          addon: document.querySelector('.template-offer-extras input[type=checkbox]')?.checked,
+          summary: Boolean(document.querySelector('.template-purchase-summary')),
+          ctaLabel: buttonElement.textContent.trim(),
+          redirectNotice: document.querySelector('.purchase-redirect-notice')?.textContent.trim() || '',
+          bow: bow ? { width: bow.width, height: bow.height, top: bow.top, right: bow.right } : null,
+          bowConflicts: bow ? bowConflictSelectors.filter(selector => intersects(bow, document.querySelector(selector)?.getBoundingClientRect())).map(selector => selector) : ['missing'],
+          titleVisible: (() => { const title = document.querySelector('.experience-hero h1'); return Boolean(title && title.getBoundingClientRect().width > 0 && title.getBoundingClientRect().height > 0) })(),
+          descriptionVisible: (() => { const description = document.querySelector('.experience-lede'); return Boolean(description && description.getBoundingClientRect().width > 0 && description.getBoundingClientRect().height > 0) })(),
+          previewLoaded: (document.querySelector('.experience-art img')?.naturalWidth || 0) > 0,
+          benefitCount: document.querySelectorAll('.experience-highlights li').length,
+          includesVisible: (() => { const includes = document.querySelector('.experience-gift-includes'); return Boolean(includes && includes.getBoundingClientRect().height > 0) })(),
+          permanentBenefit: [...document.querySelectorAll('.experience-gift-includes li')].some(item => /permanent|permanente/i.test(item.textContent)),
+          startButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready button').length,
+          wizard: Boolean(document.querySelector('.purchase-wizard-progress, .purchase-wizard-actions, .purchase-wizard-next')),
+        }
+      })()`)
+      const mobilePaymentBrandLayout =
+        mobile && locale === 'es' && currency === 'PEN'
+          ? await evaluate(visiblePaymentBrandMetrics)
+          : null
+      assert.deepEqual(initial.viewport, { width, height })
+      assert.ok(initial.documentWidth <= width)
+      assert.equal(initial.scrollY, 0)
+      assert.ok(initial.buttonTop >= 0)
+      assert.ok(Math.abs(initial.buttonWidth - initial.checkoutWidth) <= 1)
+      assert.ok(Math.abs(initial.buttonCenter - initial.checkoutCenter) <= 1)
+      if (!mobile)
+        assert.ok(
+          initial.buttonBottom <= height,
+          `CTA is visible without scrolling at ${width}x${height}`,
+        )
+      assert.match(initial.total, currency === 'PEN' ? /S\// : /US\$/)
+      assert.equal(initial.totalLabel, locale === 'es' ? 'Total a pagar' : 'Total to pay')
+      assert.deepEqual(
+        initial.safePaymentParts,
+        locale === 'es'
+          ? ['Pago único ·', 'Compra segura']
+          : ['One-time payment ·', 'Secure checkout'],
+      )
+      assert.equal(initial.addon, false, 'backend add-ons start unselected')
+      assert.equal(initial.summary, false, 'no empty breakdown space is reserved')
+      assert.deepEqual(
+        initial.bowConflicts,
+        [],
+        'the decorative bow does not cover the price, text, add-on controls or CTA',
+      )
+      assert.ok(initial.bow?.width >= 80 && initial.bow?.width <= 123)
+      assert.equal(
+        initial.ctaLabel,
+        locale === 'es' ? 'Continuar con Mercado Pago' : 'Continue with Mercado Pago',
+      )
+      assert.equal(
+        initial.redirectNotice,
+        locale === 'es'
+          ? 'Serás redirigido a Mercado Pago'
+          : 'You will be redirected to Mercado Pago',
+      )
+      assert.equal(
+        initial.permanentBenefit,
+        false,
+        'a non-permanent quote does not claim permanent duration',
+      )
+      if (mobile) {
+        assert.equal(initial.titleVisible, true)
+        assert.equal(initial.descriptionVisible, true)
+        assert.equal(initial.previewLoaded, true)
+        assert.ok(initial.benefitCount > 0)
+        assert.equal(initial.includesVisible, true)
+      }
+      assert.equal(initial.startButtons, 1)
+      assert.equal(initial.wizard, false)
+      assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+      if (mobilePaymentBrandLayout) {
+        assert.deepEqual(mobilePaymentBrandLayout.brands, ['mercadopago', 'yape'])
+        assertVisiblePaymentBrandLayout(mobilePaymentBrandLayout, 'mobile 390x844')
+        if (mobilePaymentBrandLayout.loadedImageCount < mobilePaymentBrandLayout.imageCount) {
+          context.diagnostic(
+            `Mobile payment logos loaded ${mobilePaymentBrandLayout.loadedImageCount}/${mobilePaymentBrandLayout.imageCount}; tested visible text fallback spacing.`,
+          )
+        }
+      }
+      if (captures)
+        await captureCommerce(`compact-${width}x${height}-${theme}-${locale}-no-addon.png`)
+      if (mobilePaymentBrandLayout && quoteCaptureDir)
+        await captureElement('.experience-payment-brands', 'payment-brand-row-mobile-390x844.png')
+      if (mobilePaymentBrandLayout && quoteCaptureDir) {
+        await writeFile(
+          join(quoteCaptureDir, 'payment-method-layout-390x844.json'),
+          `${JSON.stringify(mobilePaymentBrandLayout, null, 2)}\n`,
+        )
+      }
+
+      await evaluate(
+        "document.querySelector('.template-offer-extras input[type=checkbox]').click()",
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === true && Boolean(document.querySelector('.template-purchase-summary')) && document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null",
+          ),
+        'selected add-on total and breakdown at ' + width + 'x' + height,
+      )
+      const selected = await evaluate(`(() => {
+        const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button').getBoundingClientRect()
+        const summary = document.querySelector('.template-purchase-summary').getBoundingClientRect()
+        const addon = document.querySelector('.template-offer-extras label.template-offer-addon')
+        const addonBox = addon.getBoundingClientRect()
+        const checkboxBox = addon.querySelector('input[type=checkbox]').getBoundingClientRect()
+        const summaryRows = [...document.querySelectorAll('.template-purchase-summary__row:not(.template-purchase-summary__row--total)')]
+        const summaryAddon = summaryRows.at(-1)
+        const summaryName = summaryAddon?.querySelector('dt span')?.getBoundingClientRect()
+        const summaryPrice = summaryAddon?.querySelector('dd')?.getBoundingClientRect()
+        return {
+          buttonTop: button.top,
+          buttonBottom: button.bottom,
+          summaryTop: summary.top,
+          total: document.querySelector('.experience-purchase-total')?.textContent.trim() || '',
+          totalLabel: document.querySelector('#individual-license .experience-purchase-price > span')?.textContent.trim() || '',
+          summaryRows: [...document.querySelectorAll('.template-purchase-summary__row')].map(row => row.innerText.trim()),
+          summaryTitle: document.querySelector('.template-purchase-summary h3')?.textContent.trim() || '',
+          summaryOptionalLabelCount: document.querySelectorAll('.template-purchase-summary__row dt small').length,
+          summaryAddonAlignment: summaryName && summaryPrice ? Math.abs((summaryName.top + summaryName.height / 2) - (summaryPrice.top + summaryPrice.height / 2)) : null,
+          addonDescription: document.querySelector('.template-offer-extras .template-offer-addon-copy small')?.textContent.trim() || '',
+          addonName: document.querySelector('.template-offer-extras .template-offer-addon-copy strong')?.textContent.trim() || '',
+          addonRow: { tag: addon.tagName, height: addonBox.height, checkboxWidth: checkboxBox.width, checkboxHeight: checkboxBox.height },
+          redirectNotice: document.querySelector('.purchase-redirect-notice')?.textContent.trim() || '',
+          paymentAttemptStatus: document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() || null,
+          scrollY,
+          startButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready button').length,
+        }
+      })()`)
+      compactLayoutMeasurements.push({
+        viewport: `${width}x${height}`,
+        theme,
+        locale,
+        currency,
+        withoutAddon: {
+          ctaTop: initial.buttonTop,
+          ctaBottom: initial.buttonBottom,
+          total: initial.total,
+          addonChecked: initial.addon,
+          summaryVisible: initial.summary,
+          bow: initial.bow,
+          bowConflicts: initial.bowConflicts,
+          redirectNotice: initial.redirectNotice,
+          scrollY: initial.scrollY,
+        },
+        withAddon: {
+          ctaTop: selected.buttonTop,
+          ctaBottom: selected.buttonBottom,
+          summaryTop: selected.summaryTop,
+          total: selected.total,
+          summaryVisible: true,
+          redirectNotice: selected.redirectNotice,
+          scrollY: selected.scrollY,
+        },
+      })
+      assert.ok(
+        Math.abs(selected.buttonTop - initial.buttonTop) <= 1,
+        `add-on selection moved the CTA at ${width}x${height}: ${initial.buttonTop} -> ${selected.buttonTop}`,
+      )
+      assert.ok(selected.summaryTop >= selected.buttonBottom)
+      assert.equal(
+        selected.addonDescription,
+        locale === 'es' ? 'Añade una canción especial' : 'Add a special song',
+      )
+      assert.equal(selected.addonName, locale === 'es' ? 'Música personalizada' : 'Custom music')
+      assert.match(selected.total, /12\.50/)
+      assert.ok(
+        selected.summaryRows.some((row) =>
+          row.includes(locale === 'es' ? 'Total a pagar' : 'Total to pay'),
+        ),
+      )
+      assert.equal(
+        selected.summaryTitle,
+        locale === 'es' ? 'Desglose de compra' : 'Purchase breakdown',
+      )
+      assert.equal(selected.summaryOptionalLabelCount, 0)
+      assert.ok(selected.summaryAddonAlignment <= 1)
+      assert.equal(selected.addonRow.tag, 'LABEL', 'the full add-on row is clickable')
+      assert.ok(selected.addonRow.height >= 56)
+      assert.ok(selected.addonRow.checkboxWidth >= 22 && selected.addonRow.checkboxHeight >= 22)
+      assert.match(selected.summaryRows.join(' '), /2\.50/)
+      assert.doesNotMatch(selected.summaryRows.join(' '), /vigencia|duration|permanent|permanente/i)
+      assert.equal(selected.redirectNotice, initial.redirectNotice)
+      assert.equal(
+        selected.paymentAttemptStatus,
+        null,
+        'selecting a feature add-on does not enter an active payment state',
+      )
+      assert.equal(selected.scrollY, 0, 'selecting an add-on does not auto-scroll')
+      assert.equal(selected.startButtons, 1)
+      assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+      if (captures)
+        await captureCommerce(`compact-${width}x${height}-${theme}-${locale}-with-addon.png`)
+    }
+    if (quoteCaptureDir) {
+      await writeFile(
+        join(quoteCaptureDir, 'compact-layout-measurements.json'),
+        `${JSON.stringify(compactLayoutMeasurements, null, 2)}\n`,
+      )
+    }
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1366,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=hosted-addon-total&currency=PEN&locale=es&theme=light',
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null && document.querySelector('.experience-purchase-total')?.textContent.includes('34.00')",
+        ),
+      'S/34.00 template offer before selecting the S/10.00 music add-on',
+    )
+    const paymentBrandLayout = await evaluate(visiblePaymentBrandMetrics)
+    assert.deepEqual(paymentBrandLayout.brands, ['mercadopago', 'yape'])
+    assertVisiblePaymentBrandLayout(paymentBrandLayout, 'desktop 1366x768')
+    assert.ok(paymentBrandLayout.headingCenterOffset <= 1)
+    assert.ok(paymentBrandLayout.cardsCenterOffset <= 1)
+    if (paymentBrandLayout.loadedImageCount < paymentBrandLayout.imageCount) {
+      context.diagnostic(
+        `Desktop payment logos loaded ${paymentBrandLayout.loadedImageCount}/${paymentBrandLayout.imageCount}; tested visible text fallback spacing.`,
+      )
+    }
+    assert.match(paymentBrandLayout.cards, /cr[eé]dito/i)
+    if (quoteCaptureDir) {
+      await captureCommerce('mercadopago-yape-initial-no-music-1366x768.png')
+      await captureElement('.experience-payment-brands', 'payment-brand-row-desktop-1366x768.png')
+      await writeFile(
+        join(quoteCaptureDir, 'payment-method-layout-1366x768.json'),
+        `${JSON.stringify(paymentBrandLayout, null, 2)}\n`,
+      )
+    }
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.template-offer-extras input[type=checkbox]')?.checked",
+      ),
+      false,
+    )
+    const addonStartCount = await evaluate('window.__purchaseOfferRequests.length')
+    await evaluate(
+      "document.querySelector('.template-offer-extras label.template-offer-addon').click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          'window.__purchaseOfferRequests.length > ' +
+            addonStartCount +
+            " && document.querySelector('.experience-purchase-total')?.textContent.includes('44.00') && document.querySelector('.template-purchase-summary') !== null",
+        ),
+      'S/44.00 confirmed quote after adding S/10.00 music',
+    )
+    const selectedCardViewport = await evaluate(`(() => {
+      const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button')?.getBoundingClientRect()
+      return { height: innerHeight, buttonTop: button?.top, buttonBottom: button?.bottom, scrollY }
+    })()`)
+    assert.equal(selectedCardViewport.scrollY, 0)
+    assert.ok(selectedCardViewport.buttonBottom <= selectedCardViewport.height)
+    if (quoteCaptureDir) await captureCommerce('mercadopago-yape-initial-with-music-1366x768.png')
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null",
+      ),
+      true,
+    )
+    await evaluate(
+      "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && document.querySelector('.experience-purchase-total')?.textContent.includes('44.00')",
+        ),
+      'one simulated Mercado Pago attempt for the S/44.00 selected quote',
+    )
+    const addonAttemptState = await evaluate(`(() => {
+      const primary = document.querySelector('#individual-license .hosted-checkout__template-actions--continue .hosted-checkout__template-continue')
+      const status = document.querySelector('#individual-license .hosted-checkout__next-step')
+      const redirect = document.querySelector('#individual-license .hosted-checkout__template-action--payment-ready > .purchase-redirect-notice')
+      const secondary = document.querySelector('#individual-license .hosted-checkout__template-actions--status button')
+      const icon = status?.querySelector('.pi-check-circle')
+      const box = (element) => element?.getBoundingClientRect()
+      const primaryBox = box(primary)
+      const statusBox = box(status)
+      const redirectBox = box(redirect)
+      const secondaryBox = box(secondary)
+      const actionBox = primary?.parentElement?.getBoundingClientRect()
+      return {
+        body: window.__attemptStartBodies[0] || null,
+        status: status?.textContent.trim() || '',
+        statusHasAmount: Boolean(status?.querySelector('.hosted-checkout__template-amount')),
+        statusMentionsNextPage: /next page/i.test(status?.textContent || ''),
+        iconClass: icon?.className || '',
+        iconColor: icon ? getComputedStyle(icon).color : '',
+        continuation: primary?.textContent.trim() || '',
+        secondary: secondary?.textContent.trim() || '',
+        order: [primaryBox?.top, statusBox?.top, redirectBox?.top, secondaryBox?.top],
+        gaps: [statusBox?.top - primaryBox?.bottom, redirectBox?.top - statusBox?.bottom, secondaryBox?.top - redirectBox?.bottom],
+        buttonWidth: primaryBox?.width,
+        actionWidth: actionBox?.width,
+        checkoutWidth: document.querySelector('#inline-template-checkout')?.getBoundingClientRect().width,
+        buttonCenter: primaryBox?.left + primaryBox?.width / 2,
+        actionCenter: actionBox?.left + actionBox?.width / 2,
+        checkoutCenter: (() => { const checkout = document.querySelector('#inline-template-checkout')?.getBoundingClientRect(); return checkout ? checkout.left + checkout.width / 2 : null })(),
+        statusCenter: statusBox?.left + statusBox?.width / 2,
+        redirectCenter: redirectBox?.left + redirectBox?.width / 2,
+        secondaryCenter: secondaryBox?.left + secondaryBox?.width / 2,
+        total: document.querySelector('.experience-purchase-total')?.textContent.trim() || '',
+      }
+    })()`)
+    assert.deepEqual(addonAttemptState.body?.selected_addon_product_ids, [701, 702])
+    assert.equal(addonAttemptState.body?.template_price_id, 501)
+    assert.match(addonAttemptState.status, /Tu pago/)
+    assert.equal(addonAttemptState.statusHasAmount, false)
+    assert.equal(addonAttemptState.statusMentionsNextPage, false)
+    assert.equal(addonAttemptState.continuation, 'Continuar con Mercado Pago')
+    assert.match(addonAttemptState.secondary, /Consultar estado del pago/)
+    assert.ok(addonAttemptState.order.every((position) => Number.isFinite(position)))
+    assert.ok(
+      addonAttemptState.order.every(
+        (position, index, positions) => index === 0 || position >= positions[index - 1],
+      ),
+    )
+    assert.ok(addonAttemptState.gaps.every((gap) => gap >= 0 && gap <= 12))
+    assert.ok(Math.abs(addonAttemptState.buttonWidth - addonAttemptState.actionWidth) <= 1)
+    assert.ok(Math.abs(addonAttemptState.buttonWidth - addonAttemptState.checkoutWidth) <= 1)
+    assert.ok(Math.abs(addonAttemptState.buttonCenter - addonAttemptState.checkoutCenter) <= 1)
+    for (const center of [
+      addonAttemptState.statusCenter,
+      addonAttemptState.redirectCenter,
+      addonAttemptState.secondaryCenter,
+    ]) {
+      assert.ok(Math.abs(center - addonAttemptState.actionCenter) <= 1)
+    }
+    assert.match(addonAttemptState.iconClass, /pi-check-circle/)
+    const greenChannels = addonAttemptState.iconColor.match(/\d+/g)?.map(Number) || []
+    assert.ok(greenChannels[1] > greenChannels[0] && greenChannels[1] > greenChannels[2])
+    assert.match(addonAttemptState.total, /44\.00/)
+    if (captures) await captureCommerce('active-payment-ready-with-music.png')
+    if (quoteCaptureDir) await captureCommerce('mercadopago-yape-prepared-with-music-1366x768.png')
+
+    await evaluate('sessionStorage.clear()')
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=hosted-addon-total&currency=PEN&locale=es&theme=light',
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null && document.querySelector('.experience-purchase-total')?.textContent.includes('34.00') && document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === false",
+        ),
+      'a clean mocked purchase state without music',
+    )
+    await evaluate(
+      "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').click()",
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago est\\u00e1 preparado' && document.querySelector('.experience-purchase-total')?.textContent.includes('34.00')",
+        ),
+      'one mocked prepared payment without the music add-on',
+    )
+    const baseAttemptState = await evaluate(`(() => {
+      const continuation = document.querySelector('#individual-license .hosted-checkout__template-actions--continue .hosted-checkout__template-continue')
+      const box = continuation?.getBoundingClientRect()
+      return {
+        selectedAddons: window.__attemptStartBodies[0]?.selected_addon_product_ids || [],
+        status: document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() || '',
+        total: document.querySelector('.experience-purchase-total')?.textContent.trim() || '',
+        continuationCount: document.querySelectorAll('#individual-license .hosted-checkout__template-continue').length,
+        buttonBottom: box?.bottom,
+        viewportHeight: innerHeight,
+        scrollY,
+      }
+    })()`)
+    assert.equal(baseAttemptState.selectedAddons.includes(702), false)
+    assert.equal(baseAttemptState.status, 'Tu pago est\u00e1 preparado')
+    assert.match(baseAttemptState.total, /34\.00/)
+    assert.equal(baseAttemptState.continuationCount, 1)
+    assert.ok(baseAttemptState.buttonBottom <= baseAttemptState.viewportHeight)
+    assert.equal(baseAttemptState.scrollY, 0)
+    if (quoteCaptureDir)
+      await captureCommerce('mercadopago-yape-prepared-without-music-1366x768.png')
+
+    await send('Page.navigate', {
+      url:
+        origin +
+        '/catalog?template=purchased-gift&scenario=permanent-duration&currency=PEN&locale=es',
+    })
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.experience-gift-includes')?.innerText.includes('Vigencia permanente de la página.') && document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null",
+        ),
+      'backend-confirmed permanent duration benefit',
+    )
+    assert.equal(
+      await evaluate("document.querySelector('.template-purchase-summary') !== null"),
+      false,
+    )
+    const permanentAddonCount = await evaluate('window.__purchaseOfferRequests.length')
+    await evaluate("document.querySelector('.template-offer-extras input[type=checkbox]').click()")
+    await waitFor(
+      () =>
+        evaluate(
+          'window.__purchaseOfferRequests.length > ' +
+            permanentAddonCount +
+            " && document.querySelector('.experience-purchase-total')?.textContent.includes('12.50') && Boolean(document.querySelector('.template-purchase-summary')) && document.querySelector('#individual-license .hosted-checkout__template-action--ready button') !== null",
+        ),
+      'permanent duration quote with a separately selected feature add-on',
+    )
+    const permanentAddonSummary = await evaluate(`(() => ({
+      benefit: [...document.querySelectorAll('.experience-gift-includes li')].map(item => item.textContent.trim()).find(text => text.includes('Vigencia permanente de la página.')) || null,
+      rows: [...document.querySelectorAll('.template-purchase-summary__row')].map(row => row.innerText.trim()),
+    }))()`)
+    assert.equal(permanentAddonSummary.benefit, 'Vigencia permanente de la página.')
+    assert.doesNotMatch(
+      permanentAddonSummary.rows.join(' '),
+      /vigencia|duration|permanent|permanente/i,
+    )
+    if (captures) await captureCommerce('compact-permanent-benefit.png')
+
     await send('Page.navigate', {
       url:
         origin +
@@ -974,11 +1584,12 @@ test(
     )
     assert.equal(
       await evaluate(
-        "[...document.querySelectorAll('.template-purchase-methods button')].some(button => !button.disabled)",
+        "[...document.querySelectorAll('#individual-license button')].some(button => !button.disabled && /continue|pay|pagar|continuar/i.test(button.textContent))",
       ),
       false,
-      'a zero-value offer cannot start a payment',
+      'a zero-value offer exposes no payment action',
     )
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
 
     await send('Page.navigate', {
       url:
@@ -986,8 +1597,9 @@ test(
         '/catalog?template=purchased-gift&scenario=unconfirmed-addon&currency=PEN&locale=es',
     })
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('.template-offer-addon input'))"),
-      'optional add-on without a confirmed price',
+      () =>
+        evaluate("Boolean(document.querySelector('.template-offer-extras input[type=checkbox]'))"),
+      'the unconfirmed add-on purchase action',
     )
     await evaluate("document.querySelector('.template-offer-addon input').click()")
     await waitFor(
@@ -996,9 +1608,9 @@ test(
     )
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('.template-purchase-methods button:not([disabled])').length",
+        "[...document.querySelectorAll('#individual-license button')].some(button => !button.disabled && /continue|pay|pagar|continuar/i.test(button.textContent))",
       ),
-      0,
+      false,
       'an add-on without a confirmed price cannot be included in a purchasable quote',
     )
     assert.equal(await evaluate('window.__checkoutPostCount'), 0)
@@ -1018,7 +1630,6 @@ test(
       () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
       'the template offer with a per-template music add-on price',
     )
-    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
     await waitFor(
       () =>
         evaluate(
@@ -1031,6 +1642,14 @@ test(
       total: document.querySelector('.experience-purchase-total')?.textContent || '',
     })`)
     assert.equal(initialMusicAddonState.key.includes(702), false)
+    assert.match(initialMusicAddonState.total, /10\.00/)
+    assert.equal(
+      await evaluate("document.querySelector('.template-purchase-summary') !== null"),
+      false,
+    )
+    const noAddonActionTop = await evaluate(
+      "document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)').getBoundingClientRect().top",
+    )
 
     const musicAddonQuoteCount = await evaluate('window.__purchaseOfferRequests.length')
     await evaluate("document.querySelector('.template-offer-extras input[type=checkbox]').click()")
@@ -1041,7 +1660,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === true && document.querySelector('.experience-purchase-total')?.textContent.includes('13.50')",
+          "document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === true && document.querySelector('.experience-purchase-total')?.textContent.includes('13.50') && document.querySelector('.template-purchase-summary') !== null && document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)') !== null",
         ),
       'the add-on selection and its per-template price in the confirmed total',
     )
@@ -1055,6 +1674,24 @@ test(
       ),
       false,
     )
+    const confirmedAddonTotal = await evaluate(
+      "document.querySelector('#individual-license .template-purchase-summary__row--total dd')?.textContent.trim() || ''",
+    )
+    assert.match(confirmedAddonTotal, /13\.50/)
+    const configuredAddonLayout = await evaluate(`(() => {
+      const action = document.querySelector('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)').getBoundingClientRect()
+      const summary = document.querySelector('.template-purchase-summary').getBoundingClientRect()
+      return { actionTop: action.top, actionBottom: action.bottom, summaryTop: summary.top }
+    })()`)
+    assert.ok(Math.abs(configuredAddonLayout.actionTop - noAddonActionTop) <= 1)
+    assert.ok(configuredAddonLayout.summaryTop >= configuredAddonLayout.actionBottom)
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready button, #individual-license .experience-inline-checkout > .p-button:not(.p-button-text), #individual-license .yape-checkout button:not(:disabled)').length",
+      ),
+      1,
+    )
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
 
     for (const [scenario, currency, expectedBrands, cardsAccepted, locale = 'es'] of [
       ['hosted-mercadopago', 'PEN', ['mercadopago', 'yape'], 'Tarjetas de crédito y débito'],
@@ -1104,10 +1741,12 @@ test(
 
     const purchaseStateCaptures = process.env.TEMPLATE_PURCHASE_STATE_CAPTURES
     if (purchaseStateCaptures) await mkdir(purchaseStateCaptures, { recursive: true })
-    for (const [width, motionPreference] of [
-      [1280, 'no-preference'],
-      [390, 'reduce'],
-      [320, 'reduce'],
+    for (const [width, motionPreference, theme] of [
+      [1280, 'no-preference', 'light'],
+      [390, 'reduce', 'light'],
+      [1280, 'reduce', 'dark'],
+      [390, 'reduce', 'dark'],
+      [320, 'reduce', 'light'],
     ]) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
@@ -1119,40 +1758,89 @@ test(
         features: [{ name: 'prefers-reduced-motion', value: motionPreference }],
       })
       await send('Page.navigate', {
-        url: origin + '/catalog?template=purchased-gift&scenario=hosted-state&locale=es',
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario: 'hosted-state', locale: 'es', theme }),
       })
       await waitFor(
         () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
         'hosted purchase offer at ' + width,
       )
-      await evaluate("document.querySelector('.experience-purchase-callout button').click()")
       await waitFor(
         () =>
-          evaluate("Boolean(document.querySelector('.hosted-checkout__template-action--ready'))"),
+          evaluate(
+            "Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready button')) && document.querySelector('.template-experience')?.getAttribute('aria-busy') === 'false'",
+          ),
+        'compact checkout card at ' + width,
+      )
+      assert.equal(await evaluate('document.documentElement.dataset.theme'), theme)
+      const cardLayout = await evaluate(`(() => {
+        const card = document.querySelector('#individual-license').getBoundingClientRect()
+        const commerce = document.querySelector('.experience-commerce').getBoundingClientRect()
+        const action = document.querySelector('#individual-license .hosted-checkout__template-action--ready button').getBoundingClientRect()
+        return {
+          width: card.width,
+          right: card.right,
+          commerceWidth: commerce.width,
+          commerceRight: commerce.right,
+          actionBottom: action.bottom,
+          viewportHeight: innerHeight,
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth,
+          scrollY,
+        }
+      })()`)
+      assert.ok(cardLayout.width <= cardLayout.commerceWidth + 1)
+      assert.ok(cardLayout.right <= cardLayout.commerceRight + 1)
+      assert.ok(cardLayout.document <= cardLayout.viewport)
+      assert.equal(cardLayout.scrollY, 0, 'the card renders without moving the page')
+      if (width > 700) assert.ok(cardLayout.actionBottom <= cardLayout.viewportHeight)
+      if (purchaseStateCaptures && width !== 320) {
+        await evaluate(
+          "document.querySelector('#individual-license').scrollIntoView({ block: 'center', behavior: 'instant' })",
+        )
+        await captureViewport(
+          purchaseStateCaptures,
+          'compact-card-' + theme + '-' + width + 'px.png',
+        )
+      }
+      assert.equal(
+        await evaluate("document.querySelectorAll('#individual-license .hosted-checkout').length"),
+        1,
+      )
+      await waitFor(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready'))",
+          ),
         'hosted purchase action at ' + width,
       )
       await waitFor(
         () =>
           evaluate(
-            "getComputedStyle(document.querySelector('.hosted-checkout__template-action')).opacity === '1'",
+            "getComputedStyle(document.querySelector('#individual-license .hosted-checkout__template-action')).opacity === '1'",
           ),
         'purchase action animation at ' + width,
       )
-      const purchaseCalloutHeight = await evaluate(
-        "document.querySelector('.experience-purchase-callout').getBoundingClientRect().height",
+      if (purchaseStateCaptures && width !== 320)
+        await captureViewport(
+          purchaseStateCaptures,
+          'compact-purchase-action-' + theme + '-' + width + 'px.png',
+        )
+      const purchaseCardHeight = await evaluate(
+        "document.querySelector('#individual-license').getBoundingClientRect().height",
       )
       assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
       assert.equal(
         await evaluate(
-          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+          "document.querySelectorAll('#individual-license .experience-inline-checkout').length",
         ),
-        0,
-        'the lower purchase details do not add a second checkout button',
+        1,
+        'the card mounts a single checkout flow',
       )
       assert.equal(
-        await evaluate(
-          "document.querySelectorAll('.experience-purchase-callout .hosted-checkout').length",
-        ),
+        await evaluate("document.querySelectorAll('#individual-license .hosted-checkout').length"),
         1,
       )
       assert.equal(
@@ -1177,7 +1865,7 @@ test(
 
       await evaluate(`(() => {
         window.__holdCheckoutStart = true;
-        const button = document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button');
+        const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button');
         button.click();
         button.click();
       })()`)
@@ -1188,41 +1876,60 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button')?.disabled === true",
+            "document.querySelector('#individual-license .hosted-checkout__template-action--ready button')?.disabled === true",
           ),
         'the inline action to disable while preparing at ' + width,
       )
       assert.equal(await evaluate('window.__checkoutPostCount'), 1)
-      if (purchaseStateCaptures && width !== 320) {
-        const clip = await evaluate(`(() => {
-          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
-          return { x, y: top + scrollY, width, height, scale: 1 }
-        })()`)
-        const { data } = await send('Page.captureScreenshot', {
-          format: 'png',
-          captureBeyondViewport: true,
-          clip,
-        })
-        await writeFile(
-          join(purchaseStateCaptures, 'purchase-preparing-' + width + 'px.png'),
-          Buffer.from(data, 'base64'),
+      if (purchaseStateCaptures && width !== 320)
+        await captureViewport(
+          purchaseStateCaptures,
+          'purchase-preparing-' + theme + '-' + width + 'px.png',
         )
-      }
       await evaluate('window.__releaseCheckoutStart()')
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('.experience-purchase-callout .hosted-checkout__next-step')?.textContent.includes('Todo listo para pagar') && window.__checkoutPostCount === 1",
+            "document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && window.__checkoutPostCount === 1",
           ),
         'Mercado Pago attempt state at ' + width,
       )
+      const activeStatusLayout = await evaluate(`(() => {
+        const status = document.querySelector('#individual-license .hosted-checkout__next-step')
+        const actions = document.querySelector('#individual-license .hosted-checkout__template-actions')
+        const icon = status.querySelector('.pi-check-circle')
+        const color = icon ? getComputedStyle(icon).color.match(/\\d+/g)?.map(Number) || [] : []
+        return {
+          width: status.clientWidth,
+          scrollWidth: status.scrollWidth,
+          text: status.textContent.trim(),
+          statusTop: status.getBoundingClientRect().top,
+          actionsBottom: actions.getBoundingClientRect().bottom,
+          fontSize: Number.parseFloat(getComputedStyle(status).fontSize),
+          iconClass: icon?.className || '',
+          iconColorIsGreen: color.length === 3 && color[1] > color[0] && color[1] > color[2],
+          includesAmount: Boolean(status.querySelector('.hosted-checkout__template-amount')),
+          hasNextPageInstruction: /siguiente página|next page/i.test(status.textContent),
+        }
+      })()`)
+      assert.ok(
+        activeStatusLayout.scrollWidth <= activeStatusLayout.width + 1,
+        'the active payment status wraps inside its card at ' + width + 'px',
+      )
+      assert.equal(activeStatusLayout.text, 'Tu pago está preparado')
+      assert.ok(activeStatusLayout.statusTop >= activeStatusLayout.actionsBottom)
+      assert.ok(activeStatusLayout.fontSize <= 13)
+      assert.match(activeStatusLayout.iconClass, /pi-check-circle/)
+      assert.equal(activeStatusLayout.iconColorIsGreen, true)
+      assert.equal(activeStatusLayout.includesAmount, false)
+      assert.equal(activeStatusLayout.hasNextPageInstruction, false)
       assert.equal(
         await evaluate("document.querySelector('.hosted-checkout__template-actions a')?.href"),
         'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDABCDEFGHIJKLMNOPQRSTUVWXYZ',
       )
       assert.equal(
         await evaluate(`(() => {
-          const callout = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
+          const callout = document.querySelector('#individual-license').getBoundingClientRect()
           return [...document.querySelectorAll('.hosted-checkout__next-step, .hosted-checkout__template-actions .p-button')]
             .every(element => element.getBoundingClientRect().right <= callout.right + 1)
         })()`),
@@ -1237,44 +1944,81 @@ test(
             ),
           'Mercado Pago attempt animation at ' + width,
         )
-        const clip = await evaluate(`(() => {
-          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
-          return { x, y: top + scrollY, width, height, scale: 1 }
-        })()`)
-        const { data } = await send('Page.captureScreenshot', {
-          format: 'png',
-          captureBeyondViewport: true,
-          clip,
-        })
-        await writeFile(
-          join(purchaseStateCaptures, 'mercadopago-live-ready-' + width + 'px.png'),
-          Buffer.from(data, 'base64'),
+        await captureViewport(
+          purchaseStateCaptures,
+          'mercadopago-live-ready-' + theme + '-' + width + 'px.png',
         )
       }
       assert.equal(
         await evaluate(
-          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready') === null",
+          "document.querySelector('#individual-license .hosted-checkout__template-action--ready') === null",
         ),
         true,
         'the purchase action is replaced in place after starting Mercado Pago',
       )
       assert.ok(
         (await evaluate(
-          "document.querySelector('.experience-purchase-callout').getBoundingClientRect().height",
+          "document.querySelector('#individual-license').getBoundingClientRect().height",
         )) <
-          purchaseCalloutHeight + 180,
-        `the inline action should not reserve a large blank area at ${width}px`,
+          purchaseCardHeight + 180,
+        `the active attempt should not reserve a large blank area at ${width}px`,
       )
       assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
       assert.equal(
         await evaluate(
-          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+          "document.querySelectorAll('#individual-license .experience-inline-checkout').length",
         ),
-        0,
+        1,
+        'the compact card keeps one checkout component for the active attempt',
       )
 
+      if (width === 1280 && theme === 'light') {
+        await send('Page.reload', { ignoreCache: true })
+        await waitFor(
+          () =>
+            evaluate(
+              "window.__checkoutPostCount === 0 && document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('#individual-license-title')?.getBoundingClientRect().width <= 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && Boolean(document.querySelector('#individual-license .hosted-checkout__template-continue')) && Boolean(document.querySelector('#individual-license .hosted-checkout__template-actions button'))",
+            ),
+          'restoring the same active attempt after returning from Mercado Pago',
+        )
+        assert.deepEqual(
+          await evaluate(`(() => ({
+            heading: document.querySelector('#individual-license-title')?.textContent.trim(),
+            headingHidden: document.querySelector('#individual-license-title')?.getBoundingClientRect().width <= 1,
+            continuationLinks: document.querySelectorAll('#individual-license .hosted-checkout__template-continue').length,
+            statusButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-actions button').length,
+            retryButtons: [...document.querySelectorAll('#individual-license .hosted-checkout__template-actions button')].filter(button => button.textContent.includes('Reintentar el mismo intento')).length,
+            newAttemptButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready').length,
+            continuationActionCount: document.querySelectorAll('#individual-license .hosted-checkout__template-actions a').length,
+            hasWizard: Boolean(document.querySelector('.purchase-wizard-progress, .purchase-wizard-actions, .purchase-wizard-next')),
+            postCount: window.__checkoutPostCount,
+          }))()`),
+          {
+            heading: 'Completa tu regalo',
+            headingHidden: true,
+            continuationLinks: 1,
+            statusButtons: 1,
+            retryButtons: 0,
+            newAttemptButtons: 0,
+            continuationActionCount: 1,
+            hasWizard: false,
+            postCount: 0,
+          },
+        )
+        await evaluate(
+          "document.querySelector('#individual-license .hosted-checkout__template-actions button').click()",
+        )
+        await waitFor(
+          () =>
+            evaluate(
+              "document.querySelector('#individual-license .hosted-checkout__template-continue') !== null && window.__checkoutPostCount === 0",
+            ),
+          'checking the recovered payment without creating another attempt',
+        )
+      }
+
       await evaluate(
-        "window.__hostedAttemptStatus = 'succeeded'; document.querySelector('.experience-purchase-callout .hosted-checkout__template-actions button').click()",
+        "window.__hostedAttemptStatus = 'succeeded'; document.querySelector('#individual-license .hosted-checkout__template-actions button').click()",
       )
       await waitFor(
         () =>
@@ -1285,35 +2029,29 @@ test(
       )
       assert.equal(
         await evaluate(
-          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--attempt') === null",
+          "document.querySelector('#individual-license .hosted-checkout__template-action--attempt') === null",
         ),
         true,
         'the Mercado Pago attempt message is replaced by confirmation in place',
       )
-      assert.equal(await evaluate('window.__checkoutPostCount'), 1)
+      assert.equal(
+        await evaluate('window.__checkoutPostCount'),
+        width === 1280 && theme === 'light' ? 0 : 1,
+        'status checks never create another payment attempt at ' + width + 'px',
+      )
       await waitFor(
         () =>
           evaluate(
-            "getComputedStyle(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--confirmed')).opacity === '1'",
+            "getComputedStyle(document.querySelector('#individual-license .hosted-checkout__template-action--confirmed')).opacity === '1'",
           ),
         'purchase state animation at ' + width,
       )
 
-      if (purchaseStateCaptures) {
-        const clip = await evaluate(`(() => {
-          const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
-          return { x, y: top + scrollY, width, height, scale: 1 }
-        })()`)
-        const { data } = await send('Page.captureScreenshot', {
-          format: 'png',
-          captureBeyondViewport: true,
-          clip,
-        })
-        await writeFile(
-          join(purchaseStateCaptures, 'purchase-confirmed-' + width + 'px.png'),
-          Buffer.from(data, 'base64'),
+      if (purchaseStateCaptures)
+        await captureViewport(
+          purchaseStateCaptures,
+          'purchase-confirmed-' + theme + '-' + width + 'px.png',
         )
-      }
     }
 
     await send('Emulation.setDeviceMetricsOverride', {
@@ -1329,7 +2067,6 @@ test(
       () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
       'the multiple-provider purchase offer',
     )
-    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
     await waitFor(
       () =>
         evaluate(
@@ -1339,7 +2076,7 @@ test(
     )
     assert.match(
       await evaluate(
-        "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').innerText",
+        "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').innerText",
       ),
       /Mercado Pago/,
     )
@@ -1351,54 +2088,74 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button')?.innerText.includes('PayPal')",
+          "document.querySelector('#individual-license .hosted-checkout__template-action--ready button')?.innerText.includes('PayPal')",
         ),
       'the continuation label to follow the selected provider',
     )
     const mobileProviderLayout = await evaluate(`(() => {
       const selector = document.querySelector('#inline-template-checkout select[aria-label="Medio de pago"]').getBoundingClientRect();
-      const button = document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').getBoundingClientRect();
+      const button = document.querySelector('#individual-license .hosted-checkout__template-action--ready button').getBoundingClientRect();
       return {
         viewport: document.documentElement.clientWidth,
         document: document.documentElement.scrollWidth,
         selectorRight: selector.right,
-        buttonLeft: button.left,
+        selectorBottom: selector.bottom,
+        buttonTop: button.top,
+        buttonRight: button.right,
         sameRow: Math.abs(selector.top - button.top) < 12,
-        lowerCheckoutButtonCount: document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length,
+        checkoutCount: document.querySelectorAll('#individual-license .experience-inline-checkout').length,
       };
     })()`)
     assert.ok(mobileProviderLayout.document <= mobileProviderLayout.viewport)
-    assert.ok(mobileProviderLayout.selectorRight <= mobileProviderLayout.buttonLeft + 1)
-    assert.equal(mobileProviderLayout.sameRow, true)
-    assert.equal(mobileProviderLayout.lowerCheckoutButtonCount, 0)
-    if (purchaseStateCaptures) {
-      const clip = await evaluate(`(() => {
-        const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
-        return { x, y: top + scrollY, width, height, scale: 1 }
-      })()`)
-      const { data } = await send('Page.captureScreenshot', {
-        format: 'png',
-        captureBeyondViewport: true,
-        clip,
-      })
-      await writeFile(
-        join(purchaseStateCaptures, 'purchase-provider-selector-mobile.png'),
-        Buffer.from(data, 'base64'),
-      )
-    }
+    assert.ok(mobileProviderLayout.selectorRight <= mobileProviderLayout.viewport + 1)
+    assert.ok(mobileProviderLayout.buttonRight <= mobileProviderLayout.viewport + 1)
+    assert.ok(mobileProviderLayout.selectorBottom <= mobileProviderLayout.buttonTop)
+    assert.equal(mobileProviderLayout.sameRow, false)
+    assert.equal(mobileProviderLayout.checkoutCount, 1)
+    await captureViewport(purchaseStateCaptures, 'purchase-provider-selector-mobile.png')
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    await send('Page.navigate', {
+      url: origin + '/catalog?template=purchased-gift&scenario=yape-direct&locale=es&theme=dark',
+    })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
+      'the Yape purchase offer',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('#inline-template-checkout .yape-checkout button:not(:disabled)'))",
+        ),
+      'the inline Yape action',
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('#individual-license .experience-inline-checkout').length",
+      ),
+      1,
+    )
+    assert.equal(
+      await evaluate("document.querySelectorAll('#individual-license .yape-checkout').length"),
+      1,
+    )
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#individual-license .experience-purchase-total')?.textContent.includes('10.00')",
+      ),
+      true,
+      'the confirmed total remains visible in the purchase card',
+    )
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
+    await captureViewport(purchaseStateCaptures, 'purchase-review-yape-dark-mobile.png')
 
     const captureInlineCulqiState = async (filename) => {
-      if (!purchaseStateCaptures) return
-      const clip = await evaluate(`(() => {
-        const { x, top, width, height } = document.querySelector('.experience-purchase-callout').getBoundingClientRect()
-        return { x, y: top + scrollY, width, height, scale: 1 }
-      })()`)
-      const { data } = await send('Page.captureScreenshot', {
-        format: 'png',
-        captureBeyondViewport: true,
-        clip,
-      })
-      await writeFile(join(purchaseStateCaptures, filename), Buffer.from(data, 'base64'))
+      await captureViewport(purchaseStateCaptures, filename)
     }
     const verifyInlineCulqiAtWidth = async (width) => {
       await send('Emulation.setDeviceMetricsOverride', {
@@ -1414,7 +2171,6 @@ test(
         () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
         'Culqi inline offer at ' + width,
       )
-      await evaluate("document.querySelector('.experience-purchase-callout button').click()")
       await waitFor(
         () => evaluate("Boolean(document.querySelector('#inline-template-checkout select'))"),
         'Culqi provider selector at ' + width,
@@ -1423,11 +2179,11 @@ test(
         await evaluate(
           "document.querySelector('#individual-license-title')?.textContent.trim() || ''",
         ),
-        /configura tu compra/i,
+        /completa tu regalo/i,
       )
       assert.equal(
         await evaluate(
-          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+          "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout').length",
         ),
         0,
       )
@@ -1459,7 +2215,7 @@ test(
       const responsiveLayout = await evaluate(`(() => ({
         viewport: document.documentElement.clientWidth,
         document: document.documentElement.scrollWidth,
-        callout: document.querySelector('.experience-purchase-callout').getBoundingClientRect().height,
+        callout: document.querySelector('#individual-license').getBoundingClientRect().height,
         selector: document.querySelector('#inline-template-checkout select')?.getBoundingClientRect().right,
       }))()`)
       assert.ok(responsiveLayout.document <= responsiveLayout.viewport)
@@ -1499,7 +2255,6 @@ test(
       () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
       'Culqi uncertain-result offer',
     )
-    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#inline-template-checkout select'))"),
       'Culqi provider selector before submission',
@@ -1523,6 +2278,11 @@ test(
     )
     await captureInlineCulqiState('culqi-result-uncertain-1280px.png')
 
+    await evaluate(`(() => {
+      sessionStorage.removeItem('manage-template.template-payment.91.91');
+      sessionStorage.removeItem('manage-template.hosted.91.template.91');
+      sessionStorage.removeItem('manage-template.yape.91.template.91');
+    })()`)
     await send('Page.navigate', {
       url: origin + '/catalog?template=purchased-gift&scenario=hosted-failure&locale=es',
     })
@@ -1530,56 +2290,54 @@ test(
       () => evaluate("Boolean(document.querySelector('.experience-safe-payment'))"),
       'the retryable purchase offer',
     )
-    await evaluate("document.querySelector('.experience-purchase-callout button').click()")
     await waitFor(
       () =>
         evaluate(
-          "Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+          "Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready button'))",
         ),
-      'the initial inline continuation action',
+      'the review step continuation action',
     )
     await evaluate(
-      "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').click()",
+      "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').click()",
     )
     await waitFor(
       () =>
         evaluate(
-          "window.__checkoutPostCount === 1 && Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+          "window.__checkoutPostCount === 1 && Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready button'))",
         ),
       'the inline continuation action to return after a payment preparation failure',
     )
     assert.equal(
       await evaluate(
-        "document.querySelector('#inline-template-checkout').contains(document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button'))",
+        "document.querySelector('#inline-template-checkout').contains(document.querySelector('#individual-license .hosted-checkout__template-action--ready button'))",
       ),
       true,
-      'retry stays in the original callout',
+      'retry stays in the same purchase card',
     )
     assert.equal(await evaluate("document.querySelector('#individual-license').hidden"), false)
     assert.match(
       await evaluate(
         "document.querySelector('#individual-license-title')?.textContent.trim() || ''",
       ),
-      /configure your purchase|configura tu compra/i,
-      'the secondary panel describes purchase options without repeating a payment heading',
+      /complete your gift|completa tu regalo/i,
+      'the purchase card remains visible after a recoverable start error',
     )
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('#individual-license .hosted-checkout, #individual-license .yape-checkout, #individual-license .template-purchase-methods').length",
+        "document.querySelectorAll('#individual-license .experience-inline-checkout').length",
       ),
-      0,
+      1,
     )
-    await captureElement('.experience-purchase-callout', 'inline-checkout-callout-1280px.png')
     await captureElement('#individual-license', 'inline-checkout-options-1280px.png')
     await evaluate(
-      "document.querySelector('.experience-purchase-callout .hosted-checkout__template-action--ready button').click()",
+      "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').click()",
     )
     await waitFor(
       () =>
         evaluate(
-          "window.__checkoutPostCount === 2 && Boolean(document.querySelector('.experience-purchase-callout .hosted-checkout__next-step'))",
+          "window.__checkoutPostCount === 2 && Boolean(document.querySelector('#individual-license .hosted-checkout__next-step'))",
         ),
-      'payment preparation to succeed when retried in the callout',
+      'payment preparation to succeed when retried in the review step',
     )
 
     await send('Page.navigate', {
@@ -1609,10 +2367,25 @@ test(
           : scenario === 'unavailable'
             ? '.experience-offer-note'
             : '.experience-message'
-      await waitFor(
-        () => evaluate('Boolean(document.querySelector(' + JSON.stringify(selector) + '))'),
-        scenario,
-      )
+      try {
+        await waitFor(
+          () => evaluate('Boolean(document.querySelector(' + JSON.stringify(selector) + '))'),
+          scenario,
+        )
+      } catch (failure) {
+        const state = await evaluate(`(() => ({
+          path: location.href,
+          commerceText: document.querySelector('.experience-commerce')?.innerText,
+          calloutText: document.querySelector('.experience-purchase-callout')?.innerText,
+          calloutDisplay: document.querySelector('.experience-purchase-callout') ? getComputedStyle(document.querySelector('.experience-purchase-callout')).display : null,
+          cardHidden: document.querySelector('#individual-license')?.hidden ?? null,
+          busy: document.querySelector('.template-experience')?.getAttribute('aria-busy'),
+          offerNote: document.querySelector('.experience-offer-note')?.textContent.trim() || null,
+          summary: document.querySelector('.template-purchase-summary')?.innerText || null,
+          quoteRequests: window.__purchaseOfferRequests,
+        }))()`)
+        throw new Error(`${failure.message}: ${JSON.stringify(state)}`, { cause: failure })
+      }
       await waitFor(
         () =>
           evaluate(
@@ -1711,7 +2484,7 @@ test(
         label,
       )
     }
-    const assertSingleQuoteLoading = async (panelOpen, label) => {
+    const assertSingleQuoteLoading = async (_panelOpen, label) => {
       const state = await evaluate(`(() => {
         const matches = (node) => /confirm|confirmando|loading individual purchase options|cargando.*opciones de compra individual/i.test(node.textContent);
         const visible = (selector) => [...document.querySelectorAll(selector)].filter((node) => node.getClientRects().length && matches(node)).length;
@@ -1724,11 +2497,11 @@ test(
           panelMessages: visible('#individual-license [role=status]'),
         };
       })()`)
-      assert.equal(state.panelHidden, !panelOpen, label + ': panel visibility')
-      assert.equal(state.titleVisible, false, label + ': title waits for confirmed options')
+      assert.equal(state.panelHidden, false, label + ': compact card stays visible')
+      assert.equal(state.titleVisible, true, label + ': title stays visible')
       assert.equal(state.calloutMessages + state.panelMessages, 1, label + ': one loading message')
-      assert.equal(state.calloutMessages, panelOpen ? 0 : 1, label + ': loading message location')
-      assert.equal(state.panelMessages, panelOpen ? 1 : 0, label + ': loading message location')
+      assert.equal(state.calloutMessages, 0, label + ': loading message stays in the compact card')
+      assert.equal(state.panelMessages, 1, label + ': loading message stays in the compact card')
     }
 
     for (const width of [1440, 390]) {
@@ -1758,20 +2531,20 @@ test(
         if (scenario === 'currency-slow') {
           const loadingState = await evaluate(`({
             stalePrice: Boolean(document.querySelector('.experience-purchase-total')),
-            methods: Boolean(document.querySelector('.experience-payment-brands, .template-purchase-methods')),
-            status: document.querySelector('.experience-purchase-callout [role=status]')?.textContent.trim() || '',
+            methods: Boolean(document.querySelector('.experience-payment-brands, .experience-inline-checkout')),
+            status: document.querySelector('#individual-license [role=status]')?.textContent.trim() || '',
           })`)
           assert.equal(loadingState.stalePrice, false)
           assert.equal(loadingState.methods, false)
-          assert.match(loadingState.status, /confirm|verif/i)
+          assert.match(
+            loadingState.status,
+            /loading individual purchase options|cargando las opciones de compra individual/i,
+          )
           await assertSingleQuoteLoading(
             false,
             'currency change with the panel closed at ' + width + 'px',
           )
-          await captureElement(
-            '.experience-purchase-callout',
-            'currency-loading-' + width + 'px.png',
-          )
+          await captureElement('#individual-license', 'currency-loading-' + width + 'px.png')
           await waitFor(
             () => evaluate("Boolean(document.querySelector('.experience-purchase-total'))"),
             'the confirmed USD quote after the delayed response at ' + width + 'px',
@@ -1788,27 +2561,31 @@ test(
           )
         } else {
           await waitFor(
-            () =>
-              evaluate(
-                "Boolean(document.querySelector('.experience-purchase-callout [role=alert]'))",
-              ),
+            () => evaluate("Boolean(document.querySelector('#individual-license [role=alert]'))"),
             'a visible error for the failed USD quote at ' + width + 'px',
           )
           const failedState = await evaluate(`({
             stalePrice: Boolean(document.querySelector('.experience-purchase-total')),
-            methods: Boolean(document.querySelector('.experience-payment-brands, .template-purchase-methods')),
-            error: document.querySelector('.experience-purchase-callout [role=alert]')?.textContent.trim() || '',
+            methods: Boolean(document.querySelector('.experience-payment-brands, .experience-inline-checkout')),
+            error: document.querySelector('#individual-license [role=alert]')?.textContent.trim() || '',
           })`)
           assert.equal(failedState.stalePrice, false)
           assert.equal(failedState.methods, false)
-          assert.match(failedState.error, /could not|couldn’t|no pudimos|no se pudo|unavailable/i)
-          await captureElement(
-            '.experience-purchase-callout',
-            'currency-failed-' + width + 'px.png',
+          assert.match(
+            failedState.error,
+            /could not|couldn.t|no pudimos|no se pudieron|no se pudo|unavailable/i,
           )
+          await captureElement('#individual-license', 'currency-failed-' + width + 'px.png')
           const previousRequestCount = await evaluate('window.__purchaseOfferRequests.length')
+          await waitFor(
+            () =>
+              evaluate(
+                "[...document.querySelectorAll('#individual-license button')].some(button => /retry|reintentar/i.test(button.textContent) && !button.disabled)",
+              ),
+            'a retry action for the failed quote at ' + width + 'px',
+          )
           await evaluate(
-            "document.querySelector('.experience-purchase-callout [role=alert] button').click()",
+            "[...document.querySelectorAll('#individual-license button')].find(button => /retry|reintentar/i.test(button.textContent) && !button.disabled).click()",
           )
           await waitFor(
             () => evaluate(`window.__purchaseOfferRequests.length > ${previousRequestCount}`),
@@ -1823,8 +2600,8 @@ test(
               .filter((node) => node.getClientRects().length && /confirm|confirmando|loading individual purchase options|cargando.*opciones de compra individual/i.test(node.textContent))
               .length,
           })`)
-          assert.equal(retryLoadingState.panelHidden, true)
-          assert.equal(retryLoadingState.titleVisible, false)
+          assert.equal(retryLoadingState.panelHidden, false)
+          assert.equal(retryLoadingState.titleVisible, true)
           assert.equal(retryLoadingState.quoteMessages, 1)
           await waitFor(
             () =>
@@ -1856,22 +2633,22 @@ test(
           ),
         'initial PEN quote in Spanish at ' + width + 'px',
       )
-      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), true)
+      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), false)
       assert.equal(
         await evaluate(
           "Boolean(document.querySelector('#individual-license-title')?.getClientRects().length)",
         ),
-        false,
+        true,
       )
 
       let requestCount = await evaluate('window.__purchaseOfferRequests.length')
       await selectCurrency('USD')
       await waitForOfferRefresh(requestCount, 'USD', 'es', 'PEN to USD quote at ' + width + 'px')
-      await assertSingleQuoteLoading(false, 'PEN to USD with the panel closed at ' + width + 'px')
+      await assertSingleQuoteLoading(false, 'PEN to USD in the compact card at ' + width + 'px')
       if (quoteCaptureDir)
         await captureElement(
-          '.experience-purchase-callout',
-          'currency-pen-to-usd-loading-closed-' + width + 'px.png',
+          '#individual-license',
+          'currency-pen-to-usd-loading-' + width + 'px.png',
         )
       await waitFor(
         () =>
@@ -1880,23 +2657,12 @@ test(
           ),
         'confirmed USD quote at ' + width + 'px',
       )
-      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), true)
+      assert.equal(await evaluate("document.querySelector('#individual-license')?.hidden"), false)
       assert.equal(
         await evaluate(
           "Boolean(document.querySelector('#individual-license-title')?.getClientRects().length)",
         ),
-        false,
-      )
-
-      const buySelector =
-        width <= 430 ? '.experience-mobile-buy' : '.experience-purchase-callout button'
-      await evaluate('document.querySelector(' + JSON.stringify(buySelector) + ').click()')
-      await waitFor(
-        () =>
-          evaluate(
-            "Boolean(document.querySelector('#inline-template-checkout') && !document.querySelector('#individual-license')?.hidden && document.querySelector('#individual-license-title')?.textContent.includes('Configura tu compra'))",
-          ),
-        'the user opened purchase options after the USD quote at ' + width + 'px',
+        true,
       )
 
       requestCount = await evaluate('window.__purchaseOfferRequests.length')
@@ -1917,7 +2683,7 @@ test(
       )
       assert.equal(
         await evaluate("document.querySelector('#individual-license-title')?.textContent.trim()"),
-        'Configura tu compra',
+        'Completa tu regalo',
       )
 
       requestCount = await evaluate('window.__purchaseOfferRequests.length')
@@ -1940,7 +2706,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configure your purchase'",
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Complete your gift' && document.querySelector('.template-offer-extras input[type=checkbox]') !== null && document.querySelector('.experience-purchase-total')?.textContent.includes('S/')",
           ),
         'confirmed English options at ' + width + 'px',
       )
@@ -1960,7 +2726,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('.template-offer-extras input[type=checkbox]') !== null && document.querySelector('.experience-purchase-total')?.textContent.includes('S/')",
           ),
         'confirmed Spanish options at ' + width + 'px',
       )
@@ -1977,7 +2743,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('.template-offer-extras input[type=checkbox]')?.checked === true && document.querySelector('.experience-purchase-total')?.textContent.includes('12.50') && document.querySelector('.template-purchase-summary') !== null",
           ),
         'confirmed add-on options at ' + width + 'px',
       )
@@ -1994,7 +2760,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Configura tu compra'",
+            "document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('.template-offer-packages input[type=radio]:checked') !== null && document.querySelector('.experience-purchase-total')?.textContent.includes('12.50')",
           ),
         'confirmed duration options at ' + width + 'px',
       )

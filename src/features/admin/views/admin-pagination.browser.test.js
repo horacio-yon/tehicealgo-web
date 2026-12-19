@@ -360,6 +360,9 @@ test(
       mobile: false,
     })
 
+    await evaluate(
+      "document.querySelector('.p-multiselect-dropdown').scrollIntoView({ block: 'center' })",
+    )
     await click('.p-multiselect-dropdown')
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.p-multiselect-option'))"),

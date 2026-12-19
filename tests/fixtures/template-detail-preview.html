@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es" data-theme="light" data-season="default">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gift detail video preview fixture</title>
+  </head>
+  <body>
+    <div id="app" class="public-layout">
+      <main id="public-content" class="public-main">
+        <div class="public-container" id="template-detail-root"></div>
+      </main>
+    </div>
+    <script type="module">
+      import { createApp } from 'vue'
+      import { createPinia } from 'pinia'
+      import PrimeVue from 'primevue/config'
+      import ToastService from 'primevue/toastservice'
+      import ConfirmationService from 'primevue/confirmationservice'
+      import Aura from '@primeuix/themes/aura'
+      import { createMemoryHistory, createRouter } from 'vue-router'
+      import { i18n } from '@/core/i18n.js'
+      import TemplateExperienceDetail from '@/features/landing/components/TemplateExperienceDetail.vue'
+      import '@/shared/styles/app.css'
+      import '@/shared/styles/lavender-light.css'
+      import '@/layouts/public.css'
+      import 'primeicons/primeicons.css'
+
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/', component: { render: () => null } }],
+      })
+      const app = createApp(TemplateExperienceDetail, { template: window.__templatePreviewFixture })
+      app
+        .use(createPinia())
+        .use(i18n)
+        .use(PrimeVue, {
+          theme: {
+            preset: Aura,
+            options: { darkModeSelector: '[data-theme="dark"]' },
+          },
+        })
+        .use(ToastService)
+        .use(ConfirmationService)
+        .use(router)
+      await router.push('/')
+      await router.isReady()
+      app.mount('#template-detail-root')
+      window.__templateDetailPreviewReady = true
+    </script>
+  </body>
+</html>

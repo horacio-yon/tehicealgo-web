@@ -90,7 +90,7 @@ test(
     await waitFor(
       () =>
         evaluate(`(() => {
-          const plus = [...document.querySelectorAll('.pricing-card')].find(card => card.querySelector('h2')?.textContent.trim() === 'PLUS');
+          const plus = [...document.querySelectorAll('.pricing-card')].find(card => card.querySelector('h2')?.textContent.trim().toLowerCase() === 'plus');
           return Boolean(plus?.querySelector('.hosted-checkout__state-content [role=status]')) && plus?.querySelector('.yape-checkout button')?.textContent.includes('Check Yape');
         })()`),
       'the PLUS recovery state for both providers',
@@ -98,7 +98,7 @@ test(
 
     const states = await evaluate(`(() => {
       const cards = [...document.querySelectorAll('.pricing-card')];
-      const find = name => cards.find(card => card.querySelector('h2')?.textContent.trim() === name);
+      const find = name => cards.find(card => card.querySelector('h2')?.textContent.trim().toLowerCase() === name.toLowerCase());
       const plus = find('PLUS');
       const pro = find('PRO');
       return {

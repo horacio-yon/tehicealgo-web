@@ -10,11 +10,14 @@ import {
   checkoutServiceAttempt,
   checkoutServiceAttemptByIdempotencyKey,
   checkoutServiceStart,
+  checkoutServiceCreateSubscriptionQuote,
+  subscriptionQuoteAttemptPayload,
   checkoutTemplateAttempt,
   checkoutTemplateStart,
   clearCheckoutAttempt,
   clearTemplateCheckoutAttempt,
   confirmedCheckoutAttempt,
+  terminalCheckoutAttempt,
   consumeCheckoutConfirmation,
   createCheckoutIdempotencyKey,
   formatSubscriptionPaidUntil,
@@ -24,7 +27,6 @@ import {
   isYapeCheckoutAvailable,
   planPaymentAttemptMatchesSelection,
   pricingPath,
-  preselectedSubscriptionLink,
   readCheckoutAttempt,
   resolveCheckoutIdempotencyKey,
   saveCheckoutAttempt,
@@ -204,8 +206,9 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
     false,
   )
   assert.deepEqual(
-    checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123', 'purchase', null, offerVersion),
+    checkoutPayload(18, 'card', 'attempt-key', 'tkn_test_abc123', 'purchase', offerVersion),
     {
+      action: 'purchase',
       price_id: 18,
       payment_method: 'card',
       idempotency_key: 'attempt-key',
@@ -214,8 +217,9 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
     },
   )
   assert.deepEqual(
-    checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123', 'purchase', null, offerVersion),
+    checkoutPayload(18, 'yape', 'attempt-key', 'ype_test_abc123', 'purchase', offerVersion),
     {
+      action: 'purchase',
       price_id: 18,
       payment_method: 'yape',
       idempotency_key: 'attempt-key',
@@ -224,13 +228,11 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
     },
   )
   assert.throws(
-    () =>
-      checkoutPayload(18, 'yape', 'attempt-key', 'tkn_test_abc123', 'purchase', null, offerVersion),
+    () => checkoutPayload(18, 'yape', 'attempt-key', 'tkn_test_abc123', 'purchase', offerVersion),
     /test token for yape/,
   )
   assert.throws(
-    () =>
-      checkoutPayload(18, 'card', 'attempt-key', 'tkn_live_abc123', 'purchase', null, offerVersion),
+    () => checkoutPayload(18, 'card', 'attempt-key', 'tkn_live_abc123', 'purchase', offerVersion),
     /test token/,
   )
   assert.throws(
@@ -239,49 +241,62 @@ test('pricing offers only backend-enabled eligible Culqi methods and submits the
   )
 })
 
-test('checkout sends the selected subscription link only in the renewal field', () => {
-  const link = 'd75bcc0e-78bf-423d-a030-7c529600d7d4'
+test('checkout sends only the renewal action and no logical subscription identifiers', () => {
   const offerVersion = 'b'.repeat(64)
-  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew', link, offerVersion)
+  const renew = checkoutPayload(18, 'card', 'renew', 'tkn_test_a', 'renew', offerVersion)
 
   assert.equal(renew.action, 'renew')
-  assert.equal(renew.logical_subscription_id, link)
+  assert.equal(renew.logical_subscription_id, undefined)
   assert.equal(renew.upgrade_source_logical_subscription_id, undefined)
   assert.throws(
-    () => checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade', null, offerVersion),
-    /Choose/,
+    () => checkoutPayload(19, 'card', 'upgrade', 'tkn_test_b', 'upgrade', offerVersion),
+    /supported plan action/,
   )
 })
 
-test('generic subscription links select renewal for the matching plan and purchase for a new plan', () => {
-  const noLinks = { subscriptions: [] }
-  const oneLink = {
-    subscriptions: [{ plan_key: 'plus', logical_subscription_id: 'plus-one' }],
+test('account timeline options select renewals without exposing period identifiers', () => {
+  const noActivePlan = { subscriptions: [], has_conflict: false, has_future_period: false }
+  const activePlus = {
+    subscriptions: [{ plan_key: 'plus', paid_until: '2027-02-01T00:00:00Z' }],
+    has_conflict: false,
+    has_future_period: false,
   }
-  const manyLinks = {
-    subscriptions: [
-      { plan_key: 'plus', logical_subscription_id: 'plus-one' },
-      { plan_key: 'plus', logical_subscription_id: 'plus-two' },
-    ],
-  }
+  const conflicted = { subscriptions: [], has_conflict: true, has_future_period: false }
+  const future = { subscriptions: [], has_conflict: false, has_future_period: true }
 
-  assert.equal(checkoutActionForPlan('plus', noLinks), 'purchase')
-  assert.equal(checkoutActionForPlan('pro', noLinks), 'purchase')
-  assert.equal(checkoutActionForPlan('free', noLinks), null)
-  assert.equal(checkoutActionForPlan('plus', oneLink), 'renew')
-  assert.equal(checkoutActionForPlan('pro', oneLink), 'purchase')
-  assert.equal(checkoutActionForPlan('plus', manyLinks), null)
-  assert.equal(checkoutActionForPlan('plus', { ...manyLinks, conflicts: ['plus'] }), null)
+  assert.equal(checkoutActionForPlan('plus', noActivePlan), 'purchase')
+  assert.equal(checkoutActionForPlan('pro', noActivePlan), 'purchase')
+  assert.equal(checkoutActionForPlan('free', noActivePlan), null)
+  assert.equal(checkoutActionForPlan('plus', activePlus), 'renew')
+  assert.equal(checkoutActionForPlan('pro', activePlus), null)
+  assert.equal(checkoutActionForPlan('plus', conflicted), null)
+  assert.equal(checkoutActionForPlan('plus', future), null)
   assert.equal(checkoutActionForPlan('plus', null), null)
-  assert.equal(preselectedSubscriptionLink(oneLink.subscriptions, 'plus'), 'plus-one')
-  assert.equal(preselectedSubscriptionLink(manyLinks.subscriptions, 'plus'), null)
-  const multiplePeriods = [
-    { plan_key: 'plus', logical_subscription_id: 'plus-one', paid_until: '2027-01-01T00:00:00Z' },
-    { plan_key: 'plus', logical_subscription_id: 'plus-one', paid_until: '2027-02-01T00:00:00Z' },
-  ]
-  assert.equal(checkoutActionForPlan('plus', { subscriptions: multiplePeriods }), 'renew')
-  assert.equal(preselectedSubscriptionLink(multiplePeriods, 'plus'), 'plus-one')
-  assert.equal(uniquePlanSubscriptions(multiplePeriods, 'plus').length, 1)
+  assert.equal(
+    checkoutActionForPlan('pro', {
+      actions_by_plan: { pro: { operation: 'plan_change' } },
+      has_conflict: false,
+      has_future_period: false,
+    }),
+    'plan_change',
+  )
+  assert.equal(
+    checkoutActionForPlan('pro', {
+      actions_by_plan: { pro: { operation: 'immediate_upgrade' } },
+      has_conflict: false,
+      has_future_period: true,
+    }),
+    'immediate_upgrade',
+  )
+  assert.equal(
+    checkoutActionForPlan('plus', {
+      actions_by_plan: { plus: { operation: 'reactivation' } },
+      has_conflict: false,
+      has_future_period: false,
+    }),
+    'reactivation',
+  )
+  assert.equal(uniquePlanSubscriptions(activePlus.subscriptions, 'plus').length, 1)
 
   assert.equal(checkoutKeyClosureConfirmed({ closed: true, found: false, attempt: null }), true)
   assert.equal(
@@ -290,23 +305,22 @@ test('generic subscription links select renewal for the matching plan and purcha
   )
 })
 
-test('Culqi recovery requires the selected plan, price, action, provider and payment method', () => {
+test('Culqi recovery is matched to the selected plan action, provider and payment method', () => {
   const selection = {
     plan: { key: 'plus' },
     price: { id: 18 },
     action: 'renew',
-    subscriptionLink: 'plus-logical-subscription',
   }
   const attempt = {
     plan_key: 'plus',
     price_id: 18,
     action: 'renew',
-    logical_subscription_id: 'plus-logical-subscription',
     provider: 'culqi',
     payment_method: 'card',
   }
 
   assert.equal(planPaymentAttemptMatchesSelection(attempt, selection), true)
+  assert.equal(Object.hasOwn(attempt, 'logical_subscription_id'), false)
   assert.equal(
     planPaymentAttemptMatchesSelection({ ...attempt, plan_key: 'pro' }, selection),
     false,
@@ -322,13 +336,6 @@ test('Culqi recovery requires the selected plan, price, action, provider and pay
   )
   assert.equal(
     planPaymentAttemptMatchesSelection({ ...attempt, payment_method: 'yape' }, selection),
-    false,
-  )
-  assert.equal(
-    planPaymentAttemptMatchesSelection(
-      { ...attempt, logical_subscription_id: 'another-logical-subscription' },
-      selection,
-    ),
     false,
   )
 })
@@ -485,10 +492,59 @@ test('an unresolved PLUS key stays paired with PLUS when PLUS is absent, then PR
   assert.notEqual(proKey, plusAttempt.idempotency_key)
 })
 
-test('pricing treats payment as confirmed only when Laravel marks the attempt terminal and succeeded', () => {
-  assert.equal(confirmedCheckoutAttempt({ status: 'succeeded', terminal_confirmed: true }), true)
-  assert.equal(confirmedCheckoutAttempt({ status: 'succeeded', terminal_confirmed: false }), false)
-  assert.equal(confirmedCheckoutAttempt({ status: 'pending', terminal_confirmed: true }), false)
+test('pricing confirms access only after Laravel applies the subscription period', () => {
+  assert.equal(
+    confirmedCheckoutAttempt({
+      status: 'succeeded',
+      terminal_confirmed: true,
+      application_status: 'applied',
+    }),
+    true,
+  )
+  assert.equal(
+    confirmedCheckoutAttempt({
+      status: 'succeeded',
+      terminal_confirmed: true,
+      application_status: 'review_required',
+      manual_review_required: true,
+    }),
+    false,
+  )
+  assert.equal(confirmedCheckoutAttempt({ status: 'succeeded', terminal_confirmed: true }), false)
+  assert.equal(
+    confirmedCheckoutAttempt({
+      status: 'succeeded',
+      terminal_confirmed: false,
+      application_status: 'applied',
+    }),
+    false,
+  )
+  assert.equal(
+    confirmedCheckoutAttempt({
+      status: 'pending',
+      terminal_confirmed: true,
+      application_status: 'applied',
+    }),
+    false,
+  )
+  assert.equal(
+    terminalCheckoutAttempt({
+      status: 'succeeded',
+      terminal_confirmed: true,
+      application_status: 'review_required',
+      manual_review_required: true,
+    }),
+    false,
+  )
+  assert.equal(
+    terminalCheckoutAttempt({
+      status: 'succeeded',
+      terminal_confirmed: true,
+      application_status: 'applied',
+    }),
+    true,
+  )
+  assert.equal(terminalCheckoutAttempt({ status: 'failed', terminal_confirmed: true }), true)
 })
 
 test('Yape attempt recovery retains only its method, price and idempotency key', () => {
@@ -545,6 +601,8 @@ test('success notices are accepted only after Laravel confirms and only for the 
     attempt_uuid: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea',
     plan_name: 'PLUS',
     return_to: '/catalog?template=love-letter',
+    scheduled_change: false,
+    effective_starts_at: null,
   })
   assert.equal(values.size, 0)
 })
@@ -588,7 +646,6 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
     'attempt-key',
     'tkn_test_abc123',
     'purchase',
-    null,
     'a'.repeat(64),
   )
   const started = await checkoutServiceStart(body)
@@ -611,6 +668,70 @@ test('checkout API uses authenticated attempt routes and returns the Laravel res
   assert.equal(
     requests[4].url,
     '/api/v1/checkout/attempts/by-idempotency-key?idempotency_key=never-created-key',
+  )
+})
+
+test('subscription quotes keep price terms on the server and bind consent to the attempt', async (t) => {
+  const previousFetch = globalThis.fetch
+  const previousDocument = globalThis.document
+  const requests = []
+  globalThis.document = { cookie: 'XSRF-TOKEN=csrf-token' }
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    if (String(url).includes('/sanctum/csrf-cookie')) return new Response(null, { status: 204 })
+    return new Response(
+      JSON.stringify({ data: { quote_id: 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea' } }),
+      {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    )
+  }
+  t.after(() => {
+    globalThis.fetch = previousFetch
+    globalThis.document = previousDocument
+  })
+
+  const quote = await checkoutServiceCreateSubscriptionQuote({
+    priceId: 18,
+    paymentMethod: 'card',
+    action: 'plan_change',
+    offerVersion,
+  })
+  assert.equal(quote.data.quote_id, 'e63d8ca4-20b6-4a14-8738-3cb57c98d5ea')
+  const request = requests.find((entry) => String(entry.url).includes('/subscription-quotes'))
+  assert.deepEqual(JSON.parse(request.options.body), {
+    price_id: 18,
+    payment_method: 'card',
+    action: 'plan_change',
+    offer_version: offerVersion,
+  })
+  assert.equal('amount_minor' in JSON.parse(request.options.body), false)
+  assert.deepEqual(
+    subscriptionQuoteAttemptPayload({
+      quoteId: quote.data.quote_id,
+      idempotencyKey: 'stage2-key',
+      sourceId: 'tkn_test_example',
+      consent: true,
+    }),
+    {
+      quote_id: quote.data.quote_id,
+      idempotency_key: 'stage2-key',
+      source_id: 'tkn_test_example',
+      consent_to_deferred_change: true,
+    },
+  )
+  assert.deepEqual(
+    subscriptionQuoteAttemptPayload({
+      quoteId: quote.data.quote_id,
+      idempotencyKey: 'stage3-key',
+      immediateUpgradeConsent: true,
+    }),
+    {
+      quote_id: quote.data.quote_id,
+      idempotency_key: 'stage3-key',
+      consent_to_immediate_upgrade: true,
+    },
   )
 })
 
@@ -943,7 +1064,14 @@ test('template and editor entry points return to their original internal screens
     'utf8',
   )
 
-  assert.match(detail, /pricingPath\(`\/catalog\?template=/)
+  assert.match(
+    detail,
+    /function signInForPurchase\(\) \{\s*router\.push\(\{ path: '\/login', query: \{ redirect: returnPath\.value \} \}\)/,
+  )
+  assert.match(
+    detail,
+    /const returnPath = computed\(\(\) => `\/catalog\?template=\$\{encodeURIComponent\(props\.template\.slug\)\}`\)/,
+  )
   assert.match(editor, /pricingPath\(`\/editor\/projects\/\$\{route\.params\.id\}`\)/)
   assert.match(guestEditor, /pricingPath\(`\/guest\/projects\/\$\{route\.params\.id\}`\)/)
   assert.match(catalog, /route\.query\.template/)
@@ -975,21 +1103,24 @@ test('pricing requires server-selected renewal actions and closes an absent key 
   )
   const template = view.slice(view.indexOf('<template>'), view.lastIndexOf('</template>'))
 
-  assert.match(template, /pricingAction\(plan\) === 'purchase'/)
-  assert.match(template, /pricingAction\(plan\) === 'renew'/)
+  assert.match(template, /isCardCheckoutAvailable\(price\) && pricingAction\(plan\)/)
+  assert.match(template, /pricingActionLabel\(plan\)/)
+  assert.match(template, /requires_deferred_change_consent/)
+  assert.match(view, /checkoutServiceCreateSubscriptionQuote/)
+  assert.match(view, /subscriptionQuoteAttemptPayload/)
   assert.doesNotMatch(template, /upgrade_platinum|renew_gold|Gold|Platinum/)
   assert.doesNotMatch(template, /v-if="isCardCheckoutAvailable\(price\)"/)
-  assert.match(template, /selectedPurchase\.subscriptionLink/)
-  assert.match(
+  assert.doesNotMatch(template, /selectedPurchase\.subscriptionLink|logical_subscription_id/)
+  assert.doesNotMatch(
     view.slice(
       view.indexOf('async function openCardForm('),
       view.indexOf('\nasync function retrySameAttempt'),
     ),
-    /selectedPurchase\.value\.action === 'renew' && !selectedPurchase\.value\.subscriptionLink/,
+    /subscriptionLink|logical_subscription_id/,
   )
   assert.match(action, /subscriptionOptionsState\.value !== 'ready'\) return null/)
   assert.match(startPayment, /await loadSubscriptionOptions\(\)/)
-  assert.match(startPayment, /preselectedSubscriptionLink\(subscriptions\.value, plan\.key\)/)
+  assert.doesNotMatch(startPayment, /subscriptionLink|preselectedSubscriptionLink/)
   assert.ok(
     startPayment.indexOf('await loadSubscriptionOptions()') <
       startPayment.indexOf('checkoutActionForPlan('),

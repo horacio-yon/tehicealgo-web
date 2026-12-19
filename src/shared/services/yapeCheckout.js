@@ -1,4 +1,5 @@
 import { api } from '@/core/api.js'
+import { confirmedCheckoutAttempt } from './checkout.js'
 import { hostedAttempt, hostedAttemptByIdempotencyKey } from './hostedCheckout.js'
 import { planCheckoutStorageKey } from './planCheckoutRecovery.js'
 
@@ -40,7 +41,7 @@ export function isConfirmedYapeAttempt(product, attempt) {
     attempt?.status === 'succeeded' &&
     (product === 'template'
       ? attempt.purchase_confirmed === true
-      : attempt.terminal_confirmed === true)
+      : confirmedCheckoutAttempt(attempt))
   )
 }
 
@@ -74,7 +75,9 @@ export function startYapeAttempt({
   offerVersion,
   selectedAddonProductIds = [],
   action = 'purchase',
-  subscriptionLink = null,
+  quoteId = null,
+  consentToDeferredChange = false,
+  consentToImmediateUpgrade = false,
   purchaseKind = 'template',
   projectId = null,
 }) {
@@ -90,8 +93,13 @@ export function startYapeAttempt({
   )
     throw new TypeError('A valid Yape payment request is required.')
 
-  if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
+  if (
+    (product !== 'pass' || !quoteId) &&
+    (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
+  )
     throw new TypeError('A current offer confirmation is required.')
+  if (product === 'pass' && quoteId !== null && !/^[0-9a-f-]{36}$/i.test(quoteId))
+    throw new TypeError('A valid subscription quote is required.')
   if (
     product === 'template' &&
     (!Array.isArray(selectedAddonProductIds) ||
@@ -116,19 +124,25 @@ export function startYapeAttempt({
   )
     throw new TypeError('A valid template is required.')
 
-  if (
-    product === 'pass' &&
-    (!['purchase', 'renew'].includes(action) || (action === 'renew' && !subscriptionLink))
-  )
-    throw new TypeError('Choose a subscription to renew.')
+  if (product === 'pass' && !quoteId && !['purchase', 'renew'].includes(action))
+    throw new TypeError('Choose a supported plan action.')
 
-  const body = {
-    [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
-    idempotency_key: key,
-    payment_method: 'yape',
-    source_id: sourceId,
-    offer_version: offerVersion,
-  }
+  const body =
+    product === 'pass' && quoteId
+      ? {
+          quote_id: quoteId,
+          idempotency_key: key,
+          source_id: sourceId,
+          ...(consentToDeferredChange ? { consent_to_deferred_change: true } : {}),
+          ...(consentToImmediateUpgrade ? { consent_to_immediate_upgrade: true } : {}),
+        }
+      : {
+          [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
+          idempotency_key: key,
+          payment_method: 'yape',
+          source_id: sourceId,
+          offer_version: offerVersion,
+        }
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
   if (product === 'template' && purchaseKind === 'addon') {
@@ -136,9 +150,8 @@ export function startYapeAttempt({
     body.project_id = Number(projectId)
   }
 
-  if (product === 'pass') {
+  if (product === 'pass' && !quoteId) {
     body.action = action
-    if (action === 'renew') body.logical_subscription_id = subscriptionLink
   }
 
   return api(

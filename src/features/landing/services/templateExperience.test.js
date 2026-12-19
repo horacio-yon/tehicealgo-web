@@ -86,14 +86,21 @@ test('template-native capabilities remain available without public plans', () =>
   assert.deepEqual(sections.planBenefits, [])
 })
 
-test('the gift detail links to pricing without rendering an inline comparison', async () => {
+test('gift detail keeps purchase navigation on the selected template without an inline comparison', async () => {
   const component = await readFile(
     new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
     'utf8',
   )
 
   assert.doesNotMatch(component, /plan-picker|plan-benefits-section/)
-  assert.match(component, /router.push\(pricingPath\(/)
+  assert.match(
+    component,
+    /const returnPath = computed\(\(\) => `\/catalog\?template=\$\{encodeURIComponent\(props\.template\.slug\)\}`\)/,
+  )
+  assert.match(
+    component,
+    /function signInForPurchase\(\) \{\s*router\.push\(\{ path: '\/login', query: \{ redirect: returnPath\.value \} \}\)/,
+  )
 })
 
 test('changing the selected plan changes plan benefits without changing template capabilities', () => {
@@ -158,7 +165,8 @@ test('individual template checkout uses backend offers and restores an owned att
   assert.match(component, /readTemplateCheckoutAttempt\(context\.userId, context\.templateId\)/)
   assert.match(component, /purchaseAttempt\?\.purchase_confirmed|purchase_confirmed === true/)
   assert.match(component, /\/dashboard\/purchases/)
-  assert.match(component, /purchaseState === 'expired'/)
+  assert.match(component, /attempt\.status === 'expired' && attempt\.terminal_confirmed === true/)
+  assert.match(component, /purchaseState\.value = 'expired'/)
   assert.match(component, /onBeforeUnmount\(/)
   assert.doesNotMatch(component, /sessionStorage.*source_id|safeRecord.*source_id/s)
 })
@@ -239,8 +247,8 @@ test('a stale card offer requires confirmation again and a current QR offer open
         'const PurchasedGiftIllustration = { render: () => null }',
       )
       .replace(
-        /^import Button from 'primevue\/button'\r?\nimport Card from 'primevue\/card'\r?\nimport Message from 'primevue\/message'\r?\nimport Tag from 'primevue\/tag'/m,
-        "import { Button, Card, Message, Tag } from '../../../../tests/vue-component-stubs.js'",
+        /^import Button from 'primevue\/button'\r?\nimport Message from 'primevue\/message'\r?\nimport Tag from 'primevue\/tag'/m,
+        "import { Button, Message, Tag } from '../../../../tests/vue-component-stubs.js'",
       )
       .replace("import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''", "'pk_test_component_test'")
     assert.doesNotMatch(componentSource, /primevue\/(?:button|card|message|select|tag)/)
@@ -351,7 +359,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
               purchase_offers: [
                 {
                   template_price_id: 9,
-                  offer_version: 'a'.repeat(64),
+                  offer_version: (cardOfferChanged ? 'c' : 'a').repeat(64),
                   base_amount_minor: 1000,
                   amount_minor: 1000 + selectedExtrasAmount,
                   currency: 'PEN',
@@ -369,7 +377,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
             purchase_offers: [
               {
                 template_price_id: 9,
-                offer_version: 'a'.repeat(64),
+                offer_version: (cardOfferChanged ? 'c' : 'a').repeat(64),
                 base_amount_minor: 1000,
                 amount_minor: 1000 + selectedExtrasAmount,
                 currency: 'PEN',
@@ -657,6 +665,22 @@ test('a stale card offer requires confirmation again and a current QR offer open
       allNodes().filter((node) => node.props?.['data-hosted-checkout'] === 'true')
     const yapeCheckoutButtons = () =>
       allNodes().filter((node) => node.props?.['data-yape-checkout'] === 'true')
+    const selectPaymentMethod = async (key) => {
+      const selector = allNodes().find(
+        (node) =>
+          node.type === 'select' && node.props['aria-label'] === i18n.global.t('Payment provider'),
+      )
+      assert.ok(selector, 'the backend payment methods expose a provider selector')
+      const update = selector.props['onUpdate:modelValue'] || selector.props.onChange
+      assert.equal(
+        typeof update,
+        'function',
+        'the provider selector has a Vue model update handler',
+      )
+      if (selector.props['onUpdate:modelValue']) update(key)
+      else update({ target: { value: key } })
+      await nextTick()
+    }
     const retryButton = () =>
       allNodes().find(
         (node) => node.type === 'button' && node.props['data-label'] === i18n.global.t('Try again'),
@@ -684,6 +708,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
       'Yape checkout is unavailable while options are missing',
     )
 
+    inlineCulqiScenario = true
     retry.props.onClick({ preventDefault() {} })
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
@@ -707,26 +732,24 @@ test('a stale card offer requires confirmation again and a current QR offer open
     )
 
     retry.props.onClick({ preventDefault() {} })
-    let qrButton
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
-      qrButton = allNodes().find(
-        (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+      const providerSelector = allNodes().find(
+        (node) =>
+          node.type === 'select' && node.props['aria-label'] === i18n.global.t('Payment provider'),
       )
-      if (qrButton) break
+      if (providerSelector && purchaseOfferSelections.length === 2) break
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
+    await selectPaymentMethod('culqi-qr')
+    const qrButton = allNodes().find(
+      (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+    )
     assert.ok(qrButton, 'the backend offer renders its QR checkout action')
-    assert.equal(hostedCheckoutButtons().length, 2)
-    assert.equal(
-      hostedCheckoutButtons().every((node) => node.props.disabled === false),
-      true,
-    )
-    assert.equal(yapeCheckoutButtons().length, 2)
-    assert.equal(
-      yapeCheckoutButtons().every((node) => node.props.disabled === false),
-      true,
-    )
+    assert.equal(checkoutMethodCount('qr'), 1)
+    assert.equal(checkoutMethodCount('card'), 0)
+    assert.equal(hostedCheckoutButtons().length, 0, 'the offer exposes Culqi QR only')
+    assert.equal(yapeCheckoutButtons().length, 0, 'the offer does not expose Yape')
 
     const durationRadioAt = (index) =>
       allNodes().filter(
@@ -842,6 +865,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
     )
     assert.match(String(totalWithExtra?.text), /12[,.]00/)
 
+    await selectPaymentMethod('culqi-card')
     const cardButton = allNodes().find(
       (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-credit-card',
     )
@@ -859,6 +883,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
     assert.deepEqual(checkoutRequests, [])
     assert.ok(hasConflict(), 'the buyer sees the confirmation message without opening Culqi')
 
+    await selectPaymentMethod('culqi-qr')
     const currentQrButton = allNodes().find(
       (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
     )
@@ -910,37 +935,39 @@ test('a stale card offer requires confirmation again and a current QR offer open
     )
     assert.equal(
       checkoutMethodCount('card'),
-      1,
-      'a succeeded status without purchase confirmation keeps card available',
+      0,
+      'the pending state does not render a card action alongside the active QR attempt',
     )
+    const pendingQrAction = allNodes().find(
+      (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-qrcode',
+    )
+    assert.ok(pendingQrAction, 'the active QR attempt remains visible')
+    assert.equal(pendingQrAction.props.disabled, true, 'pending attempt cannot be started again')
     assert.ok(
-      allNodes().some(
-        (node) =>
-          node.type === 'button' &&
-          node.props['data-icon'] === 'pi pi-shopping-cart' &&
-          node.props['data-label'] === i18n.global.t('gift.detail.buy') &&
-          typeof node.props.onClick === 'function',
-      ),
-      'the hero purchase action remains available to scroll to checkout until Laravel confirms access',
+      allNodes().some((node) => node.props?.id === 'inline-template-checkout'),
+      'the active checkout remains visible until Laravel confirms access',
     )
-    const orderExpiryLabel = i18n.global.t('Order expires')
+    const sameQrPaymentLabel = i18n.global.t('Open the same QR payment')
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
-      if (
-        allNodes().some(
-          (node) => node.type === 'span' && String(node.text).includes(orderExpiryLabel),
-        )
-      )
-        break
+      if (allNodes().some((node) => node.props?.['data-label'] === sameQrPaymentLabel)) break
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     assert.ok(
-      allNodes().some(
-        (node) => node.type === 'span' && String(node.text).includes(orderExpiryLabel),
-      ),
-      'the unconfirmed status remains pending after the first status check',
+      allNodes().some((node) => node.props?.['data-label'] === sameQrPaymentLabel),
+      'the unconfirmed QR status keeps an action to reopen the same payment',
     )
 
+    const reopenSameQr = allNodes().find(
+      (node) => node.type === 'button' && node.props['data-label'] === sameQrPaymentLabel,
+    )
+    assert.ok(reopenSameQr, 'the pending attempt exposes its same-order recovery action')
+    reopenSameQr.props.onClick({ preventDefault() {} })
+    for (let turn = 0; turn < 30 && checkoutOpens < 2; turn++) {
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    assert.equal(checkoutOpens, 2, 'reopening uses the existing QR order')
     checkoutInstance.culqi()
     for (let turn = 0; turn < 30 && checkoutStatusReads < 2; turn++) {
       await nextTick()
@@ -988,6 +1015,19 @@ test('a stale card offer requires confirmation again and a current QR offer open
     rejectAsAlreadyPurchased = true
     root = { children: [] }
     mountComponent()
+    for (let turn = 0; turn < 30; turn++) {
+      await nextTick()
+      if (
+        allNodes().some(
+          (node) =>
+            node.type === 'select' &&
+            node.props['aria-label'] === i18n.global.t('Payment provider'),
+        )
+      )
+        break
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await selectPaymentMethod('culqi-qr')
     let restoredQrButton
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
@@ -1043,25 +1083,13 @@ test('a stale card offer requires confirmation again and a current QR offer open
             node.props['data-label'],
           ),
       )
-    let openPaymentButton
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
-      openPaymentButton = allNodes().find(
-        (node) =>
-          node.type === 'button' &&
-          node.props['data-icon'] === 'pi pi-shopping-cart' &&
-          node.props['data-label'] === i18n.global.t('gift.detail.buy'),
-      )
-      if (openPaymentButton && inlineCardButton()) break
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    }
-    assert.ok(openPaymentButton, 'the inline checkout entry point is available')
-    openPaymentButton.props.onClick({ preventDefault() {} })
-    for (let turn = 0; turn < 30 && !paymentProviderSelector(); turn++) {
-      await nextTick()
+      if (paymentProviderSelector()) break
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     assert.ok(paymentProviderSelector(), 'the inline checkout exposes its provider selector')
+    await selectPaymentMethod('culqi-card')
     assert.ok(inlineCardButton(), 'the inline card action is available')
 
     checkoutOpenFails = true

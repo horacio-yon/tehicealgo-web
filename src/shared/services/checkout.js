@@ -65,18 +65,15 @@ export function formatSubscriptionPaidUntil(value, language = 'es') {
 export function uniquePlanSubscriptions(subscriptions, planKey) {
   if (!Array.isArray(subscriptions) || typeof planKey !== 'string') return []
 
-  const matching = new Map()
-  subscriptions.forEach((subscription, index) => {
+  let current = null
+  subscriptions.forEach((subscription) => {
     if (subscription?.plan_key !== planKey) return
-    const id = subscription.logical_subscription_id
-    const key = typeof id === 'string' && id ? id : `missing-id-${index}`
-    const current = matching.get(key)
     const currentEnd = Date.parse(current?.paid_until || '') || 0
     const candidateEnd = Date.parse(subscription.paid_until || '') || 0
-    if (!current || candidateEnd > currentEnd) matching.set(key, subscription)
+    if (!current || candidateEnd > currentEnd) current = subscription
   })
 
-  return [...matching.values()]
+  return current ? [current] : []
 }
 
 export function checkoutPayload(
@@ -85,7 +82,6 @@ export function checkoutPayload(
   idempotencyKey,
   sourceId,
   action = 'purchase',
-  subscriptionLink = null,
   offerVersion = null,
 ) {
   if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
@@ -106,15 +102,14 @@ export function checkoutPayload(
     throw new TypeError(`A valid Culqi test token for ${method} is required.`)
   }
 
-  if (!['purchase', 'renew'].includes(action) || (action === 'renew' && !subscriptionLink)) {
-    throw new TypeError('Choose a subscription to renew.')
-  }
+  if (!['purchase', 'renew'].includes(action))
+    throw new TypeError('Choose a supported plan action.')
   if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion)) {
     throw new TypeError('A current plan offer confirmation is required.')
   }
 
   return {
-    ...(action === 'renew' ? { action, logical_subscription_id: subscriptionLink } : {}),
+    action,
     price_id: Number(priceId),
     payment_method: method,
     idempotency_key: idempotencyKey,
@@ -125,6 +120,65 @@ export function checkoutPayload(
 
 export function checkoutSubscriptionOptions() {
   return api('/api/v1/checkout/subscription-options')
+}
+
+const subscriptionOperations = new Set([
+  'activation',
+  'reactivation',
+  'renewal',
+  'plan_change',
+  'immediate_upgrade',
+])
+
+export function checkoutServiceCreateSubscriptionQuote({
+  priceId,
+  paymentMethod,
+  action,
+  offerVersion,
+}) {
+  if (!Number.isSafeInteger(Number(priceId)) || Number(priceId) < 1)
+    throw new TypeError('A valid catalog price is required.')
+  if (!['card', 'yape', 'paypal'].includes(paymentMethod))
+    throw new TypeError('Choose a supported payment method.')
+  if (!subscriptionOperations.has(action)) throw new TypeError('Choose a supported plan action.')
+  if (typeof offerVersion !== 'string' || !/^[a-f0-9]{64}$/.test(offerVersion))
+    throw new TypeError('A current plan offer confirmation is required.')
+
+  return api('/api/v1/checkout/subscription-quotes', {
+    method: 'POST',
+    body: {
+      price_id: Number(priceId),
+      payment_method: paymentMethod,
+      action,
+      offer_version: offerVersion,
+    },
+  })
+}
+
+export function subscriptionQuoteAttemptPayload({
+  quoteId,
+  idempotencyKey,
+  sourceId,
+  consent,
+  immediateUpgradeConsent,
+}) {
+  if (typeof quoteId !== 'string' || !/^[0-9a-f-]{36}$/i.test(quoteId))
+    throw new TypeError('A valid subscription quote is required.')
+  if (
+    typeof idempotencyKey !== 'string' ||
+    idempotencyKey.length < 1 ||
+    idempotencyKey.length > 128
+  ) {
+    throw new TypeError('A valid payment idempotency key is required.')
+  }
+
+  return {
+    quote_id: quoteId,
+    idempotency_key: idempotencyKey,
+    ...(typeof sourceId === 'string' && sourceId ? { source_id: sourceId } : {}),
+    ...(consent === true ? { consent_to_deferred_change: true } : {}),
+    ...(immediateUpgradeConsent === true ? { consent_to_immediate_upgrade: true } : {}),
+  }
 }
 
 export function checkoutServiceCloseIdempotencyKey(idempotencyKey) {
@@ -147,20 +201,23 @@ export function checkoutKeyClosureConfirmed(result) {
 }
 
 export function checkoutActionForPlan(planKey, options) {
-  if (!Array.isArray(options?.subscriptions) || !planKey || planKey === 'free') return null
+  if (!options || typeof options !== 'object' || !planKey || planKey === 'free') return null
+  if (options.has_conflict === true) return null
   if (Array.isArray(options?.conflicts) && options.conflicts.includes(planKey)) return null
+  if (options.actions_by_plan && typeof options.actions_by_plan === 'object') {
+    const action = options.actions_by_plan[planKey]?.operation
+    if (!subscriptionOperations.has(action)) return null
+    return options.has_future_period === true && action !== 'immediate_upgrade' ? null : action
+  }
+  if (options.has_future_period === true) return null
+  if (!Array.isArray(options?.subscriptions)) return null
 
   const matching = uniquePlanSubscriptions(options.subscriptions, planKey)
-  const ids = matching.map((subscription) => subscription?.logical_subscription_id)
-  const logicalIds = new Set(ids)
-  if (ids.some((id) => typeof id !== 'string' || !id) || logicalIds.size > 1) return null
+  if (matching.length > 1) return null
+  if (matching.length) return 'renew'
+  if (options.subscriptions.length > 0) return null
 
-  return matching.length ? 'renew' : 'purchase'
-}
-
-export function preselectedSubscriptionLink(subscriptions, planKey) {
-  const matching = uniquePlanSubscriptions(subscriptions, planKey)
-  return matching.length === 1 ? matching[0]?.logical_subscription_id || null : null
+  return 'purchase'
 }
 
 export function checkoutServiceStart(payload) {
@@ -360,11 +417,21 @@ export function clearTemplateCheckoutAttempt(userId, templateId, storage = sessi
 }
 
 export function confirmedCheckoutAttempt(attempt) {
-  return attempt?.status === 'succeeded' && attempt?.terminal_confirmed === true
+  return (
+    attempt?.status === 'succeeded' &&
+    attempt?.terminal_confirmed === true &&
+    attempt?.application_status === 'applied' &&
+    attempt?.manual_review_required !== true
+  )
 }
 
 export function terminalCheckoutAttempt(attempt) {
-  return attempt?.terminal_confirmed === true && ['succeeded', 'failed'].includes(attempt?.status)
+  return (
+    confirmedCheckoutAttempt(attempt) ||
+    (attempt?.status === 'failed' &&
+      attempt?.terminal_confirmed === true &&
+      attempt?.requires_reconciliation !== true)
+  )
 }
 
 export function createCheckoutIdempotencyKey(
@@ -402,11 +469,11 @@ export function checkoutPurchaseForAttempt(prices, attempt) {
 
   return {
     ...purchase,
-    action: ['purchase', 'renew', 'upgrade'].includes(attempt?.action)
+    action: ['purchase', 'renew', 'upgrade', ...subscriptionOperations].includes(attempt?.action)
       ? attempt.action
       : 'purchase',
-    subscriptionLink:
-      typeof attempt?.logical_subscription_id === 'string' ? attempt.logical_subscription_id : null,
+    consent_to_deferred_change: attempt?.consent_to_deferred_change === true,
+    consent_to_immediate_upgrade: attempt?.consent_to_immediate_upgrade === true,
   }
 }
 
@@ -419,8 +486,7 @@ export function planPaymentAttemptMatchesSelection(attempt, selection) {
     Number(attempt.price_id) === Number(selection.price.id) &&
     (attempt.action || 'purchase') === expectedAction &&
     attempt.provider === (selection.provider || 'culqi') &&
-    attempt.payment_method === (selection.paymentMethod || 'card') &&
-    (expectedAction !== 'renew' || attempt.logical_subscription_id === selection.subscriptionLink)
+    attempt.payment_method === (selection.paymentMethod || 'card')
   )
 }
 
@@ -443,7 +509,11 @@ export function readCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
     )
       return null
     if (value.attempt_uuid !== null && typeof value.attempt_uuid !== 'string') return null
-    if (value.action !== undefined && !['purchase', 'renew', 'upgrade'].includes(value.action))
+    if (value.quote_id !== undefined && !/^[0-9a-f-]{36}$/i.test(value.quote_id)) return null
+    if (
+      value.action !== undefined &&
+      !['purchase', 'renew', 'upgrade', ...subscriptionOperations].includes(value.action)
+    )
       return null
     if (
       value.plan_key !== undefined &&
@@ -453,12 +523,6 @@ export function readCheckoutAttempt(userId, storage = sessionStorageOrNull()) {
     if (
       value.provider !== undefined &&
       !['culqi', 'mercadopago', 'paypal'].includes(value.provider)
-    )
-      return null
-    if (
-      value.logical_subscription_id !== undefined &&
-      (typeof value.logical_subscription_id !== 'string' ||
-        value.logical_subscription_id.length > 64)
     )
       return null
     return value
@@ -476,18 +540,21 @@ export function saveCheckoutAttempt(userId, attempt, storage = sessionStorageOrN
       : 'card',
     idempotency_key: attempt.idempotency_key,
     attempt_uuid: attempt.attempt_uuid || null,
+    ...(typeof attempt.quote_id === 'string' && /^[0-9a-f-]{36}$/i.test(attempt.quote_id)
+      ? { quote_id: attempt.quote_id }
+      : {}),
+    ...(attempt.consent_to_deferred_change === true ? { consent_to_deferred_change: true } : {}),
+    ...(attempt.consent_to_immediate_upgrade === true
+      ? { consent_to_immediate_upgrade: true }
+      : {}),
     ...(typeof attempt.plan_key === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(attempt.plan_key)
       ? { plan_key: attempt.plan_key }
       : {}),
-    ...(['purchase', 'renew', 'upgrade'].includes(attempt.action)
+    ...(['purchase', 'renew', 'upgrade', ...subscriptionOperations].includes(attempt.action)
       ? { action: attempt.action }
       : {}),
     ...(['culqi', 'mercadopago', 'paypal'].includes(attempt.provider)
       ? { provider: attempt.provider }
-      : {}),
-    ...(typeof attempt.logical_subscription_id === 'string' &&
-    attempt.logical_subscription_id.length <= 64
-      ? { logical_subscription_id: attempt.logical_subscription_id }
       : {}),
   }
   try {
@@ -552,7 +619,7 @@ export function pricingPath(returnTo) {
 }
 
 export function saveCheckoutConfirmation(
-  { attemptUuid, planName, returnTo },
+  { attemptUuid, planName, returnTo, scheduledChange = false, effectiveStartsAt = null },
   storage = sessionStorageOrNull(),
 ) {
   const safeReturnPath = allowedCheckoutReturnPath(returnTo)
@@ -562,6 +629,11 @@ export function saveCheckoutConfirmation(
     attempt_uuid: attemptUuid,
     plan_name: typeof planName === 'string' ? planName : '',
     return_to: safeReturnPath,
+    scheduled_change: scheduledChange === true,
+    effective_starts_at:
+      typeof effectiveStartsAt === 'string' && !Number.isNaN(Date.parse(effectiveStartsAt))
+        ? effectiveStartsAt
+        : null,
   }
   memoryConfirmation = confirmation
   try {
@@ -588,5 +660,15 @@ export function consumeCheckoutConfirmation(path, storage = sessionStorageOrNull
   } catch {
     // The notice is consumed in memory even when storage is unavailable.
   }
-  return confirmation
+  return {
+    attempt_uuid: confirmation.attempt_uuid,
+    plan_name: confirmation.plan_name,
+    return_to: confirmation.return_to,
+    scheduled_change: confirmation.scheduled_change === true,
+    effective_starts_at:
+      typeof confirmation.effective_starts_at === 'string' &&
+      !Number.isNaN(Date.parse(confirmation.effective_starts_at))
+        ? confirmation.effective_starts_at
+        : null,
+  }
 }

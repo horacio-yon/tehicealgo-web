@@ -10,10 +10,13 @@ import { catalogService } from '@/shared/services/catalog.js'
 import { isCardCheckoutAvailable } from '@/shared/services/checkout.js'
 import { hostedOption } from '@/shared/services/hostedCheckout.js'
 import { yapeOption } from '@/shared/services/yapeCheckout.js'
+import { api } from '@/core/api.js'
 
 const workspace = useWorkspaceStore()
 const { t, locale } = useLocale()
 const checkoutStatus = ref('unknown')
+const subscription = ref(null)
+const subscriptionLoadFailed = ref(false)
 const date = (value) => {
   const instant = new Date(value)
   if (Number.isNaN(instant.getTime())) return ''
@@ -30,7 +33,17 @@ const date = (value) => {
   }).format(instant)
 }
 
+async function loadSubscription() {
+  try {
+    const response = await api('/api/v1/account/subscription')
+    subscription.value = response?.data || null
+  } catch {
+    subscriptionLoadFailed.value = true
+  }
+}
+
 onMounted(async () => {
+  void loadSubscription()
   try {
     const availability = await catalogService.planAvailability()
     if (availability?.available !== true) {
@@ -75,15 +88,54 @@ onMounted(async () => {
           <h2>{{ t('plan.' + workspace.overview.profile.plan) }}</h2>
           <Tag
             :value="
-              t(workspace.overview.profile.plan === 'guest' ? 'No active subscription' : 'Active')
+              t(workspace.overview.profile.plan === 'free' ? 'No active subscription' : 'Active')
             "
-            :severity="workspace.overview.profile.plan === 'guest' ? 'secondary' : 'success'"
+            :severity="workspace.overview.profile.plan === 'free' ? 'secondary' : 'success'"
           />
         </div>
         <p>{{ t('plan.description.' + workspace.overview.profile.plan) }}</p>
         <p v-if="workspace.overview.profile.plan_ends_at" class="muted">
           {{ t('Access until') }} {{ date(workspace.overview.profile.plan_ends_at) }}
         </p>
+        <Message
+          v-if="subscriptionLoadFailed"
+          class="subscription-message"
+          severity="warn"
+          :closable="false"
+        >
+          {{ t('We could not load the latest subscription schedule. Refresh to check again.') }}
+        </Message>
+        <section
+          v-if="subscription?.future_change"
+          class="subscription-future-change"
+          aria-live="polite"
+        >
+          <span class="section-kicker">{{ t('Scheduled plan change') }}</span>
+          <p>
+            <strong>{{ t('plan.' + subscription.future_change.plan_key) }}</strong>
+            · {{ t('Starts on {date}', { date: date(subscription.future_change.starts_at) }) }}
+          </p>
+          <p class="muted">{{ t('The current benefits continue until the scheduled date.') }}</p>
+          <p class="muted">
+            {{
+              t(
+                'A prepaid scheduled change cannot be canceled automatically. Contact support for help.',
+              )
+            }}
+          </p>
+        </section>
+        <Message
+          v-if="subscription?.status === 'grace'"
+          class="subscription-message"
+          severity="warn"
+          :closable="false"
+        >
+          {{
+            t('Your paid period ended. A limited grace period is available until {date}.', {
+              date: date(subscription.grace_period?.grace_until),
+            })
+          }}
+        </Message>
 
         <Message
           v-if="checkoutStatus === 'disabled'"

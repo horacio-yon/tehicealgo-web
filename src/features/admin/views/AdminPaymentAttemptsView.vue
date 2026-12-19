@@ -7,6 +7,7 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
+import Textarea from 'primevue/textarea'
 import { useLocale } from '@/core/i18n.js'
 import { adminService } from '@/features/admin/services/admin.js'
 import { formatPrice } from '@/shared/services/catalog.js'
@@ -20,8 +21,13 @@ const compactAttemptsTable = ref(false)
 const searchInput = ref('')
 const searchQuery = ref('')
 const productType = ref('')
+const reviewCasesOnly = ref(false)
 const loading = ref(false)
 const error = ref('')
+const triageOpenId = ref(null)
+const triageReason = ref('')
+const triageError = ref('')
+const triageLoading = ref(false)
 let requestNumber = 0
 
 const productTypeOptions = computed(() => [
@@ -43,6 +49,8 @@ function attemptProductName(attempt) {
 }
 
 function formatAttemptAmount(attempt) {
+  if (attempt.amount_minor == null || !attempt.currency) return '—'
+
   return formatPrice(attempt, locale.value === 'es' ? 'es-PE' : 'en-US')
 }
 
@@ -65,6 +73,49 @@ function attemptStatusSeverity(attempt) {
   if (attempt.status === 'failed') return 'danger'
 
   return 'info'
+}
+
+function formatReviewAge(seconds) {
+  const minutes = Math.max(0, Math.floor(Number(seconds || 0) / 60))
+  if (minutes < 60) return t('adminPaymentReview.ageMinutes', { count: minutes })
+
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return t('adminPaymentReview.ageHours', { count: hours })
+
+  return t('adminPaymentReview.ageDays', { count: Math.floor(hours / 24) })
+}
+
+function evidenceSummary(attempt) {
+  if (attempt.product_type === 'notification') {
+    return t('adminPaymentReview.notificationEvidence', {
+      type: attempt.evidence?.event_type || 'notification',
+      count: attempt.evidence?.attempts || 0,
+    })
+  }
+  if (attempt.evidence?.latest_event) {
+    const event = attempt.evidence.latest_event
+
+    return `${event.status} · ${event.disposition}`
+  }
+  if (attempt.evidence?.latest_notification) {
+    const notification = attempt.evidence.latest_notification
+    const state = notification.failed
+      ? t('adminPaymentReview.evidenceFailed')
+      : notification.processed
+        ? t('adminPaymentReview.evidenceProcessed')
+        : t('adminPaymentReview.evidencePending')
+
+    return `${state} · ${t('adminPaymentReview.evidenceAttempts', { count: notification.attempts })}`
+  }
+  if (attempt.evidence?.hosted_session) {
+    return attempt.evidence.hosted_session.review_required
+      ? t('adminPaymentReview.evidenceHostedReview')
+      : t('adminPaymentReview.evidenceHostedRecorded')
+  }
+
+  return attempt.evidence?.provider_reference_recorded
+    ? t('adminPaymentReview.evidenceReferenceRecorded')
+    : t('adminPaymentReview.evidenceNoReference')
 }
 
 function paymentMethodLabel(method) {
@@ -100,7 +151,9 @@ async function loadAttempts(page = attemptPage.value) {
   if (productType.value) query.product_type = productType.value
 
   try {
-    const response = await adminService.paymentAttempts(query)
+    const response = reviewCasesOnly.value
+      ? await adminService.paymentReviewCases(query)
+      : await adminService.paymentAttempts(query)
     if (currentRequest !== requestNumber) return
 
     attempts.value = response.data
@@ -109,6 +162,35 @@ async function loadAttempts(page = attemptPage.value) {
     if (currentRequest === requestNumber) error.value = failure.message
   } finally {
     if (currentRequest === requestNumber) loading.value = false
+  }
+}
+
+function beginNotificationTriage(attempt) {
+  triageOpenId.value = attempt.notification_id
+  triageReason.value = ''
+  triageError.value = ''
+}
+
+function cancelNotificationTriage() {
+  triageOpenId.value = null
+  triageReason.value = ''
+  triageError.value = ''
+}
+
+async function submitNotificationTriage(attempt) {
+  const reason = triageReason.value.trim()
+  if (!reason || triageLoading.value) return
+
+  triageLoading.value = true
+  triageError.value = ''
+  try {
+    await adminService.triagePaymentReviewNotification(attempt.notification_id, { reason })
+    cancelNotificationTriage()
+    await loadAttempts()
+  } catch {
+    triageError.value = t('adminPaymentReview.triageError')
+  } finally {
+    triageLoading.value = false
   }
 }
 
@@ -126,6 +208,12 @@ function clearFilters() {
   searchInput.value = ''
   searchQuery.value = ''
   productType.value = ''
+  reviewCasesOnly.value = false
+  loadAttempts(1)
+}
+
+function toggleReviewCases() {
+  reviewCasesOnly.value = !reviewCasesOnly.value
   loadAttempts(1)
 }
 
@@ -156,9 +244,20 @@ onBeforeUnmount(() => {
       <div>
         <span class="section-kicker">{{ t('Payments') }}</span>
         <h1 id="admin-payment-attempts-title">{{ t('adminPaymentAttempts.title') }}</h1>
-        <p>{{ t('adminPaymentAttempts.description') }}</p>
+        <p>
+          {{
+            t(
+              reviewCasesOnly
+                ? 'adminPaymentReview.casesDescription'
+                : 'adminPaymentAttempts.description',
+            )
+          }}
+        </p>
       </div>
-      <Tag :value="`${t('adminPaymentAttempts.total')}: ${attemptTotal}`" severity="secondary" />
+      <Tag
+        :value="`${t(reviewCasesOnly ? 'adminPaymentReview.openCases' : 'adminPaymentAttempts.total')}: ${attemptTotal}`"
+        :severity="reviewCasesOnly ? 'warn' : 'secondary'"
+      />
     </div>
 
     <div class="admin-surface admin-payment-attempts-surface">
@@ -183,6 +282,17 @@ onBeforeUnmount(() => {
           @update:model-value="changeProductType"
         />
         <Button
+          type="button"
+          :icon="reviewCasesOnly ? 'pi pi-list' : 'pi pi-exclamation-circle'"
+          :label="
+            t(reviewCasesOnly ? 'adminPaymentReview.allAttempts' : 'adminPaymentReview.openCases')
+          "
+          :aria-pressed="reviewCasesOnly"
+          severity="warn"
+          :outlined="!reviewCasesOnly"
+          @click="toggleReviewCases"
+        />
+        <Button
           type="submit"
           icon="pi pi-search"
           :label="t('adminPaymentAttempts.search')"
@@ -194,7 +304,7 @@ onBeforeUnmount(() => {
           type="button"
           icon="pi pi-filter-slash"
           :label="t('adminPaymentAttempts.clear')"
-          :disabled="loading || (!searchInput && !searchQuery && !productType)"
+          :disabled="loading || (!searchInput && !searchQuery && !productType && !reviewCasesOnly)"
           severity="secondary"
           text
           @click="clearFilters"
@@ -217,7 +327,7 @@ onBeforeUnmount(() => {
       <DataTable
         class="admin-payment-attempts-desktop-table"
         :value="attempts"
-        data-key="uuid"
+        :data-key="reviewCasesOnly ? 'case_id' : 'uuid'"
         lazy
         paginator
         :rows="attemptRows"
@@ -227,7 +337,7 @@ onBeforeUnmount(() => {
         :loading="loading"
         :row-hover="true"
         scrollable
-        :table-style="{ minWidth: '920px' }"
+        :table-style="{ minWidth: reviewCasesOnly ? '1080px' : '920px' }"
         @page="paginateAttempts"
       >
         <template #empty>
@@ -285,7 +395,25 @@ onBeforeUnmount(() => {
               <small v-if="data.manual_review_required">{{
                 t('adminPaymentAttempts.reviewRequired')
               }}</small>
+              <small v-if="reviewCasesOnly && data.review_reason">
+                {{
+                  label(
+                    'adminPaymentReview.reason.' + data.review_reason,
+                    t('adminPaymentReview.reason.provider_discrepancy'),
+                  )
+                }}
+              </small>
+              <small v-if="reviewCasesOnly">{{ formatReviewAge(data.age_seconds) }}</small>
             </div>
+          </template>
+        </Column>
+        <Column
+          v-if="reviewCasesOnly"
+          :header="t('adminPaymentReview.evidence')"
+          :style="{ minWidth: '180px' }"
+        >
+          <template #body="{ data }">
+            <span>{{ evidenceSummary(data) }}</span>
           </template>
         </Column>
         <Column :header="t('adminPaymentAttempts.amount')" :style="{ minWidth: '100px' }">
@@ -309,7 +437,49 @@ onBeforeUnmount(() => {
         </Column>
         <Column :header="t('adminPaymentAttempts.actions')" :style="{ minWidth: '110px' }">
           <template #body="{ data }">
+            <div
+              v-if="data.product_type === 'notification'"
+              class="admin-payment-notification-triage"
+            >
+              <Button
+                v-if="triageOpenId !== data.notification_id"
+                icon="pi pi-check"
+                :label="t('adminPaymentReview.triage')"
+                size="small"
+                severity="secondary"
+                outlined
+                @click="beginNotificationTriage(data)"
+              />
+              <div v-else class="admin-payment-notification-triage-form">
+                <small>{{ t('adminPaymentReview.triageDispositionNotice') }}</small>
+                <Textarea
+                  v-model="triageReason"
+                  :aria-label="t('adminPaymentReview.triageReason')"
+                  :placeholder="t('adminPaymentReview.triageReason')"
+                  :disabled="triageLoading"
+                  maxlength="500"
+                  rows="2"
+                />
+                <Button
+                  :label="t('adminPaymentReview.triageConfirm')"
+                  size="small"
+                  :loading="triageLoading"
+                  :disabled="!triageReason.trim()"
+                  @click="submitNotificationTriage(data)"
+                />
+                <Button
+                  :label="t('adminPaymentReview.triageCancel')"
+                  size="small"
+                  severity="secondary"
+                  text
+                  :disabled="triageLoading"
+                  @click="cancelNotificationTriage"
+                />
+                <small v-if="triageError" role="alert">{{ triageError }}</small>
+              </div>
+            </div>
             <RouterLink
+              v-else
               :to="attemptDetailLocation(data)"
               class="p-button p-component p-button-sm p-button-outlined"
             >
@@ -333,7 +503,7 @@ onBeforeUnmount(() => {
           <h3>
             {{
               t(
-                searchQuery || productType
+                searchQuery || productType || reviewCasesOnly
                   ? 'adminPaymentAttempts.noResultsTitle'
                   : 'adminPaymentAttempts.emptyTitle',
               )
@@ -349,7 +519,11 @@ onBeforeUnmount(() => {
             }}
           </p>
         </div>
-        <article v-for="attempt in attempts" :key="attempt.uuid" class="admin-payment-attempt-card">
+        <article
+          v-for="attempt in attempts"
+          :key="attempt.case_id || attempt.uuid"
+          class="admin-payment-attempt-card"
+        >
           <header>
             <div class="admin-payment-attempt-card-user">
               <strong>{{ attempt.buyer_name }}</strong>
@@ -361,7 +535,17 @@ onBeforeUnmount(() => {
             />
           </header>
           <small class="admin-payment-attempt-card-review" v-if="attempt.manual_review_required">
-            {{ t('adminPaymentAttempts.reviewRequired') }}
+            {{
+              reviewCasesOnly
+                ? label(
+                    'adminPaymentReview.reason.' + attempt.review_reason,
+                    t('adminPaymentReview.reason.provider_discrepancy'),
+                  )
+                : t('adminPaymentAttempts.reviewRequired')
+            }}
+          </small>
+          <small v-if="reviewCasesOnly" class="admin-payment-attempt-card-review">
+            {{ formatReviewAge(attempt.age_seconds) }} · {{ evidenceSummary(attempt) }}
           </small>
           <div class="admin-payment-attempt-card-product">
             <strong>{{ attemptProductName(attempt) }}</strong>
@@ -398,7 +582,45 @@ onBeforeUnmount(() => {
               <dd>{{ formatAttemptDate(attempt.created_at) }}</dd>
             </div>
           </dl>
+          <div
+            v-if="attempt.product_type === 'notification'"
+            class="admin-payment-notification-triage"
+          >
+            <Button
+              v-if="triageOpenId !== attempt.notification_id"
+              icon="pi pi-check"
+              :label="t('adminPaymentReview.triage')"
+              severity="secondary"
+              outlined
+              @click="beginNotificationTriage(attempt)"
+            />
+            <div v-else class="admin-payment-notification-triage-form">
+              <Textarea
+                v-model="triageReason"
+                :aria-label="t('adminPaymentReview.triageReason')"
+                :placeholder="t('adminPaymentReview.triageReason')"
+                :disabled="triageLoading"
+                maxlength="500"
+                rows="2"
+              />
+              <Button
+                :label="t('adminPaymentReview.triageConfirm')"
+                :loading="triageLoading"
+                :disabled="!triageReason.trim()"
+                @click="submitNotificationTriage(attempt)"
+              />
+              <Button
+                :label="t('adminPaymentReview.triageCancel')"
+                severity="secondary"
+                text
+                :disabled="triageLoading"
+                @click="cancelNotificationTriage"
+              />
+              <small v-if="triageError" role="alert">{{ triageError }}</small>
+            </div>
+          </div>
           <RouterLink
+            v-else
             :to="attemptDetailLocation(attempt)"
             class="p-button p-component p-button-outlined"
           >
@@ -432,6 +654,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.admin-payment-notification-triage-form {
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+}
+
+.admin-payment-notification-triage-form small {
+  color: var(--p-red-600);
+}
+
 .admin-payment-attempts .page-heading {
   align-items: end;
   gap: 18px;

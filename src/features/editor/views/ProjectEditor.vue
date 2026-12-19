@@ -38,10 +38,21 @@ const project = ref(null),
   previewError = ref(''),
   previewUrl = ref(''),
   hasNewerVersion = ref(false),
-  upgradingVersion = ref(false),
+  showingVersionPreview = ref(false),
+  versionPreviewUrl = ref(''),
+  versionPreviewError = ref(''),
+  versionPreviewLoading = ref(false),
+  applyingVersion = ref(false),
+  versionPreviewCanApply = ref(true),
+  versionPreviewTemplateVersionId = ref(null),
+  versionPreviewRevision = ref(null),
+  versionPreviewNumber = ref(null),
   previewLoading = ref(false),
   frameLoading = ref(false),
   iframe = ref(),
+  previewScroll = ref(),
+  previewViewportHeight = ref(850),
+  previewScale = ref(1),
   device = ref('desktop'),
   selected = ref(''),
   propertiesOpen = ref(false),
@@ -60,14 +71,35 @@ const dirty = computed(
   () => !!project.value && (JSON.stringify(form) !== baseline.value || audioDrafts.value.dirty),
 )
 const viewportStyle = computed(() => ({
-  width: device.value === 'mobile' ? '390px' : device.value === 'tablet' ? '768px' : '100%',
+  width:
+    device.value === 'mobile'
+      ? '390px'
+      : device.value === 'tablet'
+        ? '768px'
+        : 'min(1100px, max(900px, 95%))',
   maxWidth: '100%',
+  minHeight: '0',
+  height: `${previewViewportHeight.value}px`,
+  transform: `scale(${previewScale.value})`,
+  transformOrigin: 'top center',
 }))
+const previewFitStyle = computed(() => ({
+  height: `${previewViewportHeight.value * previewScale.value}px`,
+}))
+const visiblePreviewUrl = computed(() =>
+  showingVersionPreview.value ? versionPreviewUrl.value : previewUrl.value,
+)
+const versionPreviewLocked = computed(
+  () => showingVersionPreview.value || versionPreviewLoading.value,
+)
 let hydrating = false,
   previewSequence = 0,
+  versionPreviewSequence = 0,
   loadSequence = 0,
   debounce,
   refreshTimer,
+  previewResizeObserver,
+  previewFitFrame = 0,
   closed = false
 const payload = () => ({
   name: form.name,
@@ -108,6 +140,15 @@ async function load() {
   error.value = ''
   previewError.value = ''
   hasNewerVersion.value = false
+  showingVersionPreview.value = false
+  versionPreviewUrl.value = ''
+  versionPreviewError.value = ''
+  versionPreviewSequence++
+  versionPreviewLoading.value = false
+  versionPreviewCanApply.value = true
+  versionPreviewTemplateVersionId.value = null
+  versionPreviewRevision.value = null
+  versionPreviewNumber.value = null
   conflict.value = false
   validationErrors.value = {}
   try {
@@ -128,14 +169,91 @@ async function load() {
     if (sequence === loadSequence) loading.value = false
   }
 }
-async function upgradeVersion() {
-  if (!project.value || !project.value.rights?.customize || upgradingVersion.value || busy.value)
+async function previewLatestVersion() {
+  if (
+    !project.value ||
+    !project.value.rights?.customize ||
+    !hasNewerVersion.value ||
+    versionPreviewLoading.value ||
+    applyingVersion.value ||
+    busy.value ||
+    dirty.value ||
+    invalidAudioDraft.value
+  )
     return
-  upgradingVersion.value = true
-  error.value = ''
-  previewError.value = ''
+
+  const sequence = ++versionPreviewSequence
+  const projectId = project.value.id
+  versionPreviewLoading.value = true
+  versionPreviewError.value = ''
   try {
-    const response = await workspaceService.upgradeProjectVersion(project.value.id)
+    const response = await workspaceService.previewLatestProject(projectId, payload())
+    if (
+      closed ||
+      sequence !== versionPreviewSequence ||
+      Number(project.value?.id) !== Number(projectId)
+    )
+      return
+
+    versionPreviewUrl.value = isolatedPreviewUrl(
+      response?.data?.url,
+      workspace.overview.capabilities.preview_origin,
+    )
+    versionPreviewTemplateVersionId.value = response.template_version_id
+    versionPreviewRevision.value = project.value.last_revision
+    versionPreviewNumber.value = response.version_number
+    versionPreviewCanApply.value = true
+    showingVersionPreview.value = true
+    frameLoading.value = true
+  } catch (failure) {
+    if (closed || sequence !== versionPreviewSequence) return
+
+    if (failure.status === 409) {
+      versionPreviewError.value =
+        'The project or latest template version changed. Reload the project and preview it again.'
+    } else if (failure.status === 422) {
+      versionPreviewError.value =
+        'Some saved customizations cannot be carried over. Your project remains unchanged; cancel this preview to keep using the current version.'
+    } else {
+      versionPreviewError.value =
+        'Could not load the latest version preview. Your project has not changed.'
+    }
+  } finally {
+    if (sequence === versionPreviewSequence) versionPreviewLoading.value = false
+  }
+}
+function cancelVersionPreview() {
+  showingVersionPreview.value = false
+  versionPreviewUrl.value = ''
+  versionPreviewError.value = ''
+  versionPreviewCanApply.value = true
+  versionPreviewTemplateVersionId.value = null
+  versionPreviewRevision.value = null
+  versionPreviewNumber.value = null
+  frameLoading.value = Boolean(previewUrl.value)
+}
+async function applyVersionUpgrade() {
+  if (
+    !project.value ||
+    !showingVersionPreview.value ||
+    !versionPreviewCanApply.value ||
+    !versionPreviewTemplateVersionId.value ||
+    versionPreviewRevision.value === null ||
+    !project.value.rights?.customize ||
+    applyingVersion.value ||
+    busy.value ||
+    dirty.value ||
+    invalidAudioDraft.value
+  )
+    return
+
+  applyingVersion.value = true
+  versionPreviewError.value = ''
+  try {
+    const response = await workspaceService.upgradeProjectVersion(project.value.id, {
+      expected_template_version_id: versionPreviewTemplateVersionId.value,
+      expected_revision: versionPreviewRevision.value,
+    })
     let upgradedProject = response?.data || response?.project || response
     if (
       !Array.isArray(upgradedProject?.editable_schema) ||
@@ -146,25 +264,42 @@ async function upgradeVersion() {
     }
     await hydrate(upgradedProject)
     hasNewerVersion.value = false
+    cancelVersionPreview()
+    await refreshPreview()
     toast.add({
       severity: 'success',
       summary: t('Project updated to the latest version.'),
-      life: 3000,
+      ...(previewError.value
+        ? { detail: t('The project was updated, but its preview could not be refreshed.') }
+        : {}),
+      life: 4000,
     })
-    await refreshPreview()
   } catch (failure) {
-    error.value = failure.message
+    const incompatibleOverrides = Object.keys(failure.errors || {}).some(
+      (key) => key === 'overrides' || key.startsWith('overrides.'),
+    )
+    if (failure.status === 409) {
+      versionPreviewCanApply.value = false
+      versionPreviewError.value =
+        'The project or latest template version changed. Cancel this preview and open it again before applying.'
+    } else if (failure.status === 422 && incompatibleOverrides) {
+      versionPreviewCanApply.value = false
+      versionPreviewError.value =
+        'Some saved customizations cannot be carried over. Your project remains unchanged; cancel this preview to keep using the current version.'
+    } else {
+      versionPreviewError.value = 'The update could not be applied. Your project has not changed.'
+    }
     toast.add({
       severity: 'error',
-      summary: t(failure.message),
+      summary: t(versionPreviewError.value),
       life: 4000,
     })
   } finally {
-    upgradingVersion.value = false
+    applyingVersion.value = false
   }
 }
 async function refreshPreview() {
-  if (!project.value || closed) return
+  if (!project.value || closed || versionPreviewLocked.value) return
   const sequence = ++previewSequence
   previewLoading.value = true
   previewError.value = ''
@@ -188,14 +323,15 @@ async function refreshPreview() {
 watch(
   () => form.overrides,
   () => {
-    if (hydrating || !project.value?.rights.customize) return
+    if (hydrating || versionPreviewLocked.value || !project.value?.rights.customize) return
     clearTimeout(debounce)
-    debounce = setTimeout(refreshPreview, 650)
+    debounce = setTimeout(refreshPreview, 1300)
   },
   { deep: true },
 )
 async function save() {
-  if (!project.value || !dirty.value || invalidAudioDraft.value) return
+  if (!project.value || versionPreviewLocked.value || !dirty.value || invalidAudioDraft.value)
+    return
   busy.value = true
   error.value = ''
   validationErrors.value = {}
@@ -255,6 +391,7 @@ function comparePlans() {
 async function uploadImage(key, file) {
   if (
     !file ||
+    versionPreviewLocked.value ||
     !project.value?.editable_schema.some((field) => field.key === key && field.type === 'image')
   )
     return
@@ -277,11 +414,18 @@ function updateAudioState(key, state) {
   audioState[key] = state
 }
 function openPublication() {
-  if (busy.value || dirty.value || invalidAudioDraft.value) return
+  if (busy.value || versionPreviewLocked.value || dirty.value || invalidAudioDraft.value) return
   publicationOpen.value = true
 }
 async function uploadAudio({ file, rightsAccepted }) {
-  if (!file || !rightsAccepted || !project.value?.rights?.upload_audio || busy.value) return
+  if (
+    !file ||
+    !rightsAccepted ||
+    versionPreviewLocked.value ||
+    !project.value?.rights?.upload_audio ||
+    busy.value
+  )
+    return
 
   busy.value = true
   audioUploading.value = true
@@ -313,7 +457,7 @@ async function uploadAudio({ file, rightsAccepted }) {
   }
 }
 function confirmRemoveAudio() {
-  if (!project.value?.rights?.delete_audio || busy.value) return
+  if (!project.value?.rights?.delete_audio || versionPreviewLocked.value || busy.value) return
 
   confirm.require({
     header: t('Remove dedication music?'),
@@ -328,7 +472,7 @@ function confirmRemoveAudio() {
   })
 }
 async function removeAudio() {
-  if (!project.value?.rights?.delete_audio || busy.value) return
+  if (!project.value?.rights?.delete_audio || versionPreviewLocked.value || busy.value) return
 
   busy.value = true
   error.value = ''
@@ -369,6 +513,26 @@ async function musicAddonConfirmed() {
 }
 function updateMobileViewport() {
   mobileViewport.value = window.matchMedia('(max-width: 900px)').matches
+  updatePreviewFit()
+}
+function updatePreviewFit() {
+  previewViewportHeight.value = Math.min(window.innerHeight, 850)
+  const container = previewScroll.value
+  if (!container || previewViewportHeight.value <= 0) return
+  const style = window.getComputedStyle(container)
+  const verticalPadding =
+    Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+  const availableHeight = Math.max(0, container.clientHeight - verticalPadding)
+  if (availableHeight > 0) {
+    previewScale.value = Math.min(1, availableHeight / previewViewportHeight.value)
+  }
+}
+function schedulePreviewFit() {
+  if (previewFitFrame) return
+  previewFitFrame = requestAnimationFrame(() => {
+    previewFitFrame = 0
+    updatePreviewFit()
+  })
 }
 async function onMessage(event) {
   if (
@@ -378,11 +542,14 @@ async function onMessage(event) {
     !project.value?.editable_schema.some((field) => field.key === event.data.key)
   )
     return
-  selected.value = event.data.key
+  const key = event.data.key
+  selected.value = key
   const mobile = window.matchMedia('(max-width: 900px)').matches
   if (mobile) propertiesOpen.value = true
   await nextTick()
-  document.getElementById((mobile ? 'mobile-' : 'desktop-') + 'prop-' + selected.value)?.focus()
+  const field = document.getElementById((mobile ? 'mobile-' : 'desktop-') + 'prop-' + key)
+  field?.scrollIntoView({ block: 'center' })
+  field?.focus({ preventScroll: true })
 }
 function beforeUnload(event) {
   if (dirty.value) {
@@ -404,6 +571,18 @@ watch(
     load()
   },
 )
+watch(
+  previewScroll,
+  (element) => {
+    previewResizeObserver?.disconnect()
+    if (element && typeof ResizeObserver !== 'undefined') {
+      previewResizeObserver = new ResizeObserver(schedulePreviewFit)
+      previewResizeObserver.observe(element)
+      updatePreviewFit()
+    }
+  },
+  { flush: 'post' },
+)
 onMounted(() => {
   updateMobileViewport()
   paymentConfirmation.value = consumeCheckoutConfirmation(route.path)
@@ -418,11 +597,14 @@ onMounted(() => {
 onUnmounted(() => {
   closed = true
   previewSequence++
+  versionPreviewSequence++
   clearTimeout(debounce)
   clearInterval(refreshTimer)
   window.removeEventListener('message', onMessage)
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('resize', updateMobileViewport)
+  previewResizeObserver?.disconnect()
+  if (previewFitFrame) cancelAnimationFrame(previewFitFrame)
 })
 </script>
 <template>
@@ -452,6 +634,7 @@ onUnmounted(() => {
           icon="pi pi-sliders-h"
           text
           :aria-label="t('Properties')"
+          :disabled="versionPreviewLocked"
           @click="propertiesOpen = true"
         /><Button
           :icon="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"
@@ -473,14 +656,14 @@ onUnmounted(() => {
           severity="secondary"
           :aria-label="t('Download saved revision')"
           :title="t('Download saved revision')"
-          :disabled="busy || dirty"
+          :disabled="busy || versionPreviewLocked || dirty"
           @click="download"
         /><Button
           v-if="project?.rights.customize"
           icon="pi pi-check"
           :label="t('Save')"
           :loading="busy"
-          :disabled="!dirty || invalidAudioDraft"
+          :disabled="versionPreviewLocked || !dirty || invalidAudioDraft"
           @click="save"
         /><Button
           v-if="project?.rights.publish"
@@ -488,7 +671,7 @@ onUnmounted(() => {
           :label="t('Publish')"
           severity="secondary"
           outlined
-          :disabled="busy || dirty || invalidAudioDraft"
+          :disabled="busy || versionPreviewLocked || dirty || invalidAudioDraft"
           @click="openPublication"
         />
       </div>
@@ -499,6 +682,7 @@ onUnmounted(() => {
         icon="pi pi-sparkles"
         text
         severity="secondary"
+        :disabled="versionPreviewLocked"
         @click="comparePlans"
       />
     </div>
@@ -522,7 +706,7 @@ onUnmounted(() => {
           :can-upload="project.rights.upload_audio"
           :can-play="project.rights.play_audio"
           :can-delete="project.rights.delete_audio"
-          :disabled="busy"
+          :disabled="busy || versionPreviewLocked"
           :uploading="audioUploading"
           :progress="audioProgress"
           :show-addon-checkout="!mobileViewport"
@@ -538,7 +722,7 @@ onUnmounted(() => {
           :assets="project.image_assets"
           :audio-assets="project.audio_assets"
           :audio-state="audioState"
-          :disabled="busy || !project.rights.customize"
+          :disabled="busy || versionPreviewLocked || !project.rights.customize"
           :selected="selected"
           prefix="desktop-"
           :version="project.version_number"
@@ -575,10 +759,14 @@ onUnmounted(() => {
             severity="secondary"
             :aria-label="t('Refresh preview')"
             :loading="previewLoading"
+            :disabled="versionPreviewLocked"
             @click="refreshPreview"
           />
         </div>
-        <div class="editor-feedback">
+        <div
+          class="editor-feedback"
+          :class="{ 'editor-feedback--version-preview': versionPreviewLocked }"
+        >
           <Message v-if="!project.rights.customize" severity="warn" :closable="false">{{
             t('This project is read-only under your current access rights.')
           }}</Message><Message v-if="error" severity="error" :closable="false"
@@ -592,20 +780,77 @@ onUnmounted(() => {
             ><p v-for="(messages, key) in validationErrors" :key="key">
               {{ messages.map((message) => t(message)).join(' ') }}
             </p></Message
+          ><Message v-if="previewError" severity="warn" :closable="false">{{
+            t(previewError)
+          }}</Message
           ><Message
-            v-if="previewError || (hasNewerVersion && !previewUrl)"
-            severity="warn"
+            v-if="hasNewerVersion && !showingVersionPreview"
+            severity="info"
             :closable="false"
-            >{{ t(previewError || 'Preview is not available.') }}
+          >
+            {{
+              t(
+                project?.rights?.customize
+                  ? 'A new version of this template is available. Would you like to try it?'
+                  : 'A new version is available, but this project does not allow updates.',
+              )
+            }}
             <Button
-              v-if="hasNewerVersion && project?.rights?.customize"
-              :label="t('Actualizar a la última versión')"
-              :loading="upgradingVersion"
-              :disabled="busy || upgradingVersion"
+              v-if="project?.rights?.customize"
+              :label="t('View new version')"
+              icon="pi pi-sparkles"
+              :loading="versionPreviewLoading"
+              :disabled="
+                busy || versionPreviewLoading || applyingVersion || dirty || invalidAudioDraft
+              "
               size="small"
-              text
-              @click="upgradeVersion" /></Message
-          ><a
+              outlined
+              @click="previewLatestVersion"
+            />
+            <p v-if="project?.rights?.customize && (dirty || invalidAudioDraft)" class="muted">
+              {{ t('Save the current changes before previewing the new version.') }}
+            </p>
+          </Message>
+          <Message
+            v-if="showingVersionPreview"
+            class="version-preview-message"
+            severity="info"
+            :closable="false"
+          >
+            <span class="version-preview-summary">
+              {{
+                t('Previewing version {number}; your project has not changed.', {
+                  number: versionPreviewNumber,
+                })
+              }}
+            </span>
+            <div class="version-preview-actions">
+              <Button
+                :label="t('Cancel preview')"
+                severity="secondary"
+                outlined
+                size="small"
+                :disabled="applyingVersion"
+                @click="cancelVersionPreview"
+              />
+              <Button
+                v-if="project?.rights?.customize"
+                :label="t('Apply update')"
+                icon="pi pi-check"
+                size="small"
+                :loading="applyingVersion"
+                :disabled="
+                  busy || applyingVersion || dirty || invalidAudioDraft || !versionPreviewCanApply
+                "
+                @click="applyVersionUpgrade"
+              />
+            </div>
+          </Message>
+          <Message v-if="versionPreviewError" severity="error" :closable="false">
+            {{ t(versionPreviewError) }}
+          </Message>
+          <Message v-else-if="versionPreviewLoading" severity="info" :closable="false">
+            {{ t('Loading the latest version preview...') }} </Message><a
             v-if="project.publication?.live"
             :href="project.publication.url"
             target="_blank"
@@ -615,28 +860,34 @@ onUnmounted(() => {
             <i class="pi pi-arrow-up-right"></i
           ></a>
         </div>
-        <div class="editor-preview-scroll">
-          <div class="editor-viewport" :style="viewportStyle">
-            <Skeleton v-if="frameLoading || previewLoading" width="100%" height="100%" /><iframe
-              v-if="previewUrl"
-              ref="iframe"
-              :key="previewUrl"
-              :src="previewUrl"
-              sandbox="allow-scripts"
-              referrerpolicy="no-referrer"
-              :title="t('Isolated template preview')"
-              @load="frameLoading = false"
-            ></iframe>
-            <div v-else-if="!previewLoading" class="table-empty">
-              <i class="pi pi-eye-slash"></i>
-              <p>{{ t('Preview is not available.') }}</p>
-              <Button :label="t('Refresh preview')" text @click="refreshPreview" />
+        <div ref="previewScroll" class="editor-preview-scroll">
+          <div class="editor-preview-fit" :style="previewFitStyle">
+            <div class="editor-viewport" :style="viewportStyle">
+              <Skeleton v-if="frameLoading || previewLoading" width="100%" height="100%" /><iframe
+                v-if="visiblePreviewUrl"
+                ref="iframe"
+                :key="visiblePreviewUrl"
+                :src="visiblePreviewUrl"
+                sandbox="allow-scripts"
+                referrerpolicy="no-referrer"
+                :title="t('Isolated template preview')"
+                @load="frameLoading = false"
+              ></iframe>
+              <div v-else-if="!previewLoading" class="table-empty">
+                <i class="pi pi-eye-slash"></i>
+                <p>{{ t('Preview is not available.') }}</p>
+                <Button :label="t('Refresh preview')" text @click="refreshPreview" />
+              </div>
             </div>
           </div>
         </div>
         <div class="editor-statusbar">
           <span><i class="pi pi-shield"></i>{{ t('Isolated preview') }}</span
-          ><span>{{ t(dirty ? 'Changes not saved' : 'All changes saved') }}</span>
+          ><span>{{
+            showingVersionPreview
+              ? t('Previewing version {number}', { number: versionPreviewNumber })
+              : t(dirty ? 'Changes not saved' : 'All changes saved')
+          }}</span>
         </div>
       </section>
     </div>
@@ -654,7 +905,7 @@ onUnmounted(() => {
         :can-upload="project.rights.upload_audio"
         :can-play="project.rights.play_audio"
         :can-delete="project.rights.delete_audio"
-        :disabled="busy"
+        :disabled="busy || versionPreviewLocked"
         :uploading="audioUploading"
         :progress="audioProgress"
         :show-addon-checkout="mobileViewport && propertiesOpen"
@@ -669,7 +920,7 @@ onUnmounted(() => {
         :assets="project.image_assets"
         :audio-assets="project.audio_assets"
         :audio-state="audioState"
-        :disabled="busy || !project.rights.customize"
+        :disabled="busy || versionPreviewLocked || !project.rights.customize"
         :selected="selected"
         prefix="mobile-"
         :version="project.version_number"
@@ -685,3 +936,63 @@ onUnmounted(() => {
     ><PublicationDialog v-model="publicationOpen" :project="project" @published="published" />
   </div>
 </template>
+
+<style scoped>
+.project-editor .editor-viewport {
+  flex: 0 0 auto;
+}
+
+.editor-preview-fit {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  overflow: visible;
+  width: 100%;
+}
+
+.editor-feedback--version-preview {
+  max-height: none;
+  overflow: visible;
+}
+
+.editor-feedback--version-preview :deep(.version-preview-message) {
+  margin-block: 6px;
+}
+
+.version-preview-message :deep(.p-message-content) {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+}
+
+.version-preview-summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.version-preview-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .version-preview-message :deep(.p-message-content) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .version-preview-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .version-preview-actions :deep(.p-button) {
+    min-height: 44px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
+</style>

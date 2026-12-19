@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { nextTick } from 'vue'
 import { i18n } from '@/core/i18n.js'
+import { hostedStorageKey } from '@/shared/services/hostedCheckout.js'
 import { mountCheckout } from '../../../../tests/componentHarness.js'
 
 const paypalQuote = (id) => ({
@@ -13,6 +14,124 @@ const paypalQuote = (id) => ({
   payment_methods: [{ key: 'paypal', provider: 'paypal' }],
 })
 const confirmQuote = async (offer) => offer
+
+test('a captured hosted payment awaiting access review stays recoverable and locked', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const previousLocale = i18n.global.locale.value
+  const uuid = '00000000-0000-4000-8000-000000000018'
+  const key = 'hosted-review-idempotency-key'
+  const storageKey = hostedStorageKey(
+    1,
+    'pass',
+    null,
+    'plus',
+    18,
+    'purchase',
+    'mercadopago',
+    'template',
+    null,
+    'card',
+  )
+  const values = new Map([
+    [
+      storageKey,
+      JSON.stringify({
+        priceId: 18,
+        planKey: 'plus',
+        method: 'card',
+        key,
+        uuid,
+        action: 'purchase',
+        option: { key: 'card', provider: 'mercadopago' },
+      }),
+    ],
+  ])
+  const lockStates = []
+  let mounted
+
+  i18n.global.locale.value = 'en'
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'en' } }
+  globalThis.sessionStorage = {
+    getItem: (name) => values.get(name) || null,
+    setItem: (name, value) => values.set(name, value),
+    removeItem: (name) => values.delete(name),
+    key: (index) => [...values.keys()][index] || null,
+    get length() {
+      return values.size
+    },
+  }
+  globalThis.fetch = async (url) => {
+    if (url === '/api/v1/checkout/attempts/' + uuid) {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          price_id: 18,
+          plan_key: 'plus',
+          action: 'purchase',
+          provider: 'mercadopago',
+          payment_method: 'card',
+          status: 'succeeded',
+          application_status: 'review_required',
+          terminal_confirmed: true,
+          requires_reconciliation: false,
+          manual_review_required: true,
+          idempotency_key: key,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountCheckout({
+      product: 'pass',
+      planKey: 'plus',
+      planName: 'Plus',
+      planPriceIds: [18],
+      action: 'purchase',
+      provider: 'mercadopago',
+      price: {
+        id: 18,
+        currency: 'PEN',
+        amount_minor: 2000,
+        offer_version: 'a'.repeat(64),
+        checkout_methods: [{ key: 'card', provider: 'mercadopago' }],
+      },
+      onLockChange: (locked) => lockStates.push(locked),
+    })
+    for (
+      let turn = 0;
+      turn < 30 &&
+      !mounted
+        .nodes()
+        .some((node) =>
+          String(node.text || '').includes('Your payment was received and confirmed.'),
+        );
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await nextTick()
+
+    const text = mounted
+      .nodes()
+      .map((node) => node.text || '')
+      .join(' ')
+    assert.match(text, /Your payment was received and confirmed\. Access is under review\./)
+    assert.doesNotMatch(text, /Your payment is confirmed and your access period is active\./)
+    assert.equal(JSON.parse(values.get(storageKey))?.uuid, uuid)
+    assert.equal(lockStates.at(-1), true)
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+    i18n.global.locale.value = previousLocale
+  }
+})
 
 for (const change of ['user', 'template']) {
   test(`a delayed hosted checkout response cannot populate a different ${change} context`, async () => {
@@ -100,6 +219,8 @@ test('reload recovers the saved pending UUID after the active catalog price chan
   }
   let gets = 0
   let mounted
+  const previousLocale = i18n.global.locale.value
+  i18n.global.locale.value = 'es'
   globalThis.document = { documentElement: { lang: 'es' } }
   globalThis.sessionStorage = { getItem: () => JSON.stringify(record), setItem() {} }
   globalThis.fetch = async (url, options = {}) => {
@@ -130,25 +251,45 @@ test('reload recovers the saved pending UUID after the active catalog price chan
       await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(gets, 1)
     assert.ok(mounted.nodes().some((n) => n.type === 'a' && n.props.href.includes('TESTORDER1')))
-    assert.ok(mounted.nodes().some((n) => n.type === 'strong' && n.text.includes('10')))
+    const status = mounted
+      .nodes()
+      .find((node) => node.type === 'p' && node.props.class === 'hosted-checkout__next-step')
+    assert.ok(status, 'the recovered attempt shows its prepared status')
+    assert.ok(
+      status.children.some(
+        (node) => node.type === 'i' && node.props.class === 'pi pi-check-circle',
+      ),
+      'the prepared status includes its confirmation icon',
+    )
+    assert.equal(
+      status.children
+        .map((node) => node.text || '')
+        .join('')
+        .trim(),
+      'Tu pago est\u00e1 preparado',
+    )
+    assert.equal(
+      status.children.some((node) => node.type === 'strong'),
+      false,
+      'the prepared status does not repeat a payment amount',
+    )
   } finally {
     await mounted?.close()
+    i18n.global.locale.value = previousLocale
     Object.assign(globalThis, originals)
   }
 })
 
-test('hosted plan renewal hides a unique subscription selector and preserves IDs when selected', async () => {
+test('hosted renewal uses the account timeline without a selector or period ID', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
     sessionStorage: globalThis.sessionStorage,
   }
   const previousLocale = i18n.global.locale.value
-  const firstId = 'd7d87b12-b956-47de-b1a3-5a597971a932'
-  const secondId = '58f37703-3c74-43f9-815c-40f7e6962919'
   const subscriptions = [
-    { plan_key: 'plus', logical_subscription_id: firstId, paid_until: '2027-01-14T04:59:00.000Z' },
-    { plan_key: 'plus', logical_subscription_id: secondId, paid_until: '2027-02-14T04:59:00.000Z' },
+    { plan_key: 'plus', paid_until: '2027-01-14T04:59:00.000Z' },
+    { plan_key: 'plus', paid_until: '2027-02-14T04:59:00.000Z' },
   ]
   const values = new Map()
   const postedBodies = []
@@ -230,7 +371,7 @@ test('hosted plan renewal hides a unique subscription selector and preserves IDs
     )
     await button.props.onClick({})
     await nextTick()
-    assert.equal(postedBodies.at(-1).logical_subscription_id, firstId)
+    assert.equal(postedBodies.at(-1).logical_subscription_id, undefined)
     assert.equal(postedBodies.at(-1).action, 'renew')
     await mounted.close()
     mounted = null
@@ -239,18 +380,24 @@ test('hosted plan renewal hides a unique subscription selector and preserves IDs
     mounted = await mountCheckout(props('renew'))
     await nextTick()
     button = mounted.nodes().find((node) => node.type === 'button')
-    let select = mounted.nodes().find((node) => node.type === 'select')
     assert.equal(button.props['data-label'], 'Renovar Plus')
-    assert.ok(select)
-    assert.deepEqual(
-      select.options.map((option) => option.props.value),
-      [null, firstId, secondId],
+    assert.equal(button.props.disabled, false)
+    assert.equal(
+      mounted.nodes().some((node) => node.type === 'select'),
+      false,
     )
-    assert.match(select.options[1].text, /Tu plan actual.*13 ene\.? 2027/)
-    assert.match(select.options[2].text, /Tu plan actual.*13 feb\.? 2027/)
-    assert.equal(button.props.disabled, true, 'multiple renewals require a selection')
+    summary = mounted.nodes().find((node) => node.props?.class === 'renewal-current-plan')
+    assert.match(
+      summary.children.map((node) => node.text || '').join(''),
+      /Tu plan actual.*13 feb\. 2027/,
+    )
+    await button.props.onClick({})
+    await nextTick()
+    assert.equal(postedBodies.at(-1).logical_subscription_id, undefined)
+    assert.equal(postedBodies.at(-1).action, 'renew')
     await mounted.close()
     mounted = null
+    values.clear()
 
     i18n.global.locale.value = 'en'
     mounted = await mountCheckout(props('renew', [subscriptions[0]]))
@@ -265,6 +412,143 @@ test('hosted plan renewal hides a unique subscription selector and preserves IDs
   } finally {
     await mounted?.close()
     i18n.global.locale.value = previousLocale
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('a scheduled fallback plan change is saved and recovered after reload for hosted card checkout', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000093'
+  const quoteId = '00000000-0000-4000-8000-000000000092'
+  const postedBodies = []
+  const requests = []
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+    key: (index) => [...values.keys()][index] || null,
+    get length() {
+      return values.size
+    },
+  }
+  let mounted = null
+  const quote = async () => ({
+    subscription_quote: {
+      quote_id: quoteId,
+      operation: 'plan_change',
+      effective_starts_at: '2099-12-20T05:00:00.000Z',
+    },
+    consent_to_deferred_change: true,
+  })
+  const props = {
+    product: 'pass',
+    planKey: 'plus',
+    planName: 'Plus',
+    planPriceIds: [12],
+    action: 'immediate_upgrade',
+    provider: 'mercadopago',
+    beforeStart: quote,
+    price: {
+      id: 12,
+      amount_minor: 3400,
+      currency: 'PEN',
+      offer_version: 'd'.repeat(64),
+      checkout_methods: [{ key: 'card', provider: 'mercadopago' }],
+    },
+  }
+  const attempt = (key) => ({
+    uuid,
+    price_id: 12,
+    plan_key: 'plus',
+    action: 'plan_change',
+    subscription_quote: {
+      quote_id: quoteId,
+      operation: 'plan_change',
+      effective_starts_at: '2099-12-20T05:00:00.000Z',
+    },
+    idempotency_key: key,
+    provider: 'mercadopago',
+    payment_method: 'card',
+    status: 'pending',
+    terminal_confirmed: false,
+  })
+
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.sessionStorage = storage
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/checkout/attempts' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      postedBodies.push(body)
+      return new Response(JSON.stringify(attempt(body.idempotency_key)), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    if (url === `/api/v1/checkout/attempts/${uuid}`)
+      return new Response(JSON.stringify(attempt(JSON.parse(values.get(effectiveKey)).key)), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  const effectiveKey = hostedStorageKey(
+    1,
+    'pass',
+    null,
+    'plus',
+    12,
+    'plan_change',
+    'mercadopago',
+    'template',
+    null,
+    'card',
+  )
+
+  try {
+    mounted = await mountCheckout(props)
+    await mounted
+      .nodes()
+      .find((node) => node.type === 'button')
+      .props.onClick({})
+    for (let turn = 0; turn < 30 && postedBodies.length === 0; turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(postedBodies.length, 1)
+    assert.equal(postedBodies[0].quote_id, quoteId)
+    const saved = JSON.parse(values.get(effectiveKey))
+    assert.equal(saved.action, 'plan_change')
+    assert.equal(saved.quoteId, quoteId)
+    await mounted.close()
+    mounted = null
+
+    mounted = await mountCheckout(props)
+    for (let turn = 0; turn < 30 && !requests.some((request) => request.url.endsWith(uuid)); turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    assert.equal(
+      requests.filter((request) => request.url === `/api/v1/checkout/attempts/${uuid}`).length,
+      1,
+      'the saved effective action recovers its existing attempt after reload',
+    )
+    assert.equal(postedBodies.length, 1, 'reload does not create a second payment attempt')
+    assert.equal(
+      mounted
+        .nodes()
+        .map((node) => node.text || '')
+        .join(' ')
+        .includes('pricing.paymentRecoveryMismatch'),
+      false,
+      'the recovered plan_change attempt is not rejected as an action mismatch',
+    )
+    assert.equal(JSON.parse(values.get(effectiveKey)).action, 'plan_change')
+  } finally {
+    await mounted?.close()
     Object.assign(globalThis, originals)
   }
 })
@@ -363,6 +647,290 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(requests.filter(({ options }) => options.method === 'POST').length, 1)
     assert.equal(values.get('manage-template.hosted.1.template.7').includes(uuid), true)
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('an active Mercado Pago add-on attempt shows one continuation and cannot start another attempt', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000021'
+  const selectedAddonProductIds = [42]
+  const values = new Map()
+  const requests = []
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.sessionStorage = {
+    getItem: (name) => values.get(name) || null,
+    setItem: (name, value) => values.set(name, value),
+    removeItem: (name) => values.delete(name),
+    key: (index) => [...values.keys()][index] || null,
+    get length() {
+      return values.size
+    },
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/templates/7/checkout/attempts') {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          project_id: 3,
+          purchase_kind: 'addon',
+          selected_addon_product_ids: selectedAddonProductIds,
+          status: 'pending',
+          amount_minor: 350,
+          currency: 'PEN',
+          provider: 'mercadopago',
+          environment: 'test',
+          approval_url:
+            'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
+          preference_retry_available: false,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url === `/api/v1/template-checkout/attempts/${uuid}`) {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          project_id: 3,
+          purchase_kind: 'addon',
+          selected_addon_product_ids: selectedAddonProductIds,
+          status: 'pending',
+          amount_minor: 350,
+          currency: 'PEN',
+          provider: 'mercadopago',
+          environment: 'test',
+          approval_url:
+            'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
+          preference_retry_available: false,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountCheckout({
+      product: 'template',
+      templateId: 7,
+      projectId: 3,
+      purchaseKind: 'addon',
+      provider: 'mercadopago',
+      price: {
+        template_price_id: 9,
+        offer_version: 'a'.repeat(64),
+        selected_addon_product_ids: selectedAddonProductIds,
+        checkout_methods: [{ key: 'card', provider: 'mercadopago' }],
+      },
+    })
+    const startButton = mounted
+      .nodes()
+      .find((node) =>
+        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
+          node.props?.['data-label'] || '',
+        ),
+      )
+    assert.ok(startButton, 'the initial checkout action is available before an attempt exists')
+    startButton.props.onClick()
+    for (
+      let turn = 0;
+      turn < 30 && !requests.some(({ options }) => options.method === 'POST');
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    let buttons = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+    const continuationButtons = buttons.filter((node) =>
+      /Continuar con Mercado Pago|Continue with Mercado Pago/.test(node.props['data-label'] || ''),
+    )
+    assert.equal(
+      continuationButtons.length,
+      1,
+      'only the existing payment attempt should have a continuation button',
+    )
+    assert.equal(
+      buttons.some((node) =>
+        /Consultar estado del pago|Check payment status/.test(node.props['data-label'] || ''),
+      ),
+      true,
+    )
+    assert.equal(
+      buttons.some((node) =>
+        /Reintentar el mismo intento|Retry the same attempt/.test(node.props['data-label'] || ''),
+      ),
+      false,
+    )
+
+    const statusButton = buttons.find((node) =>
+      /Consultar estado del pago|Check payment status/.test(node.props['data-label'] || ''),
+    )
+    statusButton.props.onClick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    buttons = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+
+    assert.equal(
+      buttons.filter((node) =>
+        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
+          node.props['data-label'] || '',
+        ),
+      ).length,
+      1,
+    )
+    assert.equal(requests.filter(({ options }) => options.method === 'POST').length, 1)
+    assert.equal(
+      requests.filter(
+        ({ url, options }) =>
+          url === '/api/v1/templates/7/checkout/attempts' && options.method === 'POST',
+      ).length,
+      1,
+      'checking the active attempt must not create another attempt',
+    )
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('an active normal template purchase shows one Mercado Pago continuation and cannot start another attempt', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000022'
+  const requests = []
+  const values = new Map()
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.sessionStorage = {
+    getItem: (name) => values.get(name) || null,
+    setItem: (name, value) => values.set(name, value),
+    removeItem: (name) => values.delete(name),
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === '/api/v1/templates/7/checkout/attempts') {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          purchase_kind: 'template',
+          status: 'pending',
+          amount_minor: 1000,
+          currency: 'PEN',
+          provider: 'mercadopago',
+          environment: 'test',
+          approval_url:
+            'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
+          preference_retry_available: false,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url === `/api/v1/template-checkout/attempts/${uuid}`) {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          purchase_kind: 'template',
+          status: 'pending',
+          amount_minor: 1000,
+          currency: 'PEN',
+          provider: 'mercadopago',
+          environment: 'test',
+          approval_url:
+            'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
+          preference_retry_available: false,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountCheckout({
+      product: 'template',
+      templateId: 7,
+      purchaseKind: 'template',
+      provider: 'mercadopago',
+      price: {
+        template_price_id: 9,
+        amount_minor: 1000,
+        currency: 'PEN',
+        offer_version: 'a'.repeat(64),
+        payment_methods: [{ key: 'card', provider: 'mercadopago' }],
+      },
+      beforeStart: confirmQuote,
+    })
+    const startButton = mounted
+      .nodes()
+      .find((node) =>
+        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
+          node.props?.['data-label'] || '',
+        ),
+      )
+    assert.ok(startButton, 'the template offer has a checkout action before an attempt exists')
+    startButton.props.onClick()
+    for (
+      let turn = 0;
+      turn < 30 && !requests.some(({ options }) => options.method === 'POST');
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    let actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+    assert.equal(
+      actions.filter((node) =>
+        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
+          node.props['data-label'] || '',
+        ),
+      ).length,
+      1,
+    )
+    const statusButton = actions.find((node) =>
+      /Consultar estado del pago|Check payment status/.test(node.props['data-label'] || ''),
+    )
+    assert.ok(statusButton)
+    assert.equal(
+      actions.some((node) =>
+        /Reintentar el mismo intento|Retry the same attempt/.test(node.props['data-label'] || ''),
+      ),
+      false,
+    )
+
+    statusButton.props.onClick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+    assert.equal(
+      actions.filter((node) =>
+        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
+          node.props['data-label'] || '',
+        ),
+      ).length,
+      1,
+    )
+    assert.equal(
+      requests.filter(
+        ({ url, options }) =>
+          url === '/api/v1/templates/7/checkout/attempts' && options.method === 'POST',
+      ).length,
+      1,
+    )
   } finally {
     await mounted?.close()
     Object.assign(globalThis, originals)

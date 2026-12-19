@@ -69,6 +69,12 @@ function installApiFixture(page) {
           }});
         }
         if (url.pathname === '/api/v1/auth/email/verification/verify') {
+          if (window.__googleSignupProofRequired) {
+            return Response.json({
+              message: 'Google sign-up must be verified with a code from this session.',
+              code: 'google_signup_session_proof_required',
+            }, { status: 409 });
+          }
           const payload = JSON.parse(options[0]?.body || '{}');
           if (payload.code !== '135790') {
             return Response.json({ message: 'Invalid code', code: 'invalid_verification_code', remaining_attempts: 4 }, { status: 422 });
@@ -304,5 +310,79 @@ test(
     }
   })()`)
     assert.deepEqual(rateLimit, { status: 429, code: 'too_many_requests', retryAfterSeconds: 42 })
+  },
+)
+
+test(
+  'expires a stale Google signup session and explains that verification must restart',
+  { timeout: 60_000 },
+  async (context) => {
+    const page = await openChromiumPage(context)
+    if (!page) return
+
+    const vite = await createBrowserViteServer(context, {
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+    })
+    await vite.listen()
+    const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
+
+    await page.send('Page.enable')
+    await installApiFixture(page)
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await page.send('Page.navigate', {
+      url: origin + '/verify-email?returnTo=%2Ftemplates%2F42%2Fcheckout',
+    })
+    await waitFor(
+      () =>
+        page.evaluate(
+          "document.querySelectorAll('.email-verification-page .otp-input input').length === 6",
+        ),
+      'the OTP inputs for a pending Google signup',
+    )
+
+    await page.evaluate('window.__googleSignupProofRequired = true')
+    await page.evaluate(`(() => {
+      const input = document.querySelector('.email-verification-page .otp-input input');
+      input.focus();
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '135790' } });
+      input.dispatchEvent(paste);
+    })()`)
+
+    await waitFor(
+      () =>
+        page.evaluate(
+          "location.pathname === '/login' && location.search.includes('google_error=signup_session_proof_required')",
+        ),
+      'the login route after the backend expires the stale session',
+    )
+    const spanish = await page.evaluate(`(() => ({
+      message: document.querySelector('.auth-feedback--error')?.textContent.trim(),
+      otpVisible: Boolean(document.querySelector('.email-verification-page')),
+      path: location.pathname,
+      googleError: new URLSearchParams(location.search).get('google_error'),
+      redirect: new URLSearchParams(location.search).get('redirect'),
+    }))()`)
+    assert.match(spanish.message, /debe reiniciarse/)
+    assert.equal(spanish.otpVisible, false)
+    assert.equal(spanish.path, '/login')
+    assert.equal(spanish.googleError, 'signup_session_proof_required')
+    assert.equal(spanish.redirect, '/templates/42/checkout')
+
+    await page.evaluate("document.querySelector('.auth-language button:nth-child(2)').click()")
+    await waitFor(
+      () => page.evaluate("document.documentElement.lang === 'en'"),
+      'English login copy',
+    )
+    const english = await page.evaluate(
+      "document.querySelector('.auth-feedback--error')?.textContent.trim()",
+    )
+    assert.match(english, /email verification must be restarted/i)
   },
 )

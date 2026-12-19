@@ -1,4 +1,13 @@
-const checkoutActions = new Set(['purchase', 'renew', 'upgrade'])
+const checkoutActions = new Set([
+  'purchase',
+  'renew',
+  'upgrade',
+  'activation',
+  'reactivation',
+  'renewal',
+  'plan_change',
+  'immediate_upgrade',
+])
 
 export function planCheckoutStorageKey(
   prefix,
@@ -35,20 +44,46 @@ export function planCheckoutStorageKey(
   return `${prefix}${id}.pass.${normalizedPlan}.${catalogPriceId}.${normalizedAction}.${normalizedProvider}.${normalizedMethod}`
 }
 
+export function planCheckoutActionFallbacks(action) {
+  return action === 'immediate_upgrade' ? ['plan_change'] : []
+}
+
+export function planCheckoutEffectiveAction(value, requestedAction = 'purchase') {
+  const storedAction = value?.action || value?.subscription_quote?.operation
+  if (storedAction === requestedAction) return requestedAction
+
+  const quoteId = value?.quoteId || value?.subscription_quote?.quote_id
+  if (
+    requestedAction === 'immediate_upgrade' &&
+    storedAction === 'plan_change' &&
+    typeof quoteId === 'string' &&
+    quoteId.length > 0
+  ) {
+    return 'plan_change'
+  }
+
+  return requestedAction
+}
+
 export function planCheckoutRecordMatches(
   record,
-  { planKey, priceId, action, provider = null, paymentMethod = null },
+  { planKey, priceId, action, acceptedActions = [], provider = null, paymentMethod = null },
 ) {
   const expectedPlan = String(planKey || '')
     .trim()
     .toLowerCase()
   const expectedPriceId = Number(priceId)
   const expectedAction = String(action || 'purchase')
+  const allowedActions = new Set([expectedAction, ...acceptedActions.map(String)])
   const recordPlan = typeof record?.planKey === 'string' ? record.planKey.toLowerCase() : null
   const recordPriceId = Number(record?.priceId)
   const recordAction = record?.action || 'purchase'
   const recordProvider = record?.option?.provider || null
   const recordMethod = record?.method || record?.option?.key || null
+  const actionMatches =
+    recordAction === expectedAction ||
+    (allowedActions.has(recordAction) &&
+      planCheckoutEffectiveAction(record, expectedAction) === recordAction)
 
   return (
     expectedPlan.length > 0 &&
@@ -58,7 +93,8 @@ export function planCheckoutRecordMatches(
     Number.isSafeInteger(recordPriceId) &&
     recordPriceId === expectedPriceId &&
     (recordPlan === null || recordPlan === expectedPlan) &&
-    recordAction === expectedAction &&
+    checkoutActions.has(recordAction) &&
+    actionMatches &&
     (provider == null || recordProvider === provider) &&
     (paymentMethod == null || recordMethod === paymentMethod)
   )
@@ -82,12 +118,13 @@ export function readPlanCheckoutRecovery({
   planPriceIds = [],
   priceId,
   action,
+  acceptedActions = [],
   provider = null,
   paymentMethod = null,
   scopePrefix = null,
   scopePrefixes = [],
 }) {
-  const identity = { planKey, priceId, action, provider, paymentMethod }
+  const identity = { planKey, priceId, action, acceptedActions, provider, paymentMethod }
   if (!storage || !scopedKey || !legacyKey) {
     return { record: null, storageKey: scopedKey, blocked: false }
   }
@@ -166,6 +203,18 @@ export function readPlanCheckoutRecovery({
           belongsToPlan &&
           (record.postMayHaveStarted === true || Boolean(record.uuid))
         ) {
+          if (
+            acceptedActions.includes(record.action) &&
+            planCheckoutEffectiveAction(record, identity.action) === record.action &&
+            planCheckoutRecordMatches(record, {
+              ...identity,
+              action: record.action,
+              acceptedActions: [],
+            })
+          ) {
+            return { record, storageKey: key, blocked: false }
+          }
+
           return { record, storageKey: key, blocked: true, conflictKey: key }
         }
       }

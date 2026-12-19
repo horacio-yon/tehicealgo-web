@@ -1264,6 +1264,69 @@ body:has(.auth-layout) {
   overflow-wrap: anywhere;
 }
 
+.auth-google-login {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.auth-google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 49px;
+  padding: 11px 16px;
+  border: 1px solid var(--public-control-border);
+  border-radius: 10px;
+  background: var(--public-surface);
+  color: var(--public-text);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.auth-google-button:hover {
+  border-color: var(--public-border);
+  background: var(--public-soft);
+  transform: translateY(-1px);
+}
+
+.auth-google-button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--public-accent) 28%, transparent);
+  outline-offset: 2px;
+}
+
+.auth-google-button svg {
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+}
+
+.auth-google-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--public-muted);
+  font-size: 11px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.auth-google-divider::before,
+.auth-google-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1 1 auto;
+  background: var(--public-border);
+}
+
 .auth-fields {
   display: grid;
   gap: 14px;

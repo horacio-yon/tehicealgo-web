@@ -18,6 +18,7 @@ test(
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     const pendingUuid = 'a7b56bcd-1f77-4b58-9917-21747b2b0001'
     const reviewUuid = 'b8c67cde-2f88-4c69-8a28-32858c3c0002'
+    const applicationReviewUuid = 'c9d78def-3f99-4d7a-9b39-43969d4d0003'
     await send('Page.enable')
     await send('Runtime.enable')
     await send('Page.addScriptToEvaluateOnNewDocument', {
@@ -68,7 +69,12 @@ test(
                 amount_minor: 1000, currency: 'PEN', created_at: '2026-12-06T16:05:00Z', status: 'review',
               },
               {
-                uuid: 'c9d78def-3f99-4d7a-9b39-43969d4d0003', product: 'pass', name: null,
+                uuid: '${applicationReviewUuid}', product: 'pass', name: null, plan_key: 'plus',
+                amount_minor: 2500, currency: 'PEN', created_at: '2026-12-06T16:07:00Z',
+                status: 'review', application_status: 'review_required',
+              },
+              {
+                uuid: 'd9e89ef0-4010-4e8b-8b4a-54a70e5b0004', product: 'pass', name: null,
                 plan_key: 'plus', amount_minor: 2500, currency: 'PEN',
                 created_at: '2026-12-06T16:10:00Z', status: 'pending',
               },
@@ -78,16 +84,23 @@ test(
               : rows });
           }
           const templatePrefix = '/api/v1/template-checkout/attempts/';
-          if (path.startsWith(templatePrefix)) {
-            const uuid = path.slice(templatePrefix.length);
+          const planPrefix = '/api/v1/checkout/attempts/';
+          if (path.startsWith(templatePrefix) || path.startsWith(planPrefix)) {
+            const prefix = path.startsWith(templatePrefix) ? templatePrefix : planPrefix;
+            const uuid = path.slice(prefix.length);
+            const template = path.startsWith(templatePrefix);
             const resolved = window.__attemptResolved && uuid === '${reviewUuid}';
             const manualReview = uuid === '${reviewUuid}' && !resolved;
+            const applicationReview = uuid === '${applicationReviewUuid}';
             window.__paymentStatusReads.push({ path, method });
             const response = {
-              uuid, product: 'template', template_id: 4, template_slug: 'navidad4',
-              status: resolved ? 'succeeded' : 'pending',
-              manual_review_required: manualReview,
-              terminal_confirmed: resolved,
+              uuid, product: template ? 'template' : 'pass',
+              ...(template ? { template_id: 4, template_slug: 'navidad4' } : { plan_key: 'plus' }),
+              status: applicationReview || resolved ? 'succeeded' : 'pending',
+              application_status: applicationReview ? 'review_required' : null,
+              application_failure_reason: applicationReview ? 'subscription_timeline_conflict' : null,
+              manual_review_required: applicationReview || manualReview,
+              terminal_confirmed: applicationReview || resolved,
               purchase_confirmed: resolved,
               amount_minor: 1000, currency: 'PEN',
               provider: 'mercadopago', capture_available: false,
@@ -113,6 +126,18 @@ test(
     assert.equal(
       await evaluate(
         "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+      ),
+      true,
+    )
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('Pago confirmado · acceso en revisi\\u00f3n')",
+      ),
+      true,
+    )
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
       ),
       true,
     )
@@ -207,6 +232,35 @@ test(
       ),
       true,
       'resolved attempt is removed from the pending list',
+    )
+    assert.equal(await evaluate('window.__postCount'), 0)
+
+    await evaluate(`
+      window.__paymentStatusReads = [];
+      window.__paymentStatusResponses = [];
+      document.querySelector('a[href*="attempt=${applicationReviewUuid}"]').click();
+    `)
+    await waitFor(
+      () => evaluate('window.__paymentStatusReads.length === 1'),
+      'GET of the captured payment awaiting access application',
+    )
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
+        ),
+      'history status explains confirmed payment and access review',
+    )
+    assert.equal(await evaluate('window.__paymentStatusResponses[0].status'), 'succeeded')
+    assert.equal(
+      await evaluate('window.__paymentStatusResponses[0].application_status'),
+      'review_required',
+    )
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+      ),
+      false,
     )
     assert.equal(await evaluate('window.__postCount'), 0)
   },

@@ -9,7 +9,7 @@
     "format:check": "prettier --check \"package.json\" \"eslint.config.js\" \".prettierrc.json\" \"index.html\" \"vite.config.js\" \"jsconfig.json\" \"public/**/*.css\" \"src/**/*.{js,vue,css,json}\" \"tests/**/*.js\"",
     "test": "node --import ./tests/node-alias.js --test --test-concurrency=2",
     "test:otp-browser": "node --import ./tests/node-alias.js --test --test-concurrency=1 src/shared/stores/emailVerification.test.js src/features/auth/views/verify-email.browser.test.js",
-    "test:browser": "node --import ./tests/node-alias.js --test --test-concurrency=1 src/features/landing/components/public-footer.browser.test.js src/core/boot.browser.test.js src/core/public-seo.browser.test.js src/features/landing/components/public-header-responsive.browser.test.js src/features/landing/views/plan-pricing-responsive.browser.test.js src/features/landing/views/plan-pricing-offer-conflict.browser.test.js",
+    "test:browser": "node --import ./tests/node-alias.js --test --test-concurrency=1 src/features/landing/components/public-footer.browser.test.js src/core/boot.browser.test.js src/core/public-seo.browser.test.js src/features/landing/components/public-header-responsive.browser.test.js src/features/landing/views/plan-pricing-responsive.browser.test.js src/features/landing/views/plan-pricing-offer-conflict.browser.test.js src/features/landing/views/plan-payment-review.browser.test.js src/features/landing/views/plan-subscription-quote.browser.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

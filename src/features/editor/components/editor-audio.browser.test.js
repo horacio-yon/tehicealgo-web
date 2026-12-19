@@ -10,8 +10,11 @@ async function openAudioEditor(
   {
     readonly = false,
     guest = false,
+    uploadAudio = false,
     addon = false,
     recoverAddon = false,
+    recoverYapeAddon = false,
+    staleRecoverySelection = false,
     checkoutFlow = false,
     checkoutFailureFlow = false,
     checkoutConflictFailureFlow = false,
@@ -45,8 +48,12 @@ async function openAudioEditor(
     source: `
       const nativeFetch = window.fetch.bind(window);
       const readonly = new URLSearchParams(location.search).get('readonly') === '1';
+      const uploadAudio = new URLSearchParams(location.search).get('uploadAudio') === '1';
       const addonAvailable = new URLSearchParams(location.search).get('addon') === '1';
       const recoverAddon = new URLSearchParams(location.search).get('recoverAddon') === '1';
+      const recoverYapeAddon = new URLSearchParams(location.search).get('recoverYapeAddon') === '1';
+      const staleRecoverySelection = new URLSearchParams(location.search).get('staleRecoverySelection') === '1';
+      const currentAddonProductIds = staleRecoverySelection ? [10] : [9];
       const checkoutFlow = new URLSearchParams(location.search).get('checkout') === '1';
       const checkoutFailureFlow = new URLSearchParams(location.search).get('checkoutFailure') === '1';
       const checkoutConflictFailureFlow = new URLSearchParams(location.search).get('checkoutConflictFailure') === '1';
@@ -63,19 +70,24 @@ async function openAudioEditor(
           return { create: async () => ({ id: 'yape_token_test_12345678' }) };
         }
       };
-      if (recoverAddon) {
+      if (recoverAddon || recoverYapeAddon) {
         localStorage.setItem('manage-template.commercial-currency', 'USD');
-        sessionStorage.setItem('manage-template.hosted.42.template.addon.123.501.mercadopago', JSON.stringify({
+        sessionStorage.setItem(
+          recoverYapeAddon
+            ? 'manage-template.yape.42.template.addon.123.501.mercadopago'
+            : 'manage-template.hosted.42.template.addon.123.501.mercadopago',
+          JSON.stringify({
           purchaseKind: 'addon',
           projectId: 123,
           templateId: 17,
           priceId: 501,
           selectedAddonProductIds: [9],
-          method: 'card',
-          option: { key: 'card', provider: 'mercadopago' },
+          method: recoverYapeAddon ? 'yape' : 'card',
+          option: { key: recoverYapeAddon ? 'yape' : 'card', provider: 'mercadopago' },
           key: 'uncertain-addon-key',
           uuid: '00000000-0000-4000-8000-000000000099',
-        }));
+          }),
+        );
       } else if (addonAvailable) {
         localStorage.setItem('manage-template.commercial-currency', 'PEN');
       }
@@ -94,7 +106,7 @@ async function openAudioEditor(
           publish: true,
           download: false,
           preview: true,
-          upload_audio: false,
+          upload_audio: uploadAudio,
           play_audio: false,
           delete_audio: false,
         },
@@ -165,8 +177,8 @@ async function openAudioEditor(
                 amount_minor: 350,
                 base_amount_minor: 350,
                 currency: 'PEN',
-                selected_addon_product_ids: [9],
-                payment_methods: checkoutFlow
+                selected_addon_product_ids: currentAddonProductIds,
+            payment_methods: checkoutFlow || recoverYapeAddon
                   ? [
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'yape', provider: 'mercadopago' },
@@ -181,8 +193,8 @@ async function openAudioEditor(
                 amount_minor: 450,
                 base_amount_minor: 450,
                 currency: 'USD',
-                selected_addon_product_ids: [9],
-                payment_methods: checkoutFlow
+                selected_addon_product_ids: currentAddonProductIds,
+                payment_methods: checkoutFlow || recoverYapeAddon
                   ? [
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'yape', provider: 'mercadopago' },
@@ -267,7 +279,7 @@ async function openAudioEditor(
             selected_addon_product_ids: [9],
             provider: 'mercadopago',
             environment: 'test',
-            payment_method: 'card',
+            payment_method: recoverYapeAddon ? 'yape' : 'card',
             status: 'pending',
             amount_minor: 350,
             currency: 'PEN',
@@ -301,8 +313,11 @@ async function openAudioEditor(
       (() => {
         const params = new URLSearchParams()
         if (readonly) params.set('readonly', '1')
+        if (uploadAudio) params.set('uploadAudio', '1')
         if (addon) params.set('addon', '1')
         if (recoverAddon) params.set('recoverAddon', '1')
+        if (recoverYapeAddon) params.set('recoverYapeAddon', '1')
+        if (staleRecoverySelection) params.set('staleRecoverySelection', '1')
         if (checkoutFlow) params.set('checkout', '1')
         if (checkoutFailureFlow) params.set('checkoutFailure', '1')
         if (checkoutConflictFailureFlow) params.set('checkoutConflictFailure', '1')
@@ -445,6 +460,178 @@ test('audio source choices work in desktop and mobile editors without upload ent
   assert.ok(geometry.document <= geometry.viewport)
   assert.ok(geometry.drawer.left >= 0 && geometry.drawer.right <= geometry.viewport)
   await saveScreenshot(page, 'background-music-mobile.png')
+})
+
+test('the audio help message wraps within its panel on desktop and in the narrow properties drawer', async (context) => {
+  const page = await openAudioEditor(context)
+  if (!page) return
+  const { send, evaluate } = page
+
+  const measureMessage = async (selector) =>
+    evaluate(`(() => {
+      const panel = document.querySelector('${selector}');
+      const message = panel?.querySelector('.p-message');
+      const text = message?.querySelector('.p-message-text');
+      if (!panel || !message || !text) return null;
+      const panelRect = panel.getBoundingClientRect();
+      const messageRect = message.getBoundingClientRect();
+      return {
+        panelWidth: panelRect.width,
+        messageWidth: messageRect.width,
+        textWidth: text.getBoundingClientRect().width,
+        textScrollWidth: text.scrollWidth,
+        textClientWidth: text.clientWidth,
+        textScrollHeight: text.scrollHeight,
+        textClientHeight: text.clientHeight,
+        messageWithinPanel: messageRect.right <= panelRect.right - 8,
+      };
+    })()`)
+
+  await waitFor(
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('.editor-properties .project-audio-panel .p-message-text'))",
+      ),
+    'desktop audio help text',
+  )
+  const desktop = await measureMessage('.editor-properties .project-audio-panel')
+  assert.ok(desktop.panelWidth > 200)
+  assert.ok(desktop.textWidth > 120)
+  assert.equal(desktop.textScrollWidth <= desktop.textClientWidth + 1, true)
+  assert.ok(desktop.textClientHeight > 20)
+  assert.equal(desktop.textScrollHeight <= desktop.textClientHeight + 1, true)
+  assert.equal(desktop.messageWithinPanel, true)
+  await saveScreenshot(page, 'audio-help-desktop.png')
+
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 360,
+    height: 850,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await evaluate("document.querySelector('.mobile-properties-button')?.click()")
+  await waitFor(
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('.editor-mobile-properties .project-audio-panel .p-message-text'))",
+      ),
+    'audio help text in the narrow properties drawer',
+  )
+  await waitFor(
+    () =>
+      evaluate(
+        "document.querySelector('.editor-mobile-properties')?.getBoundingClientRect().left < 30",
+      ),
+    'the narrow properties drawer animation to finish',
+  )
+  const narrow = await measureMessage('.editor-mobile-properties .project-audio-panel')
+  assert.ok(narrow.panelWidth > 250)
+  assert.ok(narrow.textWidth > 120)
+  assert.equal(narrow.textScrollWidth <= narrow.textClientWidth + 1, true)
+  assert.ok(narrow.textClientHeight > 20)
+  assert.equal(narrow.textScrollHeight <= narrow.textClientHeight + 1, true)
+  assert.equal(narrow.messageWithinPanel, true)
+  await saveScreenshot(page, 'audio-help-narrow.png')
+})
+
+test('the audio rights label wraps beside its checkbox on desktop and in the narrow properties drawer', async (context) => {
+  const page = await openAudioEditor(context, { uploadAudio: true })
+  if (!page) return
+  const { send, evaluate } = page
+
+  const measureRights = async (selector) =>
+    evaluate(`(() => {
+      const panel = document.querySelector('${selector}');
+      const label = panel?.querySelector('.project-audio-rights');
+      const text = label?.querySelector('span');
+      const checkbox = label?.querySelector('input[type="checkbox"]');
+      if (!panel || !label || !text || !checkbox) return null;
+      const panelRect = panel.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      const textRect = text.getBoundingClientRect();
+      return {
+        panelWidth: panelRect.width,
+        labelWidth: labelRect.width,
+        textWidth: text.getBoundingClientRect().width,
+        textScrollWidth: text.scrollWidth,
+        textClientWidth: text.clientWidth,
+        textHeight: text.clientHeight,
+        checkboxWidth: checkbox.getBoundingClientRect().width,
+        checkboxChecked: checkbox.checked,
+        labelWithinPanel: labelRect.right <= panelRect.right - 8,
+        textWithinPanel: textRect.left >= panelRect.left && textRect.right <= panelRect.right,
+      };
+    })()`)
+
+  await waitFor(
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('.editor-properties .project-audio-panel .project-audio-rights span'))",
+      ),
+    'desktop audio rights text',
+  )
+  const desktop = await measureRights('.editor-properties .project-audio-panel')
+  assert.ok(desktop.panelWidth > 200)
+  assert.ok(desktop.textWidth > 100)
+  assert.equal(desktop.textScrollWidth <= desktop.textClientWidth + 1, true)
+  assert.ok(desktop.textHeight > 18)
+  assert.ok(desktop.checkboxWidth > 0)
+  assert.equal(desktop.checkboxChecked, false)
+  assert.equal(desktop.labelWithinPanel, true)
+  assert.equal(desktop.textWithinPanel, true)
+  assert.ok(desktop.checkboxWidth < desktop.labelWidth)
+  await evaluate("document.querySelector('.editor-properties .project-audio-rights span').click()")
+  assert.equal(
+    await evaluate(
+      "document.querySelector('.editor-properties .project-audio-rights input').checked",
+    ),
+    true,
+    'clicking the rights text still toggles its checkbox',
+  )
+  await saveScreenshot(page, 'audio-rights-desktop.png')
+
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 360,
+    height: 850,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await evaluate("document.querySelector('.mobile-properties-button')?.click()")
+  await waitFor(
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('.editor-mobile-properties .project-audio-panel .project-audio-rights span'))",
+      ),
+    'audio rights text in the narrow properties drawer',
+  )
+  await waitFor(
+    () =>
+      evaluate(
+        "document.querySelector('.editor-mobile-properties')?.getBoundingClientRect().left < 30",
+      ),
+    'the narrow properties drawer animation to finish',
+  )
+  const narrow = await measureRights('.editor-mobile-properties .project-audio-panel')
+  assert.ok(narrow.panelWidth > 250)
+  assert.ok(narrow.textWidth > 100)
+  assert.equal(narrow.textScrollWidth <= narrow.textClientWidth + 1, true)
+  assert.ok(narrow.textHeight > 18)
+  assert.ok(narrow.checkboxWidth > 0)
+  assert.equal(narrow.checkboxChecked, false)
+  assert.equal(narrow.labelWithinPanel, true)
+  assert.equal(narrow.textWithinPanel, true)
+  assert.ok(narrow.checkboxWidth < narrow.labelWidth)
+  await evaluate(
+    "document.querySelector('.editor-mobile-properties .project-audio-rights span').click()",
+  )
+  assert.equal(
+    await evaluate(
+      "document.querySelector('.editor-mobile-properties .project-audio-rights input').checked",
+    ),
+    true,
+    'clicking the narrow drawer rights text still toggles its checkbox',
+  )
+  await saveScreenshot(page, 'audio-rights-narrow.png')
 })
 
 test('audio source controls are disabled when the project is read-only', async (context) => {
@@ -678,13 +865,20 @@ test('Hosted Checkout blocks a stale music add-on quote and allows retrying it',
   const failedQuote = await evaluate(`(() => ({
     error: document.querySelector('.project-music-addon [role=alert]')?.innerText || '',
     oldPriceVisible: Boolean(document.querySelector('.project-music-addon__price')?.innerText),
-    paymentDisabled: Boolean(document.querySelector('.project-music-addon .hosted-checkout button')?.disabled),
+    paymentUnavailable: (() => {
+      const paymentButton = document.querySelector('.project-music-addon .hosted-checkout button')
+      return !paymentButton || paymentButton.disabled
+    })(),
+    paymentButtonVisible: Boolean(
+      document.querySelector('.project-music-addon .hosted-checkout button'),
+    ),
     retryVisible: Boolean(document.querySelector('[data-testid="music-addon-retry-quote"]')),
     checkoutPosts: window.__addonCheckoutPosts.length,
   }))()`)
   assert.match(failedQuote.error, /confirmar el precio|confirm the current/i)
   assert.equal(failedQuote.oldPriceVisible, true)
-  assert.equal(failedQuote.paymentDisabled, true)
+  assert.equal(failedQuote.paymentUnavailable, true)
+  assert.equal(failedQuote.paymentButtonVisible, false)
   assert.equal(failedQuote.retryVisible, true)
   assert.equal(failedQuote.checkoutPosts, 0)
 
@@ -949,8 +1143,12 @@ test('Yape preserves the quote error and retry action when a 409 is followed by 
   assert.deepEqual(result.request.selected_addon_product_ids, [9])
 })
 
-test('a pending music add-on attempt is recovered after changing currency without another checkout POST', async (context) => {
-  const page = await openAudioEditor(context, { addon: true, recoverAddon: true })
+test('a pending add-on is recovered from its persisted attempt after its offer selection changes', async (context) => {
+  const page = await openAudioEditor(context, {
+    addon: true,
+    recoverAddon: true,
+    staleRecoverySelection: true,
+  })
   if (!page) return
   const { evaluate } = page
 
@@ -977,6 +1175,51 @@ test('a pending music add-on attempt is recovered after changing currency withou
     ) || 'null'),
   }))()`)
   assert.equal(result.currency, 'USD')
+  assert.equal(result.statusRequests, 1)
+  assert.equal(result.checkoutPosts, 0)
+  assert.equal(result.savedAttempt.uuid, '00000000-0000-4000-8000-000000000099')
+})
+
+test('Yape recovers a pending add-on from its persisted attempt after its offer selection changes', async (context) => {
+  const page = await openAudioEditor(context, {
+    addon: true,
+    recoverYapeAddon: true,
+    staleRecoverySelection: true,
+  })
+  if (!page) return
+  const { evaluate } = page
+
+  await waitFor(
+    () =>
+      evaluate(
+        "[...document.querySelectorAll('.project-music-addon select')].some(select => [...select.options].some(option => option.value === 'yape'))",
+      ),
+    'add-on payment method selector',
+  )
+  await evaluate(`(() => {
+    const select = [...document.querySelectorAll('.project-music-addon select')]
+      .find(item => [...item.options].some(option => option.value === 'yape'));
+    select.value = 'yape';
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+
+  await waitFor(
+    () => evaluate('window.__addonRecoveryStatusRequests === 1'),
+    'existing pending Yape add-on status request',
+  )
+  await waitFor(
+    () => evaluate("Boolean(document.querySelector('.project-music-addon .yape-checkout'))"),
+    'Yape pending music add-on recovery state',
+  )
+
+  const result = await evaluate(`(() => ({
+    statusRequests: window.__addonRecoveryStatusRequests,
+    checkoutPosts: window.__addonRecoveryPostCount,
+    savedAttempt: JSON.parse(sessionStorage.getItem(
+      'manage-template.yape.42.template.addon.123.501.mercadopago'
+    ) || 'null'),
+  }))()`)
   assert.equal(result.statusRequests, 1)
   assert.equal(result.checkoutPosts, 0)
   assert.equal(result.savedAttempt.uuid, '00000000-0000-4000-8000-000000000099')

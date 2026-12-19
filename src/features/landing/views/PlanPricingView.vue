@@ -18,17 +18,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { localizedPublicPath } from '@/core/publicSeo.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
-import { catalogService } from '@/shared/services/catalog.js'
+import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import {
   allowedCheckoutReturnPath,
   checkoutActionForPlan,
   checkoutKeyClosureConfirmed,
   checkoutPurchaseForAttempt,
-  checkoutPayload,
   checkoutServiceCloseIdempotencyKey,
   checkoutServiceAttempt,
   checkoutServiceAttemptByIdempotencyKey,
   checkoutServiceStart,
+  checkoutServiceCreateSubscriptionQuote,
+  subscriptionQuoteAttemptPayload,
   checkoutSubscriptionOptions,
   clearCheckoutAttempt,
   confirmedCheckoutAttempt,
@@ -36,7 +37,6 @@ import {
   formatSubscriptionPaidUntil,
   isCardCheckoutAvailable,
   planPaymentAttemptMatchesSelection,
-  preselectedSubscriptionLink,
   readCheckoutAttempt,
   resolveCheckoutIdempotencyKey,
   saveCheckoutAttempt,
@@ -80,19 +80,11 @@ const selectedPurchaseHasSubscriptionConflict = computed(() =>
   hasSubscriptionConflict(selectedPurchase.value?.plan?.key),
 )
 const selectedPurchaseSubscriptions = computed(() =>
-  selectedPurchase.value?.action === 'renew'
+  ['renew', 'renewal'].includes(selectedPurchase.value?.action)
     ? uniquePlanSubscriptions(subscriptions.value, selectedPurchase.value?.plan?.key)
     : [],
 )
-const selectedPurchaseSubscription = computed(
-  () =>
-    selectedPurchaseSubscriptions.value.find(
-      (entry) => entry.logical_subscription_id === selectedPurchase.value?.subscriptionLink,
-    ) ||
-    (selectedPurchaseSubscriptions.value.length === 1
-      ? selectedPurchaseSubscriptions.value[0]
-      : null),
-)
+const selectedPurchaseSubscription = computed(() => selectedPurchaseSubscriptions.value[0] || null)
 const selectedPurchaseRenewalSummary = computed(() =>
   selectedPurchaseSubscription.value
     ? renewalSubscriptionLabel(selectedPurchaseSubscription.value)
@@ -116,6 +108,10 @@ const checkoutBusy = ref(false)
 const checkoutState = ref('idle')
 const checkoutMessage = ref('')
 const checkoutAttempt = ref(null)
+const quoteDialogVisible = ref(false)
+const pendingSubscriptionQuote = ref(null)
+const quoteConsent = ref(false)
+let quoteDialogResolver = null
 const checkoutRecoveryConflict = ref(false)
 const requestedRecoverySelection = ref(null)
 const planCheckoutLocks = ref(new Set())
@@ -137,6 +133,123 @@ let checkoutRequestMayHaveReachedLaravel = false
 let pollTimer = null
 let pollCount = 0
 const culqiPublicKey = import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''
+
+const quoteAmount = computed(() => {
+  const quote = pendingSubscriptionQuote.value?.terms
+  return quote
+    ? formatPrice(
+        { amount_minor: quote.total_minor, currency: quote.currency },
+        locale.value === 'es' ? 'es-PE' : 'en-US',
+      )
+    : ''
+})
+const quoteFullPrice = computed(() => {
+  const quote = pendingSubscriptionQuote.value?.terms
+  return quote
+    ? formatPrice(
+        { amount_minor: quote.amount_minor, currency: quote.currency },
+        locale.value === 'es' ? 'es-PE' : 'en-US',
+      )
+    : ''
+})
+const quoteCredit = computed(() => {
+  const quote = pendingSubscriptionQuote.value?.terms
+  return quote
+    ? formatPrice(
+        { amount_minor: quote.credit_minor, currency: quote.currency },
+        locale.value === 'es' ? 'es-PE' : 'en-US',
+      )
+    : ''
+})
+const selectedCheckoutPrice = computed(() => {
+  const selection = selectedPurchase.value
+  const total = selection?.subscription_quote?.total_minor
+  return Number.isSafeInteger(Number(total))
+    ? { ...selection.price, amount_minor: Number(total) }
+    : selection?.price
+})
+
+function resolveQuoteDialog(accepted) {
+  const pending = pendingSubscriptionQuote.value
+  const resolve = quoteDialogResolver
+  quoteDialogResolver = null
+  quoteDialogVisible.value = false
+  pendingSubscriptionQuote.value = null
+  const consent = quoteConsent.value
+  quoteConsent.value = false
+  if (!resolve) return
+  resolve(
+    accepted && pending
+      ? {
+          ...pending.price,
+          action: pending.terms.operation,
+          subscription_quote: pending.terms,
+          consent_to_deferred_change:
+            consent && pending.terms.requires_deferred_change_consent === true,
+          consent_to_immediate_upgrade:
+            consent && pending.terms.requires_immediate_upgrade_consent === true,
+        }
+      : null,
+  )
+}
+
+async function requestSubscriptionQuote(price, paymentMethod, plan = null) {
+  const selectedPlan =
+    plan ||
+    plans.value.find((entry) =>
+      (entry.prices || []).some((candidate) => Number(candidate.id) === Number(price?.id)),
+    )
+  if (!auth.user || !selectedPlan) throw new Error('pricing.subscriptionQuoteUnavailable')
+  if (quoteDialogResolver) resolveQuoteDialog(false)
+
+  const selectedAction = checkoutActionForPlan(selectedPlan.key, subscriptionOptions.value)
+  const action =
+    selectedAction === 'purchase'
+      ? 'activation'
+      : selectedAction === 'renew'
+        ? 'renewal'
+        : selectedAction || null
+  if (!action) throw new Error('pricing.subscriptionQuoteUnavailable')
+
+  let response
+  try {
+    response = await checkoutServiceCreateSubscriptionQuote({
+      priceId: Number(price.id),
+      paymentMethod,
+      action,
+      offerVersion: price.offer_version,
+    })
+  } catch (failure) {
+    if (failure.status === 409) {
+      await loadSubscriptionOptions()
+      await load()
+      throw new Error('pricing.subscriptionQuoteChanged', { cause: failure })
+    }
+    throw new Error(failure.data?.code || 'pricing.subscriptionQuoteUnavailable', {
+      cause: failure,
+    })
+  }
+
+  if (!response?.data?.quote_id) throw new Error('pricing.subscriptionQuoteUnavailable')
+  pendingSubscriptionQuote.value = { price, plan: selectedPlan, terms: response.data }
+  quoteConsent.value = false
+  quoteDialogVisible.value = true
+
+  return new Promise((resolve) => {
+    quoteDialogResolver = resolve
+  })
+}
+
+function confirmSubscriptionQuote() {
+  if (
+    (pendingSubscriptionQuote.value?.terms?.requires_deferred_change_consent ||
+      pendingSubscriptionQuote.value?.terms?.requires_immediate_upgrade_consent) &&
+    !quoteConsent.value
+  ) {
+    return
+  }
+  resolveQuoteDialog(true)
+}
 
 function priceState(plan) {
   return planPriceState(plan)
@@ -173,11 +286,17 @@ function pricingRoutePath() {
 }
 
 function purchaseLabel(plan) {
-  return t('Get {plan}', { plan: formatPlanDisplayName(plan.name, locale.value) })
+  return t('Get {plan}', { plan: planDisplayName(plan) })
 }
 
 function renewalButtonLabel(plan) {
-  return t('Renew {plan}', { plan: formatPlanDisplayName(plan.name, locale.value) })
+  return t('Renew {plan}', { plan: planDisplayName(plan) })
+}
+
+function planDisplayName(plan) {
+  return plan?.key === 'free'
+    ? t('plan.guest')
+    : formatPlanDisplayName(plan?.name || plan?.key, locale.value)
 }
 
 function renewalSubscriptionLabel(subscription) {
@@ -188,7 +307,7 @@ function renewalSubscriptionLabel(subscription) {
 }
 
 function renewalCardSummary(plan) {
-  if (pricingAction(plan) !== 'renew') return ''
+  if (!['renew', 'renewal'].includes(pricingAction(plan))) return ''
 
   const matches = uniquePlanSubscriptions(subscriptions.value, plan.key)
   if (!matches.length) return ''
@@ -205,13 +324,25 @@ function pricingAction(plan) {
   return checkoutActionForPlan(plan.key, subscriptionOptions.value)
 }
 
-function hasSubscriptionConflict(planKey) {
-  if (!planKey) return false
-  if (subscriptionOptions.value.conflicts?.includes(planKey)) return true
+function pricingActionLabel(plan) {
+  const action = pricingAction(plan)
+  if (action === 'renewal' || action === 'renew') return renewalButtonLabel(plan)
+  if (action === 'plan_change') return t('Change to {plan}', { plan: planDisplayName(plan) })
+  if (action === 'immediate_upgrade')
+    return t('Upgrade to {plan} now', { plan: planDisplayName(plan) })
+  if (action === 'reactivation') return t('Reactivate {plan}', { plan: planDisplayName(plan) })
+  return purchaseLabel(plan)
+}
 
-  const matching = uniquePlanSubscriptions(subscriptions.value, planKey)
-  const logicalIds = matching.map((entry) => entry.logical_subscription_id)
-  return logicalIds.some((id) => typeof id !== 'string' || !id) || new Set(logicalIds).size > 1
+function subscriptionOptionsBlockedMessage() {
+  const reason = subscriptionOptions.value.blocked_reason
+  return ['checkout_disabled', 'subscription_checkout_disabled'].includes(reason)
+    ? t('subscription_checkout_disabled')
+    : t('pricing.subscriptionBlocked')
+}
+
+function hasSubscriptionConflict(planKey) {
+  return Boolean(planKey) && subscriptionOptions.value.has_conflict === true
 }
 
 function setPlanCheckoutLock(key, locked) {
@@ -285,7 +416,16 @@ async function refreshAfterOfferConflict() {
 
 function directPricingConfirmation(attempt, plan) {
   checkoutState.value = 'succeeded'
-  checkoutMessage.value = t('Your payment is confirmed and your access period is active.')
+  const effectiveStart = attempt.subscription_quote?.effective_starts_at
+  checkoutMessage.value =
+    attempt.action === 'plan_change' && effectiveStart
+      ? t(
+          'Your payment is confirmed. The plan change is scheduled for {date}; benefits start then.',
+          {
+            date: formatSubscriptionPaidUntil(effectiveStart, locale.value),
+          },
+        )
+      : t('Your payment is confirmed and your access period is active.')
   checkoutVisible.value = true
   clearCheckoutAttempt(auth.user?.id)
   activeIdempotencyKey = null
@@ -300,6 +440,8 @@ function directPricingConfirmation(attempt, plan) {
       attemptUuid: attempt.uuid,
       planName: plan?.name || attempt.plan_key || '',
       returnTo,
+      scheduledChange: attempt.action === 'plan_change',
+      effectiveStartsAt: attempt.subscription_quote?.effective_starts_at || null,
     })
     checkoutVisible.value = false
     router.replace(returnTo)
@@ -364,7 +506,6 @@ function applyAttempt(attempt, plan) {
       action: requestedRecoverySelection.value.action,
       provider: 'culqi',
       payment_method: 'card',
-      logical_subscription_id: requestedRecoverySelection.value.subscriptionLink || null,
       idempotency_key: expectedKey,
       attempt_uuid: attempt.uuid,
     }
@@ -384,8 +525,6 @@ function applyAttempt(attempt, plan) {
           id: saved?.price_id ?? selectedPurchase.value.price.id,
         },
         action: saved?.action || selectedPurchase.value.action || 'purchase',
-        subscriptionLink:
-          saved?.logical_subscription_id ?? selectedPurchase.value.subscriptionLink ?? null,
       }
     : null
   const identityMatches =
@@ -407,6 +546,20 @@ function applyAttempt(attempt, plan) {
   }
 
   checkoutAttempt.value = attempt
+  if (attempt.status === 'succeeded' && attempt.application_status === 'review_required') {
+    checkoutState.value = 'pending'
+    clearTimeout(pollTimer)
+    checkoutMessage.value = t('payment.applicationReviewConfirmed')
+    return
+  }
+  if (attempt.manual_review_required === true || attempt.status === 'review') {
+    checkoutState.value = 'pending'
+    clearTimeout(pollTimer)
+    checkoutMessage.value = t(
+      "We couldn't confirm the result. Please don't pay again while we review it.",
+    )
+    return
+  }
   if (confirmedCheckoutAttempt(attempt)) {
     directPricingConfirmation(attempt, plan)
     return
@@ -417,11 +570,7 @@ function applyAttempt(attempt, plan) {
   }
 
   checkoutState.value = 'pending'
-  if (attempt.manual_review_required) {
-    clearTimeout(pollTimer)
-    checkoutMessage.value = t('This payment needs manual review before access can be granted.')
-    return
-  }
+
   checkoutMessage.value = attempt.requires_reconciliation
     ? t(
         'Laravel is verifying the payment with Culqi. This page will update when the result is confirmed.',
@@ -435,7 +584,6 @@ function applyAttempt(attempt, plan) {
       plan_key: attempt.plan_key,
       action: attempt.action || 'purchase',
       provider: attempt.provider,
-      logical_subscription_id: attempt.logical_subscription_id,
       idempotency_key: attempt.idempotency_key,
     }
     saveCheckoutAttempt(auth.user.id, { ...record, attempt_uuid: attempt.uuid })
@@ -529,7 +677,6 @@ async function checkAttemptByIdempotencyKey() {
       plan_key: attempt.plan_key,
       action: attempt.action || 'purchase',
       provider: attempt.provider,
-      logical_subscription_id: attempt.logical_subscription_id,
       idempotency_key: idempotencyKey,
       attempt_uuid: attempt.uuid,
     })
@@ -566,15 +713,13 @@ async function sendToken(token) {
       savedAttempt: stored,
       activeKey: activeIdempotencyKey,
     })
-    payload = checkoutPayload(
-      purchase.price.id,
-      'card',
+    payload = subscriptionQuoteAttemptPayload({
+      quoteId: purchase.subscription_quote?.quote_id,
       idempotencyKey,
-      token,
-      purchase.action,
-      purchase.subscriptionLink,
-      purchase.price.offer_version,
-    )
+      sourceId: token,
+      consent: purchase.consent_to_deferred_change === true,
+      immediateUpgradeConsent: purchase.consent_to_immediate_upgrade === true,
+    })
   } catch {
     checkoutState.value = 'token_error'
     checkoutMessage.value = t('Secure payment attempt setup is unavailable.')
@@ -587,9 +732,11 @@ async function sendToken(token) {
     plan_key: purchase.plan.key,
     action: purchase.action,
     provider: 'culqi',
-    logical_subscription_id: purchase.subscriptionLink || null,
     idempotency_key: idempotencyKey,
+    quote_id: purchase.subscription_quote?.quote_id,
     attempt_uuid: stored?.price_id === purchase.price.id ? stored.attempt_uuid : null,
+    consent_to_deferred_change: purchase.consent_to_deferred_change === true,
+    consent_to_immediate_upgrade: purchase.consent_to_immediate_upgrade === true,
   }
   if (!auth.user?.id || !saveCheckoutAttempt(auth.user.id, record)) {
     checkoutState.value = 'token_error'
@@ -666,15 +813,18 @@ async function startPayment(price, plan, requestedAction = null) {
   if (hasSubscriptionConflict(plan.key)) {
     checkoutVisible.value = true
     checkoutState.value = 'token_error'
-    checkoutMessage.value = t('pricing.multipleLogicalSubscriptions')
+    checkoutMessage.value = t('pricing.subscriptionConflict')
     return
   }
 
   const action = checkoutActionForPlan(plan.key, subscriptionOptions.value)
-  if (
-    !action ||
-    (requestedAction && requestedAction !== 'purchase' && requestedAction !== action)
-  ) {
+  const requestedActionMatches =
+    !requestedAction ||
+    requestedAction === action ||
+    (requestedAction === 'renew' && action === 'renewal') ||
+    (requestedAction === 'renewal' && action === 'renew') ||
+    (requestedAction === 'purchase' && ['activation', 'reactivation'].includes(action))
+  if (!action || !requestedActionMatches) {
     checkoutVisible.value = true
     checkoutState.value = 'token_error'
     checkoutMessage.value = t(
@@ -683,9 +833,7 @@ async function startPayment(price, plan, requestedAction = null) {
     return
   }
 
-  const subscriptionLink =
-    action === 'renew' ? preselectedSubscriptionLink(subscriptions.value, plan.key) : null
-  const requestedSelection = { plan, price, action, subscriptionLink }
+  const requestedSelection = { plan, price, action }
   const existing = readCheckoutAttempt(auth.user.id)
   if (existing) {
     activeIdempotencyKey = existing.idempotency_key
@@ -713,12 +861,11 @@ async function startPayment(price, plan, requestedAction = null) {
     plan,
     price,
     action,
-    subscriptionLink,
   }
   checkoutRecoveryConflict.value = false
   requestedRecoverySelection.value = null
   pollCount = 0
-  checkoutVisible.value = true
+  checkoutVisible.value = false
   checkoutAttempt.value = existing
   checkoutRequestMayHaveReachedLaravel = Boolean(existing)
   try {
@@ -739,14 +886,33 @@ async function startPayment(price, plan, requestedAction = null) {
       'The return destination was not accepted. Payment will remain on this page.',
     )
   }
-  if (action === 'purchase') await openCardForm()
+  await openCardForm()
 }
 
 async function openCardForm() {
   if (selectedPurchaseHasSubscriptionConflict.value || checkoutRecoveryConflict.value) return
   if (checkoutBusy.value || checkoutState.value === 'pending') return
   if (!isCardCheckoutAvailable(selectedPurchase.value?.price)) return
-  if (selectedPurchase.value.action === 'renew' && !selectedPurchase.value.subscriptionLink) return
+  if (!selectedPurchase.value?.subscription_quote?.quote_id) {
+    const selection = selectedPurchase.value
+    try {
+      const quoted = await requestSubscriptionQuote(selection.price, 'card', selection.plan)
+      if (!quoted) return
+      selectedPurchase.value = {
+        ...selection,
+        subscription_quote: quoted.subscription_quote,
+        action: quoted.action,
+        consent_to_deferred_change: quoted.consent_to_deferred_change === true,
+        consent_to_immediate_upgrade: quoted.consent_to_immediate_upgrade === true,
+      }
+    } catch (failure) {
+      checkoutVisible.value = true
+      checkoutState.value = 'token_error'
+      checkoutMessage.value = t(failure.message)
+      return
+    }
+  }
+  checkoutVisible.value = true
   if (!checkoutRequestMayHaveReachedLaravel && !activeIdempotencyKey) {
     try {
       activeIdempotencyKey = resolveCheckoutIdempotencyKey({
@@ -766,7 +932,7 @@ async function openCardForm() {
   try {
     const instance = await openCulqiCardCheckout({
       publicKey: culqiPublicKey,
-      price: selectedPurchase.value.price,
+      price: selectedCheckoutPrice.value,
       language: locale.value,
       onToken: (token) => {
         if (cardFormSession !== formSession) return
@@ -934,6 +1100,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (quoteDialogResolver) resolveQuoteDialog(false)
   cardFormSession = null
   clearTimeout(pollTimer)
   checkoutInstance?.close?.()
@@ -969,7 +1136,19 @@ onUnmounted(() => {
           role="status"
           class="pricing-message"
         >
-          {{ t('Your payment is confirmed and your access period is active.') }}
+          {{
+            returnConfirmation.scheduled_change && returnConfirmation.effective_starts_at
+              ? t(
+                  'Your payment is confirmed. The plan change is scheduled for {date}; benefits start then.',
+                  {
+                    date: formatSubscriptionPaidUntil(
+                      returnConfirmation.effective_starts_at,
+                      locale,
+                    ),
+                  },
+                )
+              : t('Your payment is confirmed and your access period is active.')
+          }}
         </Message>
         <Message
           v-if="checkoutState === 'succeeded'"
@@ -1046,7 +1225,7 @@ onUnmounted(() => {
                   </span>
                   <div class="pricing-plan-copy">
                     <div class="pricing-plan-title-row">
-                      <h2>{{ plan.name }}</h2>
+                      <h2>{{ planDisplayName(plan) }}</h2>
                       <Tag
                         v-if="plan.is_recommended"
                         class="pricing-plan-badge"
@@ -1104,9 +1283,9 @@ onUnmounted(() => {
                         </div>
                       </div>
                       <Button
-                        v-if="isCardCheckoutAvailable(price) && pricingAction(plan) === 'purchase'"
+                        v-if="isCardCheckoutAvailable(price) && pricingAction(plan)"
                         class="pricing-continue-button"
-                        :label="purchaseLabel(plan)"
+                        :label="pricingActionLabel(plan)"
                         icon="pi pi-arrow-right"
                         icon-pos="right"
                         :disabled="
@@ -1114,22 +1293,21 @@ onUnmounted(() => {
                         "
                         @click="startPayment(price, plan)"
                       />
-                      <Button
-                        v-else-if="
-                          isCardCheckoutAvailable(price) && pricingAction(plan) === 'renew'
-                        "
-                        class="pricing-continue-button"
-                        :label="renewalButtonLabel(plan)"
-                        :disabled="
-                          checkoutBusy || checkoutState === 'pending' || isPlanCheckoutLocked()
-                        "
-                        @click="startPayment(price, plan, 'renew')"
-                      />
                       <small
                         v-else-if="hasSubscriptionConflict(plan.key)"
                         class="pricing-checkout-pending"
                         role="alert"
-                        >{{ t('pricing.multipleLogicalSubscriptions') }}</small
+                        >{{ t('pricing.subscriptionConflict') }}</small
+                      >
+                      <small
+                        v-else-if="
+                          auth.user &&
+                          subscriptionOptionsState === 'ready' &&
+                          subscriptionOptions.blocked_reason
+                        "
+                        class="pricing-checkout-pending"
+                        role="status"
+                        >{{ subscriptionOptionsBlockedMessage() }}</small
                       >
                       <small
                         v-else-if="
@@ -1157,9 +1335,10 @@ onUnmounted(() => {
                         :show-purchase-legal-notice="false"
                         :show-renewal-summary="false"
                         :plan-key="plan.key"
-                        :plan-name="plan.name"
+                        :plan-name="planDisplayName(plan)"
                         :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
+                        :before-start="(offer, method) => requestSubscriptionQuote(offer, method)"
                         :allowed="
                           Boolean(pricingAction(plan)) &&
                           !isPlanCheckoutLocked(`hosted:${plan.key}:${price.id}`)
@@ -1175,9 +1354,10 @@ onUnmounted(() => {
                         :price="price"
                         product="pass"
                         :plan-key="plan.key"
-                        :plan-name="plan.name"
+                        :plan-name="planDisplayName(plan)"
                         :plan-price-ids="plan.prices.map((entry) => entry.id)"
                         :action="pricingAction(plan) || 'purchase'"
+                        :before-start="(offer, method) => requestSubscriptionQuote(offer, method)"
                         :allowed="
                           Boolean(pricingAction(plan)) &&
                           !isPlanCheckoutLocked(`yape:${plan.key}:${price.id}`)
@@ -1247,12 +1427,152 @@ onUnmounted(() => {
     </div>
 
     <Dialog
+      v-model:visible="quoteDialogVisible"
+      modal
+      class="public-checkout-dialog"
+      :header="t('Review plan terms')"
+      :style="{ width: 'min(94vw, 480px)' }"
+      :breakpoints="{ '640px': '94vw' }"
+      :closable="false"
+      :close-on-escape="false"
+    >
+      <div v-if="pendingSubscriptionQuote" class="checkout-panel checkout-quote-terms">
+        <h3>{{ planDisplayName(pendingSubscriptionQuote.plan) }}</h3>
+        <p>
+          <strong>{{ t('Full price: {amount}', { amount: quoteFullPrice }) }}</strong>
+        </p>
+        <template v-if="pendingSubscriptionQuote.terms.operation === 'immediate_upgrade'">
+          <p v-if="pendingSubscriptionQuote.terms.source_plan_key">
+            {{
+              t('Upgrade from {source} to {destination}.', {
+                source: formatPlanDisplayName(
+                  pendingSubscriptionQuote.terms.source_plan_key,
+                  locale.value,
+                ),
+                destination: planDisplayName(pendingSubscriptionQuote.plan),
+              })
+            }}
+          </p>
+          <p v-if="pendingSubscriptionQuote.terms.source_paid_until">
+            {{
+              t('Current {plan} coverage is paid through {date}.', {
+                plan: formatPlanDisplayName(
+                  pendingSubscriptionQuote.terms.source_plan_key,
+                  locale.value,
+                ),
+                date: formatSubscriptionPaidUntil(
+                  pendingSubscriptionQuote.terms.source_paid_until,
+                  locale.value,
+                ),
+              })
+            }}
+          </p>
+          <p
+            v-for="coverage in pendingSubscriptionQuote.terms.replaced_future_coverage || []"
+            :key="`${coverage.plan_key}-${coverage.starts_at}`"
+          >
+            {{
+              t('Scheduled {plan} coverage runs from {start} through {end}.', {
+                plan: formatPlanDisplayName(coverage.plan_key, locale.value),
+                start: formatSubscriptionPaidUntil(coverage.starts_at, locale.value),
+                end: formatSubscriptionPaidUntil(coverage.ends_at, locale.value),
+              })
+            }}
+          </p>
+          <p>{{ t('Unused paid coverage credit: {amount}', { amount: quoteCredit }) }}</p>
+          <p>
+            <strong>{{ t('Amount due: {amount}', { amount: quoteAmount }) }}</strong>
+          </p>
+          <p>{{ t('Publication rights already acquired remain unchanged.') }}</p>
+        </template>
+        <template v-else-if="pendingSubscriptionQuote.terms.proration_fallback_reason">
+          <Message severity="warn" :closable="false">
+            {{
+              t(
+                'Immediate upgrade credit is unavailable. This full-price change will start after your current coverage ends.',
+              )
+            }}
+          </Message>
+        </template>
+        <p>
+          {{
+            t('This quote covers {days} days.', {
+              days: pendingSubscriptionQuote.terms.period_days,
+            })
+          }}
+        </p>
+        <p v-if="pendingSubscriptionQuote.terms.effective_starts_at">
+          {{
+            t('The new period starts on {date}.', {
+              date: formatSubscriptionPaidUntil(
+                pendingSubscriptionQuote.terms.effective_starts_at,
+                locale.value,
+              ),
+            })
+          }}
+        </p>
+        <p v-else>{{ t('The new period starts when payment is confirmed.') }}</p>
+        <p v-if="pendingSubscriptionQuote.terms.start_rule === 'paid_period_end'">
+          {{ t('Your current plan and benefits remain active until that date.') }}
+        </p>
+        <p v-else>{{ t('Your new plan benefits begin when its period starts.') }}</p>
+        <Message
+          v-if="pendingSubscriptionQuote.terms.operation === 'plan_change'"
+          severity="info"
+          :closable="false"
+        >
+          {{
+            t(
+              'A scheduled prepaid change cannot be canceled automatically. Contact support for help.',
+            )
+          }}
+        </Message>
+        <label
+          v-if="
+            pendingSubscriptionQuote.terms.requires_deferred_change_consent ||
+            pendingSubscriptionQuote.terms.requires_immediate_upgrade_consent
+          "
+          class="checkout-deferred-consent"
+        >
+          <input v-model="quoteConsent" type="checkbox" />
+          <span v-if="pendingSubscriptionQuote.terms.requires_immediate_upgrade_consent">{{
+            t(
+              'I agree to replace the prepaid coverage shown above and start a new 30-day period now.',
+            )
+          }}</span>
+          <span v-else>{{
+            t('I agree to schedule this full-price plan change for the displayed date.')
+          }}</span>
+        </label>
+        <div class="checkout-quote-actions">
+          <Button
+            :label="t('Cancel')"
+            severity="secondary"
+            outlined
+            @click="resolveQuoteDialog(false)"
+          />
+          <Button
+            :label="t('Continue to payment')"
+            icon="pi pi-arrow-right"
+            icon-pos="right"
+            :disabled="
+              (pendingSubscriptionQuote.terms.requires_deferred_change_consent ||
+                pendingSubscriptionQuote.terms.requires_immediate_upgrade_consent) &&
+              !quoteConsent
+            "
+            @click="confirmSubscriptionQuote"
+          />
+        </div>
+      </div>
+    </Dialog>
+
+    <Dialog
       v-model:visible="checkoutVisible"
       modal
       class="public-checkout-dialog"
       :header="
         selectedPurchase
-          ? `${t('Secure card checkout')} Â· ${selectedPurchase.plan.name}`
+          ? `${t('Secure card checkout')} Â· ${planDisplayName(selectedPurchase.plan)}`
           : t('Secure card checkout')
       "
       :style="{ width: 'min(94vw, 480px)' }"
@@ -1262,7 +1582,7 @@ onUnmounted(() => {
     >
       <div class="checkout-panel" aria-live="polite" :aria-busy="checkoutBusy">
         <p v-if="selectedPurchase" class="checkout-selected-price">
-          <strong>{{ displayPrice(selectedPurchase.price) }}</strong>
+          <strong>{{ displayPrice(selectedCheckoutPrice) }}</strong>
           <span>{{ billingMode(selectedPurchase.price.billing_mode) }}</span>
           <small v-if="displayPeriod(selectedPurchase.price)">{{
             displayPeriod(selectedPurchase.price)
@@ -1275,29 +1595,8 @@ onUnmounted(() => {
           :closable="false"
           role="alert"
         >
-          {{ t('pricing.multipleLogicalSubscriptions') }}
+          {{ t('pricing.subscriptionConflict') }}
         </Message>
-        <label
-          v-if="selectedPurchase?.action === 'renew' && selectedPurchaseSubscriptions.length > 1"
-          class="checkout-subscription-link"
-        >
-          {{ t('Choose a subscription to renew.') }}
-          <select
-            v-model="selectedPurchase.subscriptionLink"
-            :disabled="
-              checkoutBusy || checkoutOpen || !['idle', 'token_error'].includes(checkoutState)
-            "
-          >
-            <option :value="null" disabled>{{ t('Choose a subscription to renew.') }}</option>
-            <option
-              v-for="link in selectedPurchaseSubscriptions"
-              :key="link.logical_subscription_id"
-              :value="link.logical_subscription_id"
-            >
-              {{ renewalSubscriptionLabel(link) }}
-            </option>
-          </select>
-        </label>
         <p v-if="selectedPurchaseRenewalSummary" class="checkout-renewal-summary">
           <i class="pi pi-calendar" aria-hidden="true"></i>
           <span>{{ selectedPurchaseRenewalSummary }}</span>
@@ -1334,9 +1633,6 @@ onUnmounted(() => {
           :label="t('Continue with card')"
           icon="pi pi-credit-card"
           :loading="checkoutBusy"
-          :disabled="
-            Boolean(selectedPurchase?.action === 'renew' && !selectedPurchase.subscriptionLink)
-          "
           @click="openCardForm"
         />
         <Button
@@ -1876,24 +2172,6 @@ onUnmounted(() => {
   font-size: 11px;
   line-height: 1.5;
 }
-.checkout-subscription-link {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.checkout-subscription-link select {
-  width: 100%;
-  min-height: 42px;
-  padding: 8px 10px;
-  color: var(--public-text);
-  background: var(--public-surface);
-  border: 1px solid var(--public-control-border);
-  border-radius: 8px;
-}
-.checkout-subscription-link select:focus-visible {
-  outline: 3px solid var(--public-accent);
-  outline-offset: 2px;
-}
 .checkout-renewal-summary {
   display: flex;
   align-items: center;
@@ -1911,6 +2189,40 @@ onUnmounted(() => {
 .checkout-panel {
   display: grid;
   gap: 16px;
+}
+.checkout-quote-terms h3,
+.checkout-quote-terms p {
+  margin: 0;
+}
+.checkout-deferred-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.checkout-deferred-consent input {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  accent-color: var(--public-accent);
+}
+.checkout-deferred-consent input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  appearance: auto;
+}
+.checkout-deferred-consent span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.checkout-quote-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .checkout-selected-price {
   display: grid;

@@ -45,9 +45,19 @@ const paymentAttemptName = (attempt) => {
 }
 const paymentAttemptStatus = (attempt) =>
   t(
-    attempt.status === 'review'
-      ? 'paymentAttempts.status.review'
-      : 'paymentAttempts.status.pending',
+    attempt.application_status === 'review_required'
+      ? 'paymentAttempts.status.applicationReview'
+      : attempt.status === 'review'
+        ? 'paymentAttempts.status.review'
+        : 'paymentAttempts.status.pending',
+  )
+const paymentAttemptDescription = (attempt) =>
+  t(
+    attempt.application_status === 'review_required'
+      ? 'payment.applicationReviewConfirmed'
+      : attempt.status === 'review'
+        ? "We couldn't confirm the result. Please don't pay again while we review it."
+        : 'paymentAttempts.pendingDescription',
   )
 const paymentAttemptRoute = (attempt) => ({
   path: '/dashboard/payment-return',
@@ -208,13 +218,7 @@ onBeforeUnmount(() => {
               :severity="attempt.status === 'review' ? 'warn' : 'info'"
             />
             <p>
-              {{
-                t(
-                  attempt.status === 'review'
-                    ? "We couldn't confirm the result. Please don't pay again while we review it."
-                    : 'paymentAttempts.pendingDescription',
-                )
-              }}
+              {{ paymentAttemptDescription(attempt) }}
             </p>
           </div>
           <RouterLink
