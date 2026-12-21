@@ -43,7 +43,7 @@ function accessReason() {
       @click="$emit('edit')"
     />
     <Button
-      v-if="item.rights.preview"
+      v-if="item.rights.preview || (!project && item.is_premium)"
       icon="pi pi-eye"
       text
       rounded

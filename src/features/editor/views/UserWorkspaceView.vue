@@ -17,7 +17,12 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useLocale, readPreference } from '@/core/i18n.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
-import { workspaceService, isolatedPreviewUrl } from '@/shared/services/workspace.js'
+import {
+  workspaceService,
+  isolatedPreviewUrl,
+  workspaceTemplatePreviewMode,
+} from '@/shared/services/workspace.js'
+import { apiUrl } from '@/core/api.js'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import TemplateThumbnail from '@/features/editor/components/TemplateThumbnail.vue'
 import WorkspaceTemplateActions from '@/features/editor/components/WorkspaceTemplateActions.vue'
@@ -53,6 +58,17 @@ const previewOpen = ref(false),
   previewError = ref(''),
   previewLoading = ref(false),
   frameLoading = ref(false)
+const restrictedPreviewMode = computed(() =>
+  workspaceTemplatePreviewMode(previewItem.value, projects.value),
+)
+const restrictedPreviewVideoUrl = computed(() =>
+  restrictedPreviewMode.value === 'video' ? apiUrl(previewItem.value.preview_video_url) : '',
+)
+const restrictedPreviewCoverOnly = computed(() => restrictedPreviewMode.value === 'cover')
+const restrictedPreviewNeedsPurchase = computed(
+  () =>
+    !projects.value && previewItem.value?.is_premium && previewItem.value?.rights?.preview !== true,
+)
 const publicationOpen = ref(false),
   publicationProject = ref(null),
   accessItem = ref(null)
@@ -175,6 +191,14 @@ async function openPreview(item) {
   previewLoading.value = true
   previewError.value = ''
   frameLoading.value = true
+  if (workspaceTemplatePreviewMode(item, projects.value) !== 'interactive') {
+    if (current === previewRequest) {
+      previewUrl.value = ''
+      previewLoading.value = false
+      frameLoading.value = false
+    }
+    return
+  }
   try {
     await workspace.ensure()
     const response = projects.value
@@ -597,6 +621,23 @@ onUnmounted(() => {
         </Message>
         <div class="workspace-preview-pane">
           <Skeleton v-if="previewLoading || frameLoading" width="100%" height="100%" />
+          <video
+            v-if="restrictedPreviewVideoUrl"
+            class="workspace-preview-video"
+            :src="restrictedPreviewVideoUrl"
+            :poster="previewItem?.cover?.url ? apiUrl(previewItem.cover.url) : undefined"
+            controls
+            playsinline
+            preload="metadata"
+            :aria-label="t('Premium template preview video')"
+          ></video>
+          <div v-else-if="restrictedPreviewCoverOnly" class="workspace-preview-cover">
+            <TemplateThumbnail
+              :thumbnail="{ status: 'missing' }"
+              :cover="previewItem?.cover"
+              :name="previewItem?.name"
+            />
+          </div>
           <iframe
             v-if="previewUrl"
             :key="previewUrl"
@@ -609,6 +650,7 @@ onUnmounted(() => {
         </div>
         <template #footer>
           <Button
+            v-if="!restrictedPreviewNeedsPurchase"
             icon="pi pi-refresh"
             :label="t('Refresh preview')"
             text
@@ -616,6 +658,13 @@ onUnmounted(() => {
             :disabled="previewLoading"
             @click="openPreview(previewItem)"
           />
+          <RouterLink
+            v-if="restrictedPreviewNeedsPurchase"
+            :to="{ path: '/catalog', query: { template: previewItem.slug } }"
+            class="p-button p-component"
+          >
+            {{ t('View purchase options') }}
+          </RouterLink>
           <Button :label="t('Close')" severity="secondary" @click="previewOpen = false" />
         </template>
       </Dialog>

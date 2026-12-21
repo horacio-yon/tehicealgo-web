@@ -1,11 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
-import { isolatedPreviewUrl, workspaceService } from '@/shared/services/workspace.js'
+import {
+  isolatedPreviewUrl,
+  workspaceService,
+  workspaceTemplatePreviewMode,
+} from '@/shared/services/workspace.js'
 import { useWorkspaceStore } from '@/shared/stores/workspace.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 
 const token = 'a'.repeat(64)
+test('workspace previews preserve free and owned project previews while restricting premium templates', () => {
+  assert.equal(
+    workspaceTemplatePreviewMode({ is_premium: false, rights: { preview: true } }),
+    'interactive',
+  )
+  assert.equal(
+    workspaceTemplatePreviewMode({ is_premium: true, rights: { preview: true } }),
+    'interactive',
+  )
+  assert.equal(
+    workspaceTemplatePreviewMode({
+      is_premium: true,
+      rights: { preview: false },
+      preview_video_url: '/api/v1/public/templates/premium/preview-video/video-token',
+    }),
+    'video',
+  )
+  assert.equal(
+    workspaceTemplatePreviewMode({ is_premium: true, rights: { preview: false } }),
+    'cover',
+  )
+  assert.equal(workspaceTemplatePreviewMode({ is_premium: true }, true), 'interactive')
+})
+
 test('purchase activity accepts a target template filter', async (context) => {
   let requestPath
   context.mock.method(globalThis, 'fetch', async (path) => {

@@ -55,6 +55,13 @@ export const workspaceService = {
   paymentAttempts: () => api(prefix + '/payment-attempts'),
   download: (kind, id) => downloadFile(prefix + '/' + kind + '/' + id + '/download'),
 }
+export function workspaceTemplatePreviewMode(item, project = false) {
+  if (project || item?.is_premium !== true || item.rights?.preview === true) return 'interactive'
+  return typeof item.preview_video_url === 'string' && item.preview_video_url.trim()
+    ? 'video'
+    : 'cover'
+}
+
 export function isolatedPreviewUrl(value, expectedOrigin, appOrigin = globalThis.location?.origin) {
   const url = new URL(value)
   if (

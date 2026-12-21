@@ -266,6 +266,31 @@
   border: 0;
   background: white;
 }
+.workspace-preview-video,
+.workspace-preview-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--p-surface-950);
+}
+.workspace-preview-video {
+  object-fit: contain;
+}
+.workspace-preview-cover {
+  display: grid;
+  place-items: center;
+  background: var(--p-surface-100);
+}
+.workspace-preview-cover > .workspace-thumbnail {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+}
+.workspace-preview-cover > .workspace-thumbnail > img {
+  object-fit: contain;
+  object-position: center;
+}
 .workspace-preview-pane > .p-skeleton {
   position: absolute;
   inset: 0;
