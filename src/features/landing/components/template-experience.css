@@ -7,6 +7,7 @@
   --experience-action-start: #943fbe;
   --experience-action-end: #7026a9;
   --experience-positive: #25794e;
+  --experience-title-gold: var(--public-gold, #a6751f);
   --experience-depth: 0 12px 28px -22px var(--public-accent);
   color: var(--public-text);
   padding-top: 14px;
@@ -17,6 +18,7 @@
   --experience-action-end: #6f28a4;
   --experience-icon-bg: #38254c;
   --experience-positive: #9be3b8;
+  --experience-title-gold: #f5c66b;
   --experience-depth: 0 0 0 1px color-mix(in srgb, var(--public-accent) 8%, transparent);
 }
 .experience-topbar {
@@ -94,9 +96,52 @@
 }
 .experience-copy h1 {
   margin: 8px 0 5px;
-  font: 650 clamp(1.9rem, 3vw, 2.85rem) / 1.05 var(--public-display-font);
+  font: 650 clamp(1.4535rem, 2.295vw, 2.18025rem) / 1.05 var(--public-display-font);
   overflow-wrap: anywhere;
   letter-spacing: -0.015em;
+}
+.experience-copy h1:focus {
+  outline: none;
+}
+.experience-copy h1:focus-visible {
+  outline: 2px solid var(--experience-accent);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+.experience-title-group {
+  min-width: 0;
+  max-width: 100%;
+}
+.experience-title-group h1 {
+  max-width: 100%;
+}
+.experience-copy--christmas-theater h1 {
+  max-width: 100%;
+  margin-inline: auto;
+  font-size: clamp(1.33875rem, 2.0655vw, 1.9125rem);
+  text-align: center;
+}
+.experience-title-divider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(44px, 60%) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2px, 0.6vw, 8px);
+  width: min(100%, max(140px, var(--experience-title-decoration-width, 100%)));
+  margin: 8px auto 11px;
+}
+.experience-title-divider::before,
+.experience-title-divider::after {
+  height: 1px;
+  background: color-mix(in srgb, var(--experience-title-gold) 86%, transparent);
+  content: '';
+}
+.experience-title-divider svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.experience-copy--christmas-theater .experience-title-group {
+  margin-inline: auto;
 }
 .experience-lede,
 .experience-offer-note,
@@ -1108,7 +1153,7 @@
   transition: none !important;
 }
 .experience-purchased-copy {
-  gap: 8px;
+  gap: 6px;
 }
 .experience-purchased-copy h2 {
   font-size: clamp(1.65rem, 2vw, 2rem);
@@ -1320,7 +1365,8 @@
     min-height: 0;
   }
   .experience-purchased-visual img {
-    width: min(100%, 180px);
+    width: min(100%, 160px);
+    max-width: 160px;
   }
   .experience-steps--purchased {
     grid-template-columns: minmax(0, 1fr);

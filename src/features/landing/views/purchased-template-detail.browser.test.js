@@ -557,6 +557,7 @@ test(
       seal: document.querySelector('.template-experience-access-badge')?.innerText.trim(),
       calloutButtons: [...document.querySelectorAll('.experience-purchased-copy button')].map((button) => button.innerText.trim()),
       title: document.querySelector('.experience-purchased-copy h2')?.textContent.trim(),
+      description: document.querySelector('.experience-purchased-copy p')?.textContent.trim(),
       enabled: document.querySelector('.experience-purchased-enabled')?.textContent.trim(),
       methods: document.querySelectorAll('.template-purchase-methods, .individual-license-list').length,
       includesIllustration: document.querySelector('.experience-gift-decoration')?.getAttribute('src'),
@@ -592,8 +593,12 @@ test(
       purchasePostCount: window.__checkoutPostCount,
     }))()`)
     assert.equal(details.seal, 'Comprado')
-    assert.deepEqual(details.calloutButtons, ['Ir a Mis compras'])
-    assert.equal(details.title, '¡Ya tienes acceso!')
+    assert.deepEqual(details.calloutButtons, ['Personalizar mi regalo'])
+    assert.equal(details.title, '\u00a1Tu regalo est\u00e1 listo!')
+    assert.equal(
+      details.description,
+      'Personal\u00edzalo ahora y sorprende a esa persona especial.',
+    )
     assert.equal(details.enabled, 'Acceso habilitado')
     assert.equal(details.includesIllustration, '/gift-detail/gift-box-includes.webp')
     assert.equal(details.includesObjectFit, 'contain')
@@ -668,6 +673,28 @@ test(
         () => evaluate("Boolean(document.querySelector('.experience-purchased-card'))"),
         'purchased access state at ' + width,
       )
+      const purchasedCopy = await evaluate(`(() => ({
+        title: document.querySelector('.experience-purchased-copy h2')?.textContent.trim(),
+        description: document.querySelector('.experience-purchased-copy p')?.textContent.trim(),
+        action: document.querySelector('.experience-purchased-copy button')?.innerText.trim(),
+        status: document.querySelector('.experience-purchased-enabled')?.textContent.trim(),
+      }))()`)
+      assert.deepEqual(
+        purchasedCopy,
+        locale === 'es'
+          ? {
+              title: '\u00a1Tu regalo est\u00e1 listo!',
+              description: 'Personal\u00edzalo ahora y sorprende a esa persona especial.',
+              action: 'Personalizar mi regalo',
+              status: 'Acceso habilitado',
+            }
+          : {
+              title: 'Your gift is ready!',
+              description: 'Personalize it now and surprise someone special.',
+              action: 'Personalize my gift',
+              status: 'Access enabled',
+            },
+      )
       const enjoymentImageLoaded = await evaluate(`(() => {
         const image = document.querySelector('.experience-enjoy-box')
         image.loading = 'eager'
@@ -675,6 +702,12 @@ test(
         return image.decode().then(() => image.naturalWidth > 0)
       })()`)
       assert.equal(enjoymentImageLoaded, true)
+      const purchasedGiftLoaded = await evaluate(`(() => {
+        const image = document.querySelector('.experience-purchased-visual img')
+        image.loading = 'eager'
+        return image.decode().then(() => image.naturalWidth > 0)
+      })()`)
+      assert.equal(purchasedGiftLoaded, true)
       const purchasedLayout = await evaluate(`(() => ({
         viewport: innerWidth,
         documentWidth: document.documentElement.scrollWidth,
@@ -729,7 +762,12 @@ test(
       assert.ok(
         Math.abs(purchasedLayout.accessCard.height - purchasedLayout.accessCard.naturalHeight) <= 1,
       )
-      if (width === 1440 || width === 390) assert.ok(purchasedLayout.accessCard.height < 450)
+      if (width === 1440 || width === 390) {
+        assert.ok(
+          purchasedLayout.accessCard.height < 450,
+          JSON.stringify({ width, accessCard: purchasedLayout.accessCard }),
+        )
+      }
       assert.equal(purchasedLayout.hasEnjoySteps, 3)
       assert.equal(purchasedLayout.sectionColumns, width > 1080 ? 2 : 1)
       assert.equal(purchasedLayout.stepColumns, width >= 390 ? 3 : 1)

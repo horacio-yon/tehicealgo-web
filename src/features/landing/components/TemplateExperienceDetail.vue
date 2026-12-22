@@ -38,6 +38,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const experience = ref(null)
 const experienceTitle = ref(null)
+const experienceTitleDecorationWidth = ref(0)
 const experienceRoot = ref(null)
 const inlineCheckoutLocked = ref(false)
 const inlineAttemptMayExist = ref(false)
@@ -148,6 +149,7 @@ const detailValue = computed(() => {
     ? description
     : t('gift.detail.value')
 })
+const displayTitle = computed(() => experience.value?.template?.name || props.template.name)
 const activePurchasePriceId = ref(null)
 const culqiPublicKey = import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''
 let pollTimer = null
@@ -161,6 +163,8 @@ let openRequestToken = null
 let loadSequence = 0
 let offerSequence = 0
 let individualProductsSequence = 0
+let experienceTitleResizeObserver = null
+let experienceTitleMutationObserver = null
 const returnPath = computed(() => `/catalog?template=${encodeURIComponent(props.template.slug)}`)
 function displayPrice(price) {
   return t(formatPrice(price, locale.value === 'es' ? 'es-PE' : 'en-US'))
@@ -220,6 +224,22 @@ function invalidateContext() {
 async function focusExperienceTitle() {
   await nextTick()
   experienceTitle.value?.focus?.({ preventScroll: true })
+}
+
+function updateExperienceTitleDecorationWidth() {
+  const title = experienceTitle.value
+  if (!title) return
+
+  const range = document.createRange()
+  range.selectNodeContents(title)
+  const lineWidths = Array.from(range.getClientRects())
+    .map((rect) => rect.width)
+    .filter((width) => width > 0)
+
+  experienceTitleDecorationWidth.value = Math.min(
+    title.clientWidth,
+    Math.ceil(Math.max(0, ...lineWidths)),
+  )
 }
 
 function continueToPurchase() {
@@ -1569,17 +1589,39 @@ async function createGift() {
 }
 
 onMounted(async () => {
+  const title = experienceTitle.value
+  if (title && typeof ResizeObserver !== 'undefined') {
+    experienceTitleResizeObserver = new ResizeObserver(updateExperienceTitleDecorationWidth)
+    experienceTitleResizeObserver.observe(title)
+  }
+  if (title && typeof MutationObserver !== 'undefined') {
+    experienceTitleMutationObserver = new MutationObserver(updateExperienceTitleDecorationWidth)
+    experienceTitleMutationObserver.observe(title, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+  }
+  window.addEventListener('resize', updateExperienceTitleDecorationWidth, { passive: true })
+  void document.fonts?.ready?.then(updateExperienceTitleDecorationWidth)
+  updateExperienceTitleDecorationWidth()
+
   const context = captureContext()
   void refreshPurchaseOffers(context).catch(() => {})
   await load(context)
   if (isCurrentContext(context)) {
     await focusExperienceTitle()
+    updateExperienceTitleDecorationWidth()
     await restoreAttempt(context)
   }
 })
 onBeforeUnmount(() => {
+  experienceTitleResizeObserver?.disconnect()
+  experienceTitleMutationObserver?.disconnect()
+  window.removeEventListener('resize', updateExperienceTitleDecorationWidth)
   invalidateContext()
 })
+watch(displayTitle, () => nextTick(updateExperienceTitleDecorationWidth), { flush: 'post' })
 watch(
   () => [auth.user?.id ?? null, props.template.id, props.template.slug],
   async (current, previous) => {
@@ -1642,13 +1684,77 @@ watch(
       </figure>
 
       <div class="experience-panel">
-        <div class="experience-copy">
+        <div
+          class="experience-copy"
+          :class="{
+            'experience-copy--christmas-theater': template.slug === 'christmas-pop-up-theater',
+          }"
+        >
           <span class="experience-eyebrow experience-gift-badge">
             <i class="pi pi-gift" aria-hidden="true"></i>{{ t('gift.detail.eyebrow') }}
           </span>
-          <h1 id="experience-title" ref="experienceTitle" tabindex="-1">
-            {{ experience?.template?.name || template.name }}
-          </h1>
+          <div class="experience-title-group">
+            <h1
+              id="experience-title"
+              ref="experienceTitle"
+              tabindex="-1"
+              :aria-label="template.slug === 'christmas-pop-up-theater' ? displayTitle : undefined"
+            >
+              {{ displayTitle }}
+            </h1>
+            <div
+              class="experience-title-divider"
+              :style="{
+                '--experience-title-decoration-width': `${experienceTitleDecorationWidth}px`,
+              }"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 48 32" focusable="false">
+                <path
+                  d="M23.5 26C17 25 12.8 21.9 10.7 17.2l-4.5.3 2.7-3.5-3.2-3 5.1-.6 1.1-4.5 4.2 3.4 4-2.3 1.1 5 4.5 2.4c1.2 4.7.5 8.4-2.2 11.6Z"
+                  fill="#39734b"
+                  stroke="#24563a"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M24.5 26C31 25 35.2 21.9 37.3 17.2l4.5.3-2.7-3.5 3.2-3-5.1-.6-1.1-4.5-4.2 3.4-4-2.3-1.1 5-4.5 2.4c-1.2 4.7-.5 8.4 2.2 11.6Z"
+                  fill="#39734b"
+                  stroke="#24563a"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M24 27V22M24 24l-8-6M24 24l8-6"
+                  fill="none"
+                  stroke="#285d3d"
+                  stroke-width="1.4"
+                />
+                <circle
+                  cx="24"
+                  cy="17.5"
+                  r="3.2"
+                  fill="#bd3441"
+                  stroke="#f4d596"
+                  stroke-width=".8"
+                />
+                <circle
+                  cx="19.5"
+                  cy="19.5"
+                  r="2.8"
+                  fill="#d4484d"
+                  stroke="#f4d596"
+                  stroke-width=".7"
+                />
+                <circle
+                  cx="28.5"
+                  cy="19.5"
+                  r="2.8"
+                  fill="#a92838"
+                  stroke="#f4d596"
+                  stroke-width=".7"
+                />
+              </svg>
+            </div>
+          </div>
           <p class="experience-lede">
             {{ experience ? detailValue : template.description || t('gift.detail.value') }}
           </p>
@@ -1723,7 +1829,7 @@ watch(
             <h2>{{ t('gift.detail.purchasedTitle') }}</h2>
             <p>{{ t('gift.detail.purchasedDescription') }}</p>
             <Button
-              :label="t('Go to My purchases')"
+              :label="t('gift.detail.purchasedAction')"
               icon="pi pi-arrow-right"
               icon-pos="right"
               @click="router.push('/dashboard/purchases')"

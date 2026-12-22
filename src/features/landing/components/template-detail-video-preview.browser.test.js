@@ -11,8 +11,8 @@ const previewFile = fileURLToPath(
 )
 const previewTemplate = {
   id: 71,
-  slug: 'gift-detail-video-preview',
-  name: 'navidad1',
+  slug: 'christmas-pop-up-theater',
+  name: 'Teatro Navideño Pop-Up',
   description: 'Un regalo digital para sorprender a alguien especial.',
   is_premium: true,
   catalog_access: 'none',
@@ -176,12 +176,12 @@ test(
             price_state: 'confirmed',
             prices: [],
           }] });
-          if (path === '/api/v1/public/templates/gift-detail-video-preview/experience') return reply({ data: {
+          if (path === '/api/v1/public/templates/christmas-pop-up-theater/experience') return reply({ data: {
             template: { id: 71, slug: template.slug, name: template.name, description: template.description },
             template_features: [],
             plans: [],
           } });
-          if (path === '/api/v1/public/templates/gift-detail-video-preview/purchase-offers') return reply({ data: {
+          if (path === '/api/v1/public/templates/christmas-pop-up-theater/purchase-offers') return reply({ data: {
             purchase_offers: [${JSON.stringify(previewOffer)}],
           } });
           return reply({ message: 'Fixture route not found.' }, 404);
@@ -215,6 +215,45 @@ test(
         join(process.cwd(), 'review-artifacts', 'gift-detail-video-preview')
       await mkdir(evidenceDirectory, { recursive: true })
       await writeFile(join(evidenceDirectory, filename), Buffer.from(data, 'base64'))
+    }
+    const waitForStableCoverLayout = async (stage) => {
+      const layout = await evaluate(`new Promise(resolve => {
+        const art = document.querySelector('.experience-art');
+        let previous = null;
+        let stableFrames = 0;
+        let frameCount = 0;
+        const measure = () => {
+          const box = art.getBoundingClientRect();
+          return {
+            width: box.width,
+            height: box.height,
+            heroWidth: document.querySelector('.experience-hero').getBoundingClientRect().width,
+            clientWidth: document.documentElement.clientWidth,
+            videoFrameVisible: document
+              .querySelector('.public-template-artwork-detail-video')
+              ?.classList.contains('is-visible') ?? false,
+          };
+        };
+        const sample = () => requestAnimationFrame(() => {
+          const current = measure();
+          const isStable = previous &&
+            Math.abs(previous.width - current.width) <= 0.1 &&
+            Math.abs(previous.height - current.height) <= 0.1 &&
+            Math.abs(previous.heroWidth - current.heroWidth) <= 0.1 &&
+            previous.clientWidth === current.clientWidth;
+          stableFrames = isStable ? stableFrames + 1 : 0;
+          previous = current;
+          frameCount += 1;
+          if (stableFrames >= 2 || frameCount >= 45) {
+            resolve({ ...current, stable: stableFrames >= 2, frameCount });
+            return;
+          }
+          sample();
+        });
+        sample();
+      })`)
+      assert.equal(layout.stable, true, `${stage}: ${JSON.stringify(layout)}`)
+      return layout
     }
     const captureViewport = async (filename) => {
       const { data } = await send('Page.captureScreenshot', { format: 'png' })
@@ -293,10 +332,39 @@ test(
         { cause: failure },
       )
     }
-    const coverBoxBeforeFrame = await evaluate(`(() => {
-      const { width, height } = document.querySelector('.experience-art').getBoundingClientRect();
-      return { width, height };
-    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#experience-title')?.textContent.trim() === 'Teatro Navideño Pop-Up'",
+        ),
+      'resolved template title before layout measurement',
+    )
+    await evaluate('document.fonts.ready.then(() => true)')
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+          const title = document.querySelector('#experience-title');
+          const divider = document.querySelector('.experience-title-divider');
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          const lineWidth = Math.ceil(Math.max(0, ...Array.from(range.getClientRects(), rect => rect.width)));
+          const expectedWidth = Math.min(title.clientWidth, Math.max(140, lineWidth));
+          return Math.abs(divider.getBoundingClientRect().width - expectedWidth) <= 1;
+        })()`),
+      'title decoration and responsive layout',
+    )
+    await evaluate(`Promise.all(Array.from(
+      document.querySelectorAll('.experience-art img'),
+      image => image.decode?.().catch(() => {}),
+    ))`)
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.public-template-artwork-detail-video')?.readyState >= 1",
+        ),
+      'video metadata before layout comparison',
+    )
+    const coverLayoutAtMetadata = await waitForStableCoverLayout('layout at video metadata')
     await waitFor(
       () =>
         evaluate(
@@ -311,25 +379,43 @@ test(
         ),
       'soft transition to the first video frame',
     )
-    const coverBoxAfterFrame = await evaluate(`(() => {
-      const { width, height } = document.querySelector('.experience-art').getBoundingClientRect();
-      return { width, height };
-    })()`)
-    assert.ok(
-      Math.abs(coverBoxBeforeFrame.width - coverBoxAfterFrame.width) <= 0.5,
-      JSON.stringify({ coverBoxBeforeFrame, coverBoxAfterFrame }),
+    const coverLayoutAfterFrame = await waitForStableCoverLayout('layout after first frame')
+    assert.equal(
+      coverLayoutAtMetadata.clientWidth,
+      coverLayoutAfterFrame.clientWidth,
+      JSON.stringify({ coverLayoutAtMetadata, coverLayoutAfterFrame }),
     )
-    assert.ok(
-      Math.abs(coverBoxBeforeFrame.height - coverBoxAfterFrame.height) <= 0.5,
-      JSON.stringify({ coverBoxBeforeFrame, coverBoxAfterFrame }),
-    )
+    if (!coverLayoutAtMetadata.videoFrameVisible) {
+      assert.ok(
+        Math.abs(coverLayoutAtMetadata.width - coverLayoutAfterFrame.width) <= 0.5,
+        JSON.stringify({ coverLayoutAtMetadata, coverLayoutAfterFrame }),
+      )
+      assert.ok(
+        Math.abs(coverLayoutAtMetadata.height - coverLayoutAfterFrame.height) <= 0.5,
+        JSON.stringify({ coverLayoutAtMetadata, coverLayoutAfterFrame }),
+      )
+    }
     const initialVideoState = await evaluate(`(() => {
       const video = document.querySelector('.public-template-artwork-detail-video');
       const box = document.querySelector('.experience-art').getBoundingClientRect();
       const button = document.querySelector('.public-template-artwork-detail-toggle');
       const icon = button.querySelector('i').getBoundingClientRect();
       const buttonBox = button.getBoundingClientRect();
+      const title = document.querySelector('#experience-title');
+      const titleStyle = getComputedStyle(title);
+      const divider = document.querySelector('.experience-title-divider');
       return {
+        title: title.textContent.trim(),
+        accessibleTitle: title.getAttribute('aria-label'),
+        titleFontSize: Number.parseFloat(titleStyle.fontSize),
+        rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+        viewportWidth: innerWidth,
+        titleLines: Math.round(
+          title.getBoundingClientRect().height / Number.parseFloat(titleStyle.lineHeight),
+        ),
+        titleFits: title.scrollWidth <= title.clientWidth + 1,
+        titleDivider: Boolean(divider),
+        titleDividerBelow: divider.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
         muted: video.muted,
         loop: video.loop,
         playsInline: video.playsInline,
@@ -346,6 +432,20 @@ test(
         columns: getComputedStyle(document.querySelector('.experience-hero')).gridTemplateColumns,
       };
     })()`)
+    assert.equal(initialVideoState.title, 'Teatro Navideño Pop-Up')
+    assert.equal(initialVideoState.accessibleTitle, 'Teatro Navideño Pop-Up')
+    assert.ok(initialVideoState.titleLines >= 1 && initialVideoState.titleLines <= 3)
+    assert.equal(initialVideoState.titleFits, true)
+    assert.equal(initialVideoState.titleDivider, true)
+    assert.equal(initialVideoState.titleDividerBelow, true)
+    const expectedTheaterTitleSize = Math.min(
+      1.9125 * initialVideoState.rootFontSize,
+      Math.max(
+        1.33875 * initialVideoState.rootFontSize,
+        initialVideoState.viewportWidth * 0.020655,
+      ),
+    )
+    assert.ok(Math.abs(initialVideoState.titleFontSize - expectedTheaterTitleSize) < 0.1)
     assert.equal(initialVideoState.muted, true)
     assert.equal(initialVideoState.loop, true)
     assert.equal(initialVideoState.playsInline, true)
@@ -372,7 +472,161 @@ test(
       ),
     )
 
+    await evaluate("document.querySelector('#experience-title').blur()")
+    await clickSelector('#experience-title')
+    const pointerTitleFocus = await evaluate(`(() => {
+      const title = document.querySelector('#experience-title');
+      const style = getComputedStyle(title);
+      return {
+        visible: title.matches(':focus-visible'),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+      };
+    })()`)
+    assert.equal(pointerTitleFocus.visible, false)
+    assert.equal(pointerTitleFocus.outlineStyle, 'none')
     await capture('gift-detail-desktop-light.png')
+    await pressKey('Tab', 'Tab', 9)
+    await evaluate("document.querySelector('#experience-title').focus({ preventScroll: true })")
+    const keyboardTitleFocus = await evaluate(`(() => {
+      const title = document.querySelector('#experience-title');
+      const style = getComputedStyle(title);
+      return {
+        visible: title.matches(':focus-visible'),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+      };
+    })()`)
+    assert.equal(keyboardTitleFocus.visible, true)
+    assert.equal(keyboardTitleFocus.outlineStyle, 'solid')
+    assert.equal(keyboardTitleFocus.outlineWidth, '2px')
+    await capture('gift-detail-keyboard-focus.png')
+    await evaluate("document.querySelector('#experience-title').blur()")
+    const validateTitleVariants = async (device) => {
+      const originalTitle = await evaluate(`(() => {
+        const title = document.querySelector('#experience-title');
+        const copy = title.closest('.experience-copy');
+        return {
+          text: title.textContent.trim(),
+          ariaLabel: title.getAttribute('aria-label'),
+          theaterClass: copy.classList.contains('experience-copy--christmas-theater'),
+        };
+      })()`)
+      const variants = [
+        { key: 'short', text: 'Sol' },
+        {
+          key: 'long',
+          text: 'Un regalo navideño muy especial para compartir con quienes más quieres',
+        },
+      ]
+      const dividerWidths = {}
+
+      for (const variant of variants) {
+        await evaluate(`(() => {
+          const title = document.querySelector('#experience-title');
+          title.textContent = ${JSON.stringify(variant.text)};
+          title.setAttribute('aria-label', title.textContent.trim());
+          title.closest('.experience-copy').classList.remove('experience-copy--christmas-theater');
+        })()`)
+        await waitFor(
+          () =>
+            evaluate(`(() => {
+              const title = document.querySelector('#experience-title');
+              const divider = document.querySelector('.experience-title-divider');
+              const range = document.createRange();
+              range.selectNodeContents(title);
+              const titleWidth = Math.ceil(Math.max(0, ...Array.from(range.getClientRects(), (rect) => rect.width)));
+              const expectedWidth = Math.min(title.clientWidth, Math.max(140, titleWidth));
+              return Math.abs(divider.getBoundingClientRect().width - expectedWidth) <= 1;
+            })()`),
+          `${variant.key} title decoration at ${device}`,
+        )
+        const layout = await evaluate(`(() => {
+          const title = document.querySelector('#experience-title');
+          const copy = title.closest('.experience-copy');
+          const group = title.closest('.experience-title-group');
+          const divider = group.querySelector('.experience-title-divider');
+          const titleStyle = getComputedStyle(title);
+          const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          const textLineWidth = Math.ceil(Math.max(0, ...Array.from(range.getClientRects(), (rect) => rect.width)));
+          const expectedDividerWidth = Math.min(title.clientWidth, Math.max(140, textLineWidth));
+          const titleBox = title.getBoundingClientRect();
+          const groupBox = group.getBoundingClientRect();
+          const dividerBox = divider.getBoundingClientRect();
+          return {
+            text: title.textContent.trim(),
+            accessibleTitle: title.getAttribute('aria-label'),
+            titleLines: Math.round(titleBox.height / Number.parseFloat(titleStyle.lineHeight)),
+            titleFits: title.scrollWidth <= title.clientWidth + 1,
+            groupFits: group.scrollWidth <= group.clientWidth + 1,
+            pageFits: document.documentElement.scrollWidth <= innerWidth,
+            dividerBelow: dividerBox.top >= titleBox.bottom - 1,
+            dividerCentered: Math.abs(
+              dividerBox.left + dividerBox.width / 2 - (groupBox.left + groupBox.width / 2)
+            ) <= 1,
+            dividerMatchesTitleWidth: Math.abs(dividerBox.width - expectedDividerWidth) <= 1,
+            dividerWidth: dividerBox.width,
+            textLineWidth,
+            titleWidth: title.clientWidth,
+            viewportWidth: innerWidth,
+            titleFontSize: Number.parseFloat(titleStyle.fontSize),
+            expectedTitleFontSize: Math.min(
+              2.18025 * rootFontSize,
+              Math.max(1.4535 * rootFontSize, innerWidth * 0.02295),
+            ),
+          };
+        })()`)
+        assert.equal(layout.text, variant.text)
+        assert.equal(layout.accessibleTitle, variant.text)
+        assert.ok(layout.titleLines >= 1)
+        if (variant.key === 'long') {
+          assert.ok(layout.titleLines > 1, JSON.stringify({ device, variant, layout }))
+        }
+        assert.equal(layout.titleFits, true, JSON.stringify({ device, variant, layout }))
+        assert.equal(layout.groupFits, true, JSON.stringify({ device, variant, layout }))
+        assert.equal(layout.pageFits, true, JSON.stringify({ device, variant, layout }))
+        assert.equal(layout.dividerBelow, true, JSON.stringify({ device, variant, layout }))
+        assert.equal(layout.dividerCentered, true, JSON.stringify({ device, variant, layout }))
+        assert.equal(
+          layout.dividerMatchesTitleWidth,
+          true,
+          JSON.stringify({ device, variant, layout }),
+        )
+        assert.ok(
+          layout.dividerWidth >= Math.min(130, layout.titleWidth) - 1,
+          JSON.stringify({ device, variant, layout }),
+        )
+        assert.ok(Math.abs(layout.titleFontSize - layout.expectedTitleFontSize) < 0.1)
+        dividerWidths[variant.key] = layout.dividerWidth
+        await capture(`gift-detail-title-${variant.key}-${device}.png`)
+      }
+
+      assert.ok(dividerWidths.long > dividerWidths.short + 20, JSON.stringify(dividerWidths))
+      await evaluate(`(() => {
+        const title = document.querySelector('#experience-title');
+        const copy = title.closest('.experience-copy');
+        title.textContent = ${JSON.stringify(originalTitle.text)};
+        if (${JSON.stringify(originalTitle.ariaLabel)} === null) title.removeAttribute('aria-label');
+        else title.setAttribute('aria-label', ${JSON.stringify(originalTitle.ariaLabel)});
+        copy.classList.toggle('experience-copy--christmas-theater', ${originalTitle.theaterClass});
+      })()`)
+      await waitFor(
+        () =>
+          evaluate(`(() => {
+            const title = document.querySelector('#experience-title');
+            const divider = document.querySelector('.experience-title-divider');
+            const range = document.createRange();
+            range.selectNodeContents(title);
+            const titleWidth = Math.ceil(Math.max(0, ...Array.from(range.getClientRects(), (rect) => rect.width)));
+            const expectedWidth = Math.min(title.clientWidth, Math.max(140, titleWidth));
+            return Math.abs(divider.getBoundingClientRect().width - expectedWidth) <= 1;
+          })()`),
+        `restored title decoration at ${device}`,
+      )
+    }
+    await validateTitleVariants('desktop')
     const enlargeHoverPoint = await evaluate(`(() => {
       const box = document.querySelector('.public-template-artwork-detail-enlarge').getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -441,6 +695,32 @@ test(
     await evaluate("document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)")
     await new Promise((resolve) => setTimeout(resolve, 260))
     assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false)
+    const mobileTitleFontSize = await evaluate(
+      "Number.parseFloat(getComputedStyle(document.querySelector('#experience-title')).fontSize)",
+    )
+    const mobileTitleLines = await evaluate(`(() => {
+      const title = document.querySelector('#experience-title');
+      const divider = document.querySelector('.experience-title-divider');
+      const lineHeight = Number.parseFloat(getComputedStyle(title).lineHeight);
+      return {
+        count: Math.round(title.getBoundingClientRect().height / lineHeight),
+        fits: title.scrollWidth <= title.clientWidth + 1,
+        accessibleTitle: title.getAttribute('aria-label'),
+        rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+        viewportWidth: innerWidth,
+        dividerBelow: divider.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
+      };
+    })()`)
+    const expectedMobileTitleSize = Math.min(
+      1.9125 * mobileTitleLines.rootFontSize,
+      Math.max(1.33875 * mobileTitleLines.rootFontSize, mobileTitleLines.viewportWidth * 0.020655),
+    )
+    assert.ok(Math.abs(mobileTitleFontSize - expectedMobileTitleSize) < 0.1)
+    assert.ok(mobileTitleLines.count >= 1 && mobileTitleLines.count <= 3)
+    assert.equal(mobileTitleLines.fits, true)
+    assert.equal(mobileTitleLines.accessibleTitle, 'Teatro Navideño Pop-Up')
+    assert.equal(mobileTitleLines.dividerBelow, true)
+    await validateTitleVariants('mobile')
     const mobileToggleInsets = await evaluate(`(() => {
       const artwork = document.querySelector('.public-template-artwork--detail').getBoundingClientRect();
       const button = document.querySelector('.public-template-artwork-detail-toggle').getBoundingClientRect();
@@ -455,6 +735,11 @@ test(
     await evaluate("document.documentElement.dataset.theme = 'light'")
     await new Promise((resolve) => setTimeout(resolve, 260))
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    await evaluate("document.querySelector('.public-template-artwork-detail-video').play()")
+    await waitFor(
+      () => evaluate("!document.querySelector('.public-template-artwork-detail-video').paused"),
+      'playing inline preview before mobile tap',
+    )
     await clickSelector('.public-template-artwork-detail-toggle', { touch: true })
     await waitFor(
       () => evaluate("document.querySelector('.public-template-artwork-detail-video').paused"),
