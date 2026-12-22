@@ -877,6 +877,7 @@
   "The thumbnail renderer is not configured.": "The thumbnail renderer is not configured.",
   "The archive is invalid.": "The archive is invalid.",
   "The archive contains too many files.": "The archive contains too many files.",
+  "The archive contains an unsupported extension: {extension}.": "The archive contains an unsupported extension: {extension}.",
   "The archive contains an unsafe path or file type.": "The archive contains an unsafe path or file type.",
   "The archive exceeds resource limits or contains unsupported files.": "The archive exceeds resource limits or contains unsupported files.",
   "The archive contains an invalid file.": "The archive contains an invalid file.",

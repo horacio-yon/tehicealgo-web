@@ -37,6 +37,7 @@ test(
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
         (() => {
+          localStorage.setItem('manage-template.locale', 'es');
           const nativeFetch = window.fetch.bind(window);
           const template = {
             id: 41,
@@ -115,6 +116,17 @@ test(
             }
             if (path.endsWith('/versions') || path.endsWith('/test-projects'))
               return reply({ data: [] });
+            if (path.endsWith('/versions/preview') && method === 'POST') {
+              return reply(
+                {
+                  message: 'The given data was invalid.',
+                  errors: {
+                    archive: ['The archive contains an unsupported extension: md.'],
+                  },
+                },
+                422,
+              );
+            }
             const templateMatch = path.match(/^\\/api\\/v1\\/admin\\/templates\\/(\\d+)$/);
             if (templateMatch && method === 'PUT') {
               const id = Number(templateMatch[1]);
@@ -490,6 +502,28 @@ test(
     assert.equal(
       await evaluate('window.__previewVideoTest.jsonWrites[1].body.remove_preview_video'),
       true,
+    )
+
+    const { root } = await send('DOM.getDocument')
+    const { nodeId: packageInputId } = await send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.p-fileupload input[type="file"]',
+    })
+    assert.ok(packageInputId > 0, 'the project package input is present in the editor')
+    await send('DOM.setFileInputFiles', { files: [fixture], nodeId: packageInputId })
+    await waitFor(
+      () =>
+        evaluate(
+          "document.body.innerText.includes('El ZIP contiene una extensión no admitida: md.')",
+        ),
+      'the translated unsupported archive extension message in the admin UI',
+    )
+    assert.equal(
+      await evaluate(
+        "document.body.innerText.includes('The archive contains an unsupported extension: md.')",
+      ),
+      false,
+      'the admin UI shows the Spanish translation instead of the raw API message',
     )
   },
 )

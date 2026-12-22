@@ -43,3 +43,14 @@ test('translates known server validation errors without altering user content', 
   )
   assert.equal(translate('My own template', 'es'), 'My own template')
 })
+
+test('translates safe unsupported archive extensions for the admin upload message', () => {
+  const message = 'The archive contains an unsupported extension: md.'
+
+  assert.equal(translate(message, 'en'), message)
+  assert.equal(translate(message, 'es'), 'El ZIP contiene una extensión no admitida: md.')
+  assert.equal(
+    translate('The archive contains an unsupported extension: other.', 'es'),
+    'El ZIP contiene una extensión no admitida: other.',
+  )
+})

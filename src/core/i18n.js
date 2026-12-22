@@ -26,6 +26,16 @@ export function translate(key, languageOrCount = locale.value, count) {
   const language = typeof languageOrCount === 'string' ? languageOrCount : locale.value
   const pluralCount = typeof languageOrCount === 'number' ? languageOrCount : count
   const named = languageOrCount && typeof languageOrCount === 'object' ? languageOrCount : {}
+  const unsupportedArchiveExtension = key.match(
+    /^The archive contains an unsupported extension: ([a-z0-9]{1,10}|none|other)\.$/,
+  )
+  if (unsupportedArchiveExtension) {
+    return i18n.global.t(
+      'The archive contains an unsupported extension: {extension}.',
+      { extension: unsupportedArchiveExtension[1] },
+      { locale: language },
+    )
+  }
   if (language === 'es') {
     const fields = {
       name: 'nombre',

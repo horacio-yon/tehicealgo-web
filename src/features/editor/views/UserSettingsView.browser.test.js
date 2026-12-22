@@ -108,6 +108,23 @@ test(
       'the authenticated account settings view',
     )
 
+    const desktopAvatar = await page.evaluate(`(() => {
+      const avatar = document.querySelector('.settings-avatar');
+      const rect = avatar.getBoundingClientRect();
+      const style = getComputedStyle(avatar);
+      return {
+        width: rect.width,
+        height: rect.height,
+        flexShrink: style.flexShrink,
+        borderRadius: style.borderRadius,
+      };
+    })()`)
+    assert.equal(desktopAvatar.width, 56)
+    assert.equal(desktopAvatar.height, 56)
+    assert.equal(desktopAvatar.width, desktopAvatar.height)
+    assert.equal(desktopAvatar.flexShrink, '0')
+    assert.equal(desktopAvatar.borderRadius, '50%')
+
     await page.evaluate(`(() => [...document.querySelectorAll('button')]
       .find(button => button.textContent.includes('Link Google'))?.click())()`)
     await waitFor(
@@ -178,12 +195,28 @@ test(
     await saveScreenshot(page, 'google-link-email-confirmation-mobile.png')
     const mobile = await page.evaluate(`(() => ({
       width: document.documentElement.clientWidth,
+      avatar: (() => {
+        const element = document.querySelector('.settings-avatar');
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          width: rect.width,
+          height: rect.height,
+          flexShrink: style.flexShrink,
+          borderRadius: style.borderRadius,
+        };
+      })(),
       formVisible: Boolean(document.querySelector('.google-link-email-confirmation')),
       formRight: Math.round(document.querySelector('.google-link-email-confirmation').getBoundingClientRect().right),
       inputRight: Math.round(document.querySelector('.google-link-email-code input').getBoundingClientRect().right),
       actionRight: Math.round(document.querySelector('.google-link-email-actions').getBoundingClientRect().right),
     }))()`)
     assert.equal(mobile.width, 390)
+    assert.equal(mobile.avatar.width, 56)
+    assert.equal(mobile.avatar.height, 56)
+    assert.equal(mobile.avatar.width, mobile.avatar.height)
+    assert.equal(mobile.avatar.flexShrink, '0')
+    assert.equal(mobile.avatar.borderRadius, '50%')
     assert.equal(mobile.formVisible, true)
     assert.ok(mobile.formRight <= mobile.width)
     assert.ok(mobile.inputRight <= mobile.width)

@@ -246,10 +246,13 @@ body:has(.user-shell.admin-shell) {
   padding: 24px;
 }
 
-.settings-avatar {
+.user-shell .settings-avatar {
+  box-sizing: border-box;
   width: 56px;
   height: 56px;
   flex: 0 0 56px;
+  flex-shrink: 0;
+  border-radius: 50%;
   font-size: 16px;
 }
 

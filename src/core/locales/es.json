@@ -877,6 +877,7 @@
   "The thumbnail renderer is not configured.": "El renderizador de miniaturas no está configurado.",
   "The archive is invalid.": "El archivo ZIP no es válido.",
   "The archive contains too many files.": "El ZIP contiene demasiados archivos.",
+  "The archive contains an unsupported extension: {extension}.": "El ZIP contiene una extensión no admitida: {extension}.",
   "The archive contains an unsafe path or file type.": "El ZIP contiene una ruta o un tipo de archivo no seguro.",
   "The archive exceeds resource limits or contains unsupported files.": "El ZIP supera los límites permitidos o contiene archivos no admitidos.",
   "The archive contains an invalid file.": "El ZIP contiene un archivo no válido.",
