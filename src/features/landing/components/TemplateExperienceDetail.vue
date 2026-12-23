@@ -12,7 +12,7 @@ import {
   hostedStorageKey,
 } from '@/shared/services/hostedCheckout.js'
 import { yapeOption, yapeStorageKey } from '@/shared/services/yapeCheckout.js'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
@@ -29,12 +29,14 @@ import {
   templateCheckoutPayload,
 } from '@/shared/services/checkout.js'
 import { openCulqiCardCheckout, openCulqiOrderCheckout } from '../services/culqiCheckout.js'
-import { guestService } from '@/shared/services/guest.js'
+import { workspaceService } from '@/shared/services/workspace.js'
 
 const props = defineProps({ template: { type: Object, required: true } })
 const emit = defineEmits(['close'])
 const { t, locale } = useLocale()
 const router = useRouter()
+const route = useRoute()
+const isFree = computed(() => props.template.is_premium === false)
 const auth = useAuthStore()
 const experience = ref(null)
 const experienceTitle = ref(null)
@@ -116,7 +118,11 @@ const confirmedPurchase = computed(
     purchaseAttempt.value?.status === 'succeeded' &&
     purchaseAttempt.value?.purchase_confirmed === true,
 )
-const catalogPurchased = computed(() => props.template.catalog_access === 'purchased')
+const catalogPurchased = computed(
+  () =>
+    props.template.catalog_access === 'purchased' ||
+    props.template.access_sources?.includes('purchase'),
+)
 const includedInPlan = computed(() => props.template.catalog_access === 'included')
 const administrativeGrantAccess = computed(
   () => props.template.catalog_access === 'administrative_grant',
@@ -136,9 +142,7 @@ const showAccess = computed(() => hasTemplateAccess.value || includedInPlan.valu
 const singleOffer = computed(() => (offers.value.length === 1 ? offers.value[0] : null))
 
 const purchaseAvailable = computed(() => !showAccess.value && offers.value.some(offerHasCheckout))
-const canCreateGift = computed(
-  () => !props.template.is_premium && props.template.capabilities?.anonymous_guest_create,
-)
+const canCreateGift = computed(() => isFree.value)
 const detailValue = computed(() => {
   const template = experience.value?.template
   const description = template?.description?.trim()
@@ -840,6 +844,12 @@ const paymentPresentation = computed(() => {
 
 const giftSteps = computed(() => {
   const steps = []
+  if (isFree.value && !individualPurchaseAccess.value)
+    return [
+      { key: 'create', icon: 'pi pi-gift' },
+      { key: 'customize', icon: 'pi pi-pencil' },
+      { key: 'share', icon: 'pi pi-share-alt' },
+    ]
   if (individualPurchaseAccess.value) {
     steps.push({ key: 'access', icon: 'pi pi-arrow-right' })
     if (accessRights.value.some(({ key }) => key === 'customize'))
@@ -1045,6 +1055,7 @@ async function refreshAttempt(uuid, context = captureContext()) {
 }
 
 async function restoreAttempt(context = captureContext()) {
+  if (isFree.value) return
   if (!context.userId || !isCurrentContext(context)) return
   const saved = readTemplateCheckoutAttempt(context.userId, context.templateId)
   let hostedRecord = null
@@ -1347,7 +1358,7 @@ async function refreshPurchaseOffers(
   selection = null,
   { preserveConfirmedQuote = false } = {},
 ) {
-  if (!isCurrentContext(context)) return null
+  if (isFree.value || !isCurrentContext(context)) return null
   const request = ++offerSequence
   offersLoading.value = true
   purchaseOptionsError.value = false
@@ -1570,22 +1581,27 @@ function applyExperience(result) {
 }
 
 async function createGift() {
-  if (
-    creating.value ||
-    props.template.is_premium ||
-    !props.template.capabilities?.anonymous_guest_create
-  )
-    return
+  if (creating.value || !isFree.value) return
+  if (!auth.user?.id) {
+    return router.push({ path: '/login', query: { redirect: returnPath.value + '&create=1' } })
+  }
+  const context = captureContext()
   creating.value = true
   createError.value = ''
   try {
-    const result = await guestService.create(props.template.id, props.template.name)
-    await router.push('/guest/projects/' + result.data.id)
+    const result = await workspaceService.create(props.template)
+    if (isCurrentContext(context)) await router.push('/editor/projects/' + result.data.id)
   } catch (failure) {
-    createError.value = failure.message
+    if (isCurrentContext(context)) createError.value = failure.message
   } finally {
     creating.value = false
   }
+}
+
+async function resumeFreeCreation() {
+  if (!isFree.value || !auth.user?.id || route.query.create !== '1') return
+  await router.replace({ path: route.path, query: { ...route.query, create: undefined } })
+  await createGift()
 }
 
 onMounted(async () => {
@@ -1613,6 +1629,7 @@ onMounted(async () => {
     await focusExperienceTitle()
     updateExperienceTitleDecorationWidth()
     await restoreAttempt(context)
+    await resumeFreeCreation()
   }
 })
 onBeforeUnmount(() => {
@@ -1633,6 +1650,7 @@ watch(
     if (isCurrentContext(context)) {
       if (templateChanged) await focusExperienceTitle()
       await restoreAttempt(context)
+      await resumeFreeCreation()
     }
   },
 )
@@ -1677,7 +1695,16 @@ watch(
         <PublicTemplateArtwork :template="template" variant="detail">
           <template #badge>
             <span class="experience-image-badge">
-              <i class="pi pi-gift" aria-hidden="true"></i>{{ t('gift.detail.imageBadge') }}
+              <i class="pi pi-gift" aria-hidden="true"></i
+              >{{
+                t(
+                  catalogPurchased
+                    ? 'catalog.access.purchased.label'
+                    : isFree
+                      ? 'gift.detail.freeBadge'
+                      : 'gift.detail.imageBadge',
+                )
+              }}
             </span>
           </template>
         </PublicTemplateArtwork>
@@ -1809,7 +1836,38 @@ watch(
         class="experience-commerce"
         :class="{ 'experience-commerce--purchased': individualPurchaseAccess }"
       >
-        <article v-if="individualPurchaseAccess" class="experience-purchased-card">
+        <article v-if="isFree && !individualPurchaseAccess" class="experience-free-card">
+          <img
+            class="experience-bow"
+            src="/gift-detail/violet-bow.webp"
+            alt=""
+            width="160"
+            height="160"
+          />
+          <header>
+            <i class="pi pi-gift experience-icon" aria-hidden="true"></i>
+            <div>
+              <h2>{{ t('gift.detail.freeTitle') }}</h2>
+              <p>{{ t('gift.detail.freeSubtitle') }}</p>
+            </div>
+          </header>
+          <strong class="experience-purchase-total">{{ t('Free') }}</strong>
+          <p class="experience-free-description">{{ t('gift.detail.freeDescription') }}</p>
+          <Button
+            class="experience-free-action"
+            :label="t('gift.detail.freeAction')"
+            icon="pi pi-gift"
+            :loading="creating"
+            @click="createGift"
+          />
+          <p class="experience-free-assurance">
+            <i class="pi pi-shield" aria-hidden="true"></i>{{ t('gift.detail.freeAssurance') }}
+          </p>
+          <Message v-if="createError" severity="error" :closable="false" role="alert">{{
+            t(createError)
+          }}</Message>
+        </article>
+        <article v-else-if="individualPurchaseAccess" class="experience-purchased-card">
           <span
             class="catalog-product-badge catalog-product-badge--purchased template-experience-access-badge"
           >

@@ -20,6 +20,7 @@
       import Aura from '@primeuix/themes/aura'
       import { createMemoryHistory, createRouter } from 'vue-router'
       import { i18n } from '@/core/i18n.js'
+      import { useAuthStore } from '@/shared/stores/auth.js'
       import TemplateExperienceDetail from '@/features/landing/components/TemplateExperienceDetail.vue'
       import '@/shared/styles/app.css'
       import '@/shared/styles/lavender-light.css'
@@ -43,7 +44,9 @@
         .use(ToastService)
         .use(ConfirmationService)
         .use(router)
-      await router.push('/')
+      useAuthStore().user = window.__freeDetailUser || null
+      window.__detailRouter = router
+      await router.push(window.__detailInitialPath || '/')
       await router.isReady()
       app.mount('#template-detail-root')
       window.__templateDetailPreviewReady = true

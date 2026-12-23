@@ -1133,7 +1133,7 @@
   "gift.detail.step.share": "Comparte",
   "gift.detail.step.download": "Descarga",
   "gift.detail.step.access": "Abre tu regalo",
-  "gift.detail.step.create": "Crea tu regalo",
+  "gift.detail.step.create": "Crea",
   "gift.detail.stepNote.buy": "Adquiere el detalle digital.",
   "gift.detail.stepNote.customize": "Agrega tu mensaje especial.",
   "gift.detail.stepNote.share": "Envía el enlace a esa persona especial.",
@@ -2147,5 +2147,11 @@
   "emailVerification.bannerDescription": "Puedes explorar y editar. Verifica tu correo para comprar, descargar o publicar.",
   "emailVerification.verifyNow": "Verificar ahora",
   "emailVerification.help": "¿Necesitas ayuda?",
-  "emailVerification.contact": "Contáctanos"
+  "emailVerification.contact": "Contáctanos",
+  "gift.detail.freeBadge": "Plantilla gratis",
+  "gift.detail.freeTitle": "Plantilla gratuita",
+  "gift.detail.freeSubtitle": "Un detalle especial para compartir",
+  "gift.detail.freeDescription": "Crea una sorpresa personalizada sin realizar ningún pago.",
+  "gift.detail.freeAction": "Crear mi regalo gratis",
+  "gift.detail.freeAssurance": "No necesitas tarjeta ni realizar ningún pago"
 }

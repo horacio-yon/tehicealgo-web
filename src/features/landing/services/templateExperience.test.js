@@ -219,6 +219,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
   try {
     globalThis.document = {
       cookie: 'XSRF-TOKEN=component-test',
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
       documentElement: { lang: 'es' },
     }
     const componentSource = (await readFile(componentUrl, 'utf8'))
@@ -268,6 +269,8 @@ test('a stale card offer requires confirmation again and a current QR offer open
 
     globalThis.window = {
       dispatchEvent() {},
+      addEventListener() {},
+      removeEventListener() {},
       CulqiCheckout: class {
         constructor(_publicKey, config) {
           checkoutConfig = config
@@ -975,7 +978,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
     }
     await nextTick()
     assert.equal(checkoutStatusReads, 2)
-    const purchasesLabel = i18n.global.t('Go to My purchases')
+    const purchasesLabel = i18n.global.t('gift.detail.purchasedAction')
     for (let turn = 0; turn < 30; turn++) {
       await nextTick()
       if (
@@ -996,7 +999,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
         (node) =>
           node.type === 'button' &&
           node.props['data-icon'] === 'pi pi-arrow-right' &&
-          node.props['data-label'] === i18n.global.t('Go to My purchases'),
+          node.props['data-label'] === i18n.global.t('gift.detail.purchasedAction'),
       ),
       'the top action links to purchases after access is confirmed',
     )
@@ -1059,7 +1062,7 @@ test('a stale card offer requires confirmation again and a current QR offer open
         (node) =>
           node.type === 'button' &&
           node.props['data-icon'] === 'pi pi-arrow-right' &&
-          node.props['data-label'] === i18n.global.t('Go to My purchases'),
+          node.props['data-label'] === i18n.global.t('gift.detail.purchasedAction'),
       ),
       'the top action links to purchases after Laravel reports existing access',
     )

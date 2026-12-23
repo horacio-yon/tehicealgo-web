@@ -1483,3 +1483,67 @@
     );
   }
 }
+
+.experience-free-card {
+  display: grid;
+  gap: var(--space-4, 1rem);
+  position: relative;
+  min-width: 0;
+}
+.experience-free-card header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-right: 1.5rem;
+}
+.experience-free-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.experience-free-card header p {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+.experience-free-card > .experience-purchase-total {
+  text-align: center;
+  font-style: italic;
+}
+.experience-free-description,
+.experience-free-assurance {
+  text-align: center;
+  margin: 0;
+}
+.experience-free-action {
+  width: 100%;
+  min-height: 3rem;
+}
+.experience-free-assurance {
+  font-size: 0.85rem;
+}
+.experience-free-assurance i {
+  margin-inline-end: 0.5rem;
+}
+
+.experience-free-card .experience-bow {
+  width: 78px;
+  inset: -38px -32px auto auto;
+}
+.experience-free-card > .experience-purchase-total {
+  font-size: clamp(2.6rem, 3.8vw, 3.5rem);
+  line-height: 1.1;
+  font-weight: 800;
+}
+.experience-commerce .experience-free-action.p-button {
+  color: #fff !important;
+  border-color: transparent !important;
+  background: linear-gradient(
+    135deg,
+    var(--experience-action-start),
+    var(--experience-action-end)
+  ) !important;
+}
+.experience-free-card header > .experience-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
