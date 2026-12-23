@@ -211,4 +211,9 @@ export const adminRuleCatalogService = {
       method: priceId ? 'PUT' : 'POST',
       body,
     }),
+  changePrice: (planId, priceId, body) =>
+    api(`${root}/plans/${planId}/prices/${priceId}/change`, {
+      method: 'POST',
+      body,
+    }),
 }

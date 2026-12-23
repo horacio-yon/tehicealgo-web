@@ -99,6 +99,11 @@ const missingCommercialCurrencies = computed(() =>
 const prices = ref([]),
   priceDialog = ref(false),
   editingPriceId = ref(null)
+const changePriceDialog = ref(false),
+  changePriceTarget = ref(null),
+  changePriceInput = ref(''),
+  changePriceError = ref(''),
+  changePriceConflict = ref('')
 const priceForm = reactive({
   currency: 'PEN',
   billing_mode: 'prepaid_pass',
@@ -117,6 +122,14 @@ const priceAmountLabel = computed(() => {
   const name = currencyUnitName(priceForm.currency, locale.value)
   return `${t('Amount in')} ${priceForm.currency}${name ? ` (${name})` : ''}`
 })
+const changePriceCurrency = computed(() => changePriceTarget.value?.currency || 'PEN')
+const changePriceConversion = computed(() =>
+  parseMajorAmountToMinor(
+    changePriceInput.value,
+    changePriceCurrency.value,
+    priceDecimalSeparator.value,
+  ),
+)
 const activePriorityConflict = computed(
   () =>
     planForm.is_active &&
@@ -574,13 +587,102 @@ async function savePrice() {
     busy.value = false
   }
 }
+function openChangePrice(price) {
+  if (!price?.is_active || !price?.is_confirmed) return
+  changePriceTarget.value = { ...price }
+  changePriceInput.value =
+    formatMinorAmountForInput(price.amount_minor, price.currency, priceDecimalSeparator.value) ?? ''
+  changePriceError.value = ''
+  changePriceConflict.value = ''
+  changePriceDialog.value = true
+}
+function clearChangePrice() {
+  changePriceTarget.value = null
+  changePriceInput.value = ''
+  changePriceError.value = ''
+  changePriceConflict.value = ''
+}
+function requestPriceChange() {
+  const target = changePriceTarget.value
+  const conversion = changePriceConversion.value
+  if (!target || changePriceConflict.value) return
+  if (!conversion.valid) {
+    changePriceError.value = {
+      empty: 'Enter an amount.',
+      currency: 'Currency must use three uppercase letters.',
+      precision: 'This amount has more decimal places than the currency allows.',
+      range: 'Amount exceeds the supported maximum.',
+      format:
+        'Use only digits and the displayed decimal separator. Do not use thousands separators.',
+    }[conversion.reason]
+    return
+  }
+  if (conversion.amountMinor === target.amount_minor) {
+    changePriceError.value = 'The new amount must differ from the current price.'
+    return
+  }
+  changePriceError.value = ''
+  const nextAmountMinor = conversion.amountMinor
+  confirm.require({
+    message: t('price.change.confirmation', {
+      from: moneyMinor(target.amount_minor, target.currency),
+      to: moneyMinor(nextAmountMinor, target.currency),
+    }),
+    header: t('Change price?'),
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: t('Confirm'),
+    rejectLabel: t('Cancel'),
+    accept: () => saveChangedPrice(target, nextAmountMinor),
+  })
+}
+async function saveChangedPrice(target, amountMinor) {
+  busy.value = true
+  try {
+    await catalog.changePrice(selectedPlan.value.id, target.id, {
+      amount_minor: amountMinor,
+      expected_lock_version: target.lock_version,
+    })
+    changePriceDialog.value = false
+    error.value = ''
+    notify('Price changed')
+    try {
+      prices.value = unwrap(await catalog.prices(selectedPlan.value.id)) || []
+    } catch (refreshFailure) {
+      showError(refreshFailure)
+    }
+  } catch (failure) {
+    if (failure?.status === 409) {
+      changePriceConflict.value =
+        failure.message ||
+        'This price changed while you were editing. Refresh the price list and try again.'
+      toast.add({
+        severity: 'warn',
+        summary: t('Price change conflict'),
+        detail: t(changePriceConflict.value),
+        life: 6000,
+      })
+      try {
+        prices.value = unwrap(await catalog.prices(selectedPlan.value.id)) || []
+      } catch (refreshFailure) {
+        showError(refreshFailure)
+      }
+      return
+    }
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
 function moneyMinor(amount, currency) {
   if (amount === null || amount === undefined) return t('Not set')
   const scale =
     10 **
     new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
       .maximumFractionDigits
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / scale)
+  return new Intl.NumberFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
+    style: 'currency',
+    currency,
+  }).format(amount / scale)
 }
 function closePlan() {
   planDialog.value = false
@@ -1344,12 +1446,21 @@ onMounted(load)
             ></Column>
             <Column :header="t('Actions')"
               ><template #body="{ data }"
-                ><Button
-                  icon="pi pi-pencil"
-                  :label="t('Edit')"
-                  size="small"
-                  text
-                  @click="editPrice(data)" /></template
+                ><div class="table-actions">
+                  <Button
+                    v-if="data.is_active && data.is_confirmed"
+                    icon="pi pi-refresh"
+                    :label="t('Change price')"
+                    size="small"
+                    text
+                    @click="openChangePrice(data)"
+                  /><Button
+                    icon="pi pi-pencil"
+                    :label="t('Edit')"
+                    size="small"
+                    text
+                    @click="editPrice(data)"
+                  /></div></template
             ></Column>
           </DataTable>
         </section>
@@ -1655,6 +1766,83 @@ onMounted(load)
         </div>
       </form>
     </Dialog>
+    <Dialog
+      v-model:visible="changePriceDialog"
+      modal
+      :header="t('Change price')"
+      class="admin-editor-dialog"
+      :style="{ width: 'min(600px, 96vw)' }"
+      @hide="clearChangePrice"
+    >
+      <form v-if="changePriceTarget" class="admin-editor-form" @submit.prevent="requestPriceChange">
+        <Message v-if="changePriceConflict" severity="warn" :closable="false">
+          {{ t(changePriceConflict) }}
+        </Message>
+        <div class="field-grid change-price-details">
+          <div class="form-field">
+            <label>{{ t('ISO currency') }}</label>
+            <span>{{ changePriceTarget.currency }}</span>
+          </div>
+          <div class="form-field">
+            <label>{{ t('Billing mode') }}</label>
+            <span>{{ t(changePriceTarget.billing_mode) }}</span>
+          </div>
+          <div class="form-field">
+            <label>{{ t('Period (days)') }}</label>
+            <span>
+              {{
+                changePriceTarget.period_days === null
+                  ? t('No recurring period')
+                  : `${changePriceTarget.period_days} ${t('days')}`
+              }}
+            </span>
+          </div>
+          <div class="form-field">
+            <label>{{ t('Credits') }}</label>
+            <span>{{ changePriceTarget.credits_included ?? t('None') }}</span>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="change-price-amount">{{ t('Amount in') }} {{ changePriceCurrency }}</label>
+          <InputText
+            id="change-price-amount"
+            v-model="changePriceInput"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            required
+            :invalid="Boolean(changePriceError)"
+            :disabled="Boolean(changePriceConflict)"
+            @input="changePriceError = ''"
+          />
+          <small class="field-help">
+            {{ t('Decimal separator') }}: <code>{{ priceDecimalSeparator }}</code>.
+            {{ t('Do not use thousands separators.') }}
+          </small>
+          <small v-if="changePriceError" class="field-error" role="alert">
+            {{ t(changePriceError) }}
+          </small>
+        </div>
+        <Message severity="info" :closable="false">
+          {{ t('Existing quotes and payment attempts keep their terms.') }}
+        </Message>
+        <div class="dialog-actions">
+          <Button
+            type="button"
+            :label="t('Cancel')"
+            severity="secondary"
+            text
+            @click="changePriceDialog = false"
+          /><Button
+            type="submit"
+            :label="t('Change price')"
+            icon="pi pi-check"
+            :loading="busy"
+            :disabled="Boolean(changePriceConflict)"
+          />
+        </div>
+      </form>
+    </Dialog>
   </section>
 </template>
 
@@ -1779,6 +1967,17 @@ onMounted(load)
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.change-price-details .form-field > span {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 9px 11px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-form-field-border-radius);
+  background: var(--p-form-field-background);
+  color: var(--p-form-field-color);
+  font-size: 13px;
 }
 .status-stack {
   flex-direction: column;

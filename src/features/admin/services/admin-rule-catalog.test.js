@@ -53,6 +53,7 @@ test('rule catalog administration uses the existing feature, package, plan and p
     is_active: false,
     is_confirmed: false,
   })
+  await catalog.changePrice(12, 25, { amount_minor: 1200, expected_lock_version: 3 })
 
   const apiRequests = requests.filter((request) => request.url !== '/sanctum/csrf-cookie')
   assert.deepEqual(
@@ -66,6 +67,7 @@ test('rule catalog administration uses the existing feature, package, plan and p
       '/api/v1/admin/rule-catalog/plans/12/features/3',
       '/api/v1/admin/rule-catalog/plans/12/feature-sets/8',
       '/api/v1/admin/rule-catalog/plans/12/prices',
+      '/api/v1/admin/rule-catalog/plans/12/prices/25/change',
     ],
   )
   assert.equal(apiRequests[5].options.method, 'PUT')
@@ -83,6 +85,11 @@ test('rule catalog administration uses the existing feature, package, plan and p
   assert.equal(typeof JSON.parse(apiRequests[7].options.body).amount_minor, 'number')
   assert.equal(Number.isSafeInteger(JSON.parse(apiRequests[7].options.body).amount_minor), true)
   assert.equal(apiRequests[5].options.headers['X-XSRF-TOKEN'], 'admin-catalog-token')
+  assert.equal(apiRequests[8].options.method, 'POST')
+  assert.deepEqual(JSON.parse(apiRequests[8].options.body), {
+    amount_minor: 1200,
+    expected_lock_version: 3,
+  })
 })
 
 test('admin price input converts exact major-unit text to safe minor-unit integers', () => {
@@ -153,6 +160,29 @@ test('admin price form keeps major-unit input as text and submits the checked mi
   assert.doesNotMatch(
     component,
     /parseFloat\s*\(\s*priceAmountInput|Number\s*\(\s*priceAmountInput/,
+  )
+})
+
+test('current prices can be changed only after confirmation and preserve their stored terms', async () => {
+  const component = await readFile(
+    new URL('../views/AdminRuleCatalogView.vue', import.meta.url),
+    'utf8',
+  )
+
+  assert.match(component, /v-if="data\.is_active && data\.is_confirmed"[\s\S]*?t\('Change price'\)/)
+  assert.match(component, /confirm\.require\([\s\S]*?price\.change\.confirmation/)
+  assert.match(component, /expected_lock_version:\s*target\.lock_version/)
+  assert.match(component, /changePriceTarget\.billing_mode/)
+  assert.match(component, /changePriceTarget\.period_days/)
+  assert.match(component, /changePriceTarget\.credits_included/)
+  assert.match(component, /changePriceTarget\.currency/)
+
+  const spanish = JSON.parse(
+    await readFile(new URL('../../../core/locales/es.json', import.meta.url), 'utf8'),
+  )
+  assert.equal(
+    spanish['price.change.confirmation'],
+    'El precio cambiará de {from} a {to} para nuevas compras. Las cotizaciones e intentos existentes conservarán sus condiciones.',
   )
 })
 
