@@ -110,6 +110,21 @@ const payload = () => ({
   ),
   expected_revision: project.value.last_revision,
 })
+function isIncompatibleProjectOverrides(failure) {
+  return (
+    failure?.status === 422 &&
+    failure.code === 'incompatible_project_overrides' &&
+    Array.isArray(failure.data?.incompatible_fields) &&
+    failure.data.incompatible_fields.length > 0
+  )
+}
+function requestFailureReason(failure, fallback) {
+  const validationMessage = Object.values(failure?.errors || {})
+    .flat()
+    .find((message) => typeof message === 'string' && message.trim() !== '')
+
+  return validationMessage || failure?.message || fallback
+}
 async function hydrate(record) {
   hydrating = true
   const fallbackSchema = Array.isArray(project.value?.editable_schema)
@@ -211,9 +226,14 @@ async function previewLatestVersion() {
     if (failure.status === 409) {
       versionPreviewError.value =
         'The project or latest template version changed. Reload the project and preview it again.'
-    } else if (failure.status === 422) {
+    } else if (isIncompatibleProjectOverrides(failure)) {
       versionPreviewError.value =
         'Some saved customizations cannot be carried over. Your project remains unchanged; cancel this preview to keep using the current version.'
+    } else if (failure.status === 422) {
+      versionPreviewError.value = requestFailureReason(
+        failure,
+        'Could not load the latest version preview. Your project has not changed.',
+      )
     } else {
       versionPreviewError.value =
         'Could not load the latest version preview. Your project has not changed.'
@@ -275,17 +295,19 @@ async function applyVersionUpgrade() {
       life: 4000,
     })
   } catch (failure) {
-    const incompatibleOverrides = Object.keys(failure.errors || {}).some(
-      (key) => key === 'overrides' || key.startsWith('overrides.'),
-    )
     if (failure.status === 409) {
       versionPreviewCanApply.value = false
       versionPreviewError.value =
         'The project or latest template version changed. Cancel this preview and open it again before applying.'
-    } else if (failure.status === 422 && incompatibleOverrides) {
+    } else if (isIncompatibleProjectOverrides(failure)) {
       versionPreviewCanApply.value = false
       versionPreviewError.value =
         'Some saved customizations cannot be carried over. Your project remains unchanged; cancel this preview to keep using the current version.'
+    } else if (failure.status === 422) {
+      versionPreviewError.value = requestFailureReason(
+        failure,
+        'The update could not be applied. Your project has not changed.',
+      )
     } else {
       versionPreviewError.value = 'The update could not be applied. Your project has not changed.'
     }

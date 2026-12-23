@@ -506,6 +506,20 @@ async function openProjectEditor(
           window.__upgradeFixture.previewBodies.push({ target: targetLatest ? 'latest' : 'current', body });
           if (targetLatest) {
             window.__upgradeFixture.latestPreviewCalls++;
+            if (params.get('failPreview') === 'incompatible') {
+              return json({
+                code: 'incompatible_project_overrides',
+                message: 'Some saved customizations cannot be preserved by this template version.',
+                incompatible_fields: ['music_enabled'],
+                errors: { overrides: ['Some saved customizations cannot be preserved by this template version.'] },
+              }, 422);
+            }
+            if (params.get('failPreview') === 'reason') {
+              return json({
+                message: 'The latest version is missing its selected music asset.',
+                errors: { 'overrides.music_url': ['The selected music asset is not available.'] },
+              }, 422);
+            }
             return json({
               data: { url: previewOrigin + '/preview/' + token('b') + '/index.html' },
               template_version_id: 22, version_number: 2,
@@ -526,9 +540,21 @@ async function openProjectEditor(
           window.__upgradeFixture.upgradeCalls++;
           window.__upgradeFixture.upgradeBodies.push(body);
           if (params.get('failUpgrade') === '1') {
-            return json({ message: 'The update could not preserve these customizations.', errors: {
-              'overrides.title': ['Some saved customizations cannot be carried over. Your project was not changed.'],
-            } }, 422);
+            return json({
+              code: 'incompatible_project_overrides',
+              message: 'Some saved customizations cannot be preserved by this template version.',
+              incompatible_fields: ['title'],
+              errors: {
+                overrides: ['Some saved customizations cannot be preserved by this template version.'],
+                'overrides.title': ['Some saved customizations cannot be preserved by this template version.'],
+              },
+            }, 422);
+          }
+          if (params.get('failUpgrade') === '2') {
+            return json({
+              message: 'The selected music asset is not available in the latest version.',
+              errors: { 'overrides.music_url': ['The selected music asset is not available.'] },
+            }, 422);
           }
           project.version_number = 2;
           project.last_revision++;
@@ -942,6 +968,78 @@ test(
 
     await clickButton(page, 'Cancelar vista previa')
     assert.equal(await page.evaluate('window.__upgradeFixture.project.version_number'), 1)
+  },
+)
+
+test(
+  'a latest-version 422 only shows the loss warning for structured incompatible overrides',
+  { timeout: 45_000 },
+  async (context) => {
+    const incompatiblePage = await openProjectEditor(context, '?failPreview=incompatible')
+    if (!incompatiblePage) return
+
+    await clickButton(incompatiblePage, 'Ver nueva versión')
+    await waitFor(
+      () =>
+        incompatiblePage.evaluate(
+          "document.querySelector('.editor-feedback').innerText.includes('sin cambios')",
+        ),
+      'the structured customization loss warning',
+    )
+    assert.match(
+      await incompatiblePage.evaluate("document.querySelector('.editor-feedback').innerText"),
+      /Algunas personalizaciones guardadas no se pueden conservar/i,
+    )
+    assert.equal(
+      await incompatiblePage.evaluate('window.__upgradeFixture.project.version_number'),
+      1,
+    )
+    assert.equal(await incompatiblePage.evaluate('window.__upgradeFixture.upgradeCalls'), 0)
+    const reasonPage = await openProjectEditor(context, '?failPreview=reason')
+    if (!reasonPage) return
+
+    await clickButton(reasonPage, 'Ver nueva versión')
+    await waitFor(
+      () =>
+        reasonPage.evaluate(
+          "document.querySelector('.editor-feedback').innerText.includes('The selected music asset is not available.')",
+        ),
+      'the actual reason for the unrelated validation error',
+    )
+    assert.doesNotMatch(
+      await reasonPage.evaluate("document.querySelector('.editor-feedback').innerText"),
+      /Algunas personalizaciones guardadas no se pueden conservar/i,
+    )
+    assert.equal(await reasonPage.evaluate('window.__upgradeFixture.upgradeCalls'), 0)
+  },
+)
+
+test(
+  'an apply 422 shows its actual validation reason instead of the customization loss warning',
+  { timeout: 45_000 },
+  async (context) => {
+    const page = await openProjectEditor(context, '?failUpgrade=2')
+    if (!page) return
+
+    await clickButton(page, 'Ver nueva versión')
+    await waitFor(
+      () => page.evaluate('window.__upgradeFixture.latestPreviewCalls === 1'),
+      'the latest version preview request',
+    )
+    await clickButton(page, 'Aplicar actualización')
+    await waitFor(
+      () =>
+        page.evaluate(
+          "document.querySelector('.editor-feedback').innerText.includes('The selected music asset is not available.')",
+        ),
+      'the actual apply validation reason',
+    )
+    assert.doesNotMatch(
+      await page.evaluate("document.querySelector('.editor-feedback').innerText"),
+      /Algunas personalizaciones guardadas no se pueden conservar/i,
+    )
+    assert.equal(await page.evaluate('window.__upgradeFixture.project.version_number'), 1)
+    assert.equal(await page.evaluate('window.__upgradeFixture.upgradeCalls'), 1)
   },
 )
 
