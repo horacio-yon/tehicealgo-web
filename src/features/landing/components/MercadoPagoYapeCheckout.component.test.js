@@ -713,6 +713,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
           payment_method: 'yape',
           status: attemptStatus,
           terminal_confirmed: attemptStatus === 'failed',
+          can_retry: attemptStatus === 'failed',
         }),
         {
           status: attemptStatus === 'failed' ? 200 : 202,
@@ -777,7 +778,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
     assert.equal(conflictCallbackCount, 1)
     assert.equal(storageValues.size, 0)
 
-    // 2) Rejected allows reset ("Start a new payment")
+    // 2) A canonical rejection without charge clears the prior attempt.
     returnConflict = false
     attemptStatus = 'failed'
     mounted
@@ -793,12 +794,7 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
       .find((node) => node.type === 'form')
       .props.onSubmit({ preventDefault() {} })
     await nextTick()
-    const resetButton = mounted
-      .nodes()
-      .find((node) => node.type === 'button' && node.props?.['data-icon'] === 'pi pi-refresh')
-    assert.ok(resetButton)
-    resetButton.props.onClick({})
-    await nextTick()
+    assert.equal(storageValues.size, 0, 'a confirmed no-charge rejection clears recovery state')
 
     // 3) Pending polls / checks to succeeded
     attemptStatus = 'pending'
@@ -831,6 +827,202 @@ test('Yape checkout handles pending, rejected reset, and 409 offer conflict stat
     }
     await nextTick()
     assert.equal(storageValues.size, 0)
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('template Yape exposes cancellation only when the backend allows it and clears a confirmed cancellation', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+    sessionStorage: globalThis.sessionStorage,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000081'
+  const storageKey = yapeStorageKey(1, 'template', 7)
+  const storageValues = new Map([
+    [
+      storageKey,
+      JSON.stringify({
+        priceId: 9,
+        templateId: 7,
+        method: 'yape',
+        key: 'template-yape-cancel-key',
+        uuid,
+        action: 'purchase',
+        purchaseKind: 'template',
+        option: { key: 'yape', provider: 'mercadopago' },
+        postMayHaveStarted: false,
+      }),
+    ],
+  ])
+  const requests = []
+  let canCancel = false
+  let gets = 0
+  let cancellationConfirmed = false
+  let confirmationCount = 0
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.window = {
+    confirm: () => {
+      confirmationCount++
+      return cancellationConfirmed
+    },
+    MercadoPago: class FakeMercadoPago {},
+  }
+  globalThis.sessionStorage = {
+    getItem: (key) => storageValues.get(key) || null,
+    setItem: (key, value) => storageValues.set(key, value),
+    removeItem: (key) => storageValues.delete(key),
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`) {
+      gets++
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          template_price_id: 9,
+          purchase_kind: 'template',
+          idempotency_key: 'template-yape-cancel-key',
+          status: 'pending',
+          provider: 'mercadopago',
+          payment_method: 'yape',
+          can_cancel: canCancel,
+          terminal_confirmed: false,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}/cancel`) {
+      assert.equal(options.method, 'POST')
+      assert.equal(options.body, undefined)
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          template_price_id: 9,
+          purchase_kind: 'template',
+          idempotency_key: 'template-yape-cancel-key',
+          status: 'cancelled',
+          provider: 'mercadopago',
+          payment_method: 'yape',
+          terminal_confirmed: true,
+          can_retry: true,
+          can_cancel: false,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountYapeCheckout({
+      product: 'template',
+      templateId: 7,
+      publicKey: 'TEST-public-yape-key',
+      price: {
+        id: 9,
+        currency: 'PEN',
+        amount_minor: 1000,
+        checkout_methods: [{ key: 'yape', provider: 'mercadopago' }],
+      },
+    })
+    for (let turn = 0; turn < 30 && requests.length < 1; turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    assert.equal(
+      mounted
+        .nodes()
+        .some((node) =>
+          /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+        ),
+      false,
+      'the action stays hidden when the backend disallows cancellation',
+    )
+
+    canCancel = true
+    mounted
+      .nodes()
+      .find((node) => node.type === 'button' && node.props?.['data-icon'] === 'pi pi-mobile')
+      .props.onClick()
+    for (let turn = 0; turn < 30 && gets < 2; turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    for (
+      let turn = 0;
+      turn < 30 &&
+      !mounted
+        .nodes()
+        .some((node) =>
+          /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+        );
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    const cancelButton = mounted
+      .nodes()
+      .find((node) =>
+        /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+      )
+    assert.ok(cancelButton)
+    assert.ok(
+      mounted
+        .nodes()
+        .some(
+          (node) => node.type === 'button' && node.props['data-label'] === 'Continuar con el pago',
+        ),
+      'a pending Yape attempt shows the reusable continuation action',
+    )
+    assert.ok(
+      mounted.nodes().some((node) => String(node.text || '').includes('Pago pendiente')),
+      'a pending Yape attempt shows its backend-confirmed status',
+    )
+    cancelButton.props.onClick()
+    assert.equal(confirmationCount, 1)
+    assert.equal(
+      requests.filter(({ url }) => url.endsWith(`/${uuid}/cancel`)).length,
+      0,
+      'declining confirmation does not request cancellation',
+    )
+    cancellationConfirmed = true
+    cancelButton.props.onClick()
+    for (let turn = 0; turn < 30 && storageValues.has(storageKey); turn++)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    assert.equal(confirmationCount, 2)
+    assert.equal(requests.filter(({ url }) => url.endsWith(`/${uuid}/cancel`)).length, 1)
+    assert.ok(
+      mounted
+        .nodes()
+        .some(
+          (node) => node.type === 'button' && node.props['data-label'] === 'Pagar con Mercado Pago',
+        ),
+      'a canonically confirmed Yape cancellation exposes the new-payment action',
+    )
+    assert.equal(
+      storageValues.has(storageKey),
+      false,
+      'the confirmed cancellation removes the Yape recovery record',
+    )
+    assert.equal(
+      mounted
+        .nodes()
+        .some((node) =>
+          /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+        ),
+      false,
+      'a canonically confirmed cancellation clears the old attempt from checkout state',
+    )
   } finally {
     await mounted?.close()
     Object.assign(globalThis, originals)

@@ -8,7 +8,7 @@ import { useAuthStore } from '@/shared/stores/auth.js'
 import { useLocale } from '@/core/i18n.js'
 import PurchaseLegalNotice from './PurchaseLegalNotice.vue'
 import { formatPrice } from '@/shared/services/catalog.js'
-import { findTemplateAddonRecovery } from '@/shared/services/hostedCheckout.js'
+import { cancelHostedAttempt, findTemplateAddonRecovery } from '@/shared/services/hostedCheckout.js'
 import {
   checkoutServiceCloseIdempotencyKey,
   checkoutKeyClosureConfirmed,
@@ -126,6 +126,12 @@ const planRenewalLabel = computed(() => {
   return t('Renew {plan}', { plan: planName })
 })
 const checkoutButtonLabel = computed(() => {
+  if (props.product === 'template') {
+    return attempt.value?.uuid || recoveryPending.value
+      ? t('Continue with the payment')
+      : t('Pay with Mercado Pago')
+  }
+
   if (pending.value || recoveryPending.value || savedRecord.value?.uuid) {
     return t('Check Yape payment status')
   }
@@ -195,14 +201,26 @@ const needsReview = computed(
     attempt.value?.status === 'review' ||
     attempt.value?.status === 'expired',
 )
-const failed = computed(() => attempt.value?.status === 'failed' && !needsReview.value)
+const failed = computed(
+  () =>
+    attempt.value?.status === 'failed' && attempt.value?.can_retry === true && !needsReview.value,
+)
+const canCancelAttempt = computed(
+  () =>
+    props.product === 'template' &&
+    attempt.value?.provider === 'mercadopago' &&
+    attempt.value?.payment_method === 'yape' &&
+    attempt.value?.can_cancel === true,
+)
 const pending = computed(
   () =>
     Boolean(attempt.value?.uuid) &&
     !confirmed.value &&
     !failed.value &&
     !needsReview.value &&
-    ['initiating', 'pending'].includes(attempt.value?.status),
+    (['initiating', 'pending'].includes(attempt.value?.status) ||
+      (['cancelled', 'expired', 'failed'].includes(attempt.value?.status) &&
+        attempt.value?.can_retry !== true)),
 )
 const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
@@ -213,6 +231,12 @@ const lockedForOtherCheckouts = computed(
     busy.value ||
     needsReview.value ||
     Boolean(attempt.value?.uuid && attempt.value?.terminal_confirmed !== true) ||
+    Boolean(
+      attempt.value?.uuid &&
+      !confirmed.value &&
+      ['cancelled', 'expired', 'failed'].includes(attempt.value?.status) &&
+      attempt.value?.can_retry !== true,
+    ) ||
     pending.value ||
     recoveryPending.value ||
     recoveryConflict.value ||
@@ -266,6 +290,16 @@ function recordMatchesCard(record) {
           JSON.stringify(props.price.selected_addon_product_ids || []))
     )
   }
+  if (props.product === 'template') {
+    return (
+      (record.purchaseKind == null || record.purchaseKind === 'template') &&
+      (!record.option?.provider || record.option.provider === 'mercadopago') &&
+      (record.method == null || record.method === 'yape') &&
+      Number(record.priceId) === priceId.value &&
+      JSON.stringify(record.selectedAddonProductIds || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
+    )
+  }
   return (
     props.product !== 'pass' ||
     !props.planKey ||
@@ -290,6 +324,17 @@ function attemptMatchesCard(value) {
         savedRecord.value?.postMayHaveStarted === true ||
         JSON.stringify(value.selected_addon_product_ids || []) ===
           JSON.stringify(props.price.selected_addon_product_ids || []))
+    )
+  }
+  if (props.product === 'template') {
+    return (
+      Number(value?.template_id) === Number(props.templateId) &&
+      (value.purchase_kind || 'template') === 'template' &&
+      value.provider === 'mercadopago' &&
+      value.payment_method === 'yape' &&
+      Number(value.template_price_id) === priceId.value &&
+      JSON.stringify(value.selected_addon_product_ids || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
     )
   }
   const effectiveAction = planCheckoutEffectiveAction(savedRecord.value || value, props.action)
@@ -374,15 +419,20 @@ function moveToEffectivePlanStorageKey(record, currentKey) {
 function clearResolvedRecovery(value, keyName) {
   const resolved =
     isConfirmedYapeAttempt(props.product, value) ||
-    (value?.status === 'failed' && value?.terminal_confirmed === true)
+    (['cancelled', 'expired', 'failed'].includes(value?.status) &&
+      value?.terminal_confirmed === true &&
+      value?.can_retry === true)
   if (!resolved || value?.requires_reconciliation === true) return false
 
   if (keyName) sessionStorage.removeItem(keyName)
   savedRecord.value = null
+  if (!isConfirmedYapeAttempt(props.product, value)) attempt.value = null
   conflictingAttempt.value = null
   activeStorageKey.value = null
   recoveryConflict.value = false
-  if (props.product === 'pass') emit('recovery-resolved', value)
+  clearPoll()
+  pollCount = 0
+  if (props.product === 'pass' || props.product === 'template') emit('recovery-resolved', value)
   return true
 }
 
@@ -422,21 +472,25 @@ function applyAttempt(value, record, keyName, current, originalContext) {
   if (isConfirmedYapeAttempt(props.product, value)) {
     clearPoll()
     clearConfirmedYapeAttempt(auth.user.id, props.product, value, sessionStorage, keyName)
-    if (props.purchaseKind === 'addon') emit('confirmed', value)
+    if (props.product === 'template') emit('confirmed', value)
     return true
   }
 
   if (
     value.status === 'failed' ||
+    value.status === 'expired' ||
+    value.status === 'cancelled' ||
     value.manual_review_required ||
     value.status === 'review' ||
     value.application_status === 'review_required'
   ) {
     clearPoll()
-    if (value.status === 'failed' && value.terminal_confirmed) {
-      sessionStorage.removeItem(keyName)
-      savedRecord.value = null
-    }
+    if (
+      ['failed', 'expired', 'cancelled'].includes(value.status) &&
+      value.terminal_confirmed === true &&
+      value.can_retry === true
+    )
+      clearResolvedRecovery(value, keyName)
     return true
   }
 
@@ -509,6 +563,61 @@ async function check(isAutomatic = false) {
   } catch (failure) {
     if (!disposed && generation === current && originalContext === context.value) {
       error.value = failure.message
+      if (attempt.value?.uuid) {
+        attempt.value = { ...attempt.value, can_cancel: false, reconciliation_pending: true }
+        schedulePoll(current, originalContext)
+      }
+    }
+  } finally {
+    if (!disposed && generation === current && originalContext === context.value) {
+      busy.value = false
+    }
+  }
+}
+
+async function cancelAttempt() {
+  if (!canCancelAttempt.value || busy.value || !attempt.value?.uuid) return
+  if (!window.confirm(t('Cancel this payment attempt?'))) return
+
+  const current = generation
+  const originalContext = context.value
+  const keyName = activeStorageKey.value || storageKey.value
+  const record = savedRecord.value
+  busy.value = true
+  error.value = ''
+  try {
+    const value = await cancelHostedAttempt('template', attempt.value.uuid)
+    if (disposed || generation !== current || originalContext !== context.value) return
+    if (
+      ['cancelled', 'failed', 'expired'].includes(value.status) &&
+      value.terminal_confirmed === true &&
+      value.can_retry === true
+    ) {
+      clearPoll()
+      sessionStorage.removeItem(keyName)
+      attempt.value = null
+      savedRecord.value = null
+      conflictingAttempt.value = null
+      activeStorageKey.value = null
+      recoveryConflict.value = false
+      pollCount = 0
+      emit('recovery-resolved', value)
+      return
+    }
+    applyAttempt(
+      value,
+      record || { priceId: priceId.value, key: value.idempotency_key },
+      keyName,
+      current,
+      originalContext,
+    )
+  } catch (failure) {
+    if (!disposed && generation === current && originalContext === context.value) {
+      error.value = failure.message
+      if (attempt.value?.uuid) {
+        attempt.value = { ...attempt.value, can_cancel: false, reconciliation_pending: true }
+        schedulePoll(current, originalContext)
+      }
     }
   } finally {
     if (!disposed && generation === current && originalContext === context.value) {
@@ -816,9 +925,14 @@ watch(
       }
       activeStorageKey.value = keyName
       if (saved && !recordMatchesCard(saved)) {
-        markRecoveryConflict(null, saved, keyName)
-        if (saved.uuid || saved.postMayHaveStarted) void check()
-        return
+        if (!saved.uuid && saved.postMayHaveStarted !== true) {
+          sessionStorage.removeItem(keyName)
+          saved = null
+        } else {
+          markRecoveryConflict(null, saved, keyName)
+          void check()
+          return
+        }
       }
       if (saved) {
         savedRecord.value = saved
@@ -879,7 +993,28 @@ onBeforeUnmount(() => {
         )
       }}</RouterLink
     >
-    <template v-else-if="!recoveryConflict && (allowed || pending || recoveryPending)">
+    <Message
+      v-if="props.product === 'template' && attempt?.uuid && (pending || needsReview)"
+      :severity="attempt.reconciliation_pending === true ? 'warn' : 'info'"
+      :closable="false"
+      role="status"
+    >
+      <strong v-if="attempt.status === 'pending' && attempt.reconciliation_pending !== true">
+        {{ t('Payment pending') }}
+      </strong>
+      <template v-else>
+        {{
+          t(
+            attempt.manual_review_required || attempt.status === 'review'
+              ? 'This payment needs manual review before access can be granted.'
+              : attempt.reconciliation_pending === true
+                ? 'Payment status is being verified.'
+                : 'Payment is processing.',
+          )
+        }}
+      </template>
+    </Message>
+    <template v-if="!confirmed && !recoveryConflict && (allowed || pending || recoveryPending)">
       <Button
         :label="checkoutButtonLabel"
         icon="pi pi-mobile"
@@ -890,6 +1025,16 @@ onBeforeUnmount(() => {
         @click="openYapeModal"
       />
     </template>
+    <Button
+      v-if="canCancelAttempt"
+      :label="t('Cancel payment attempt')"
+      severity="secondary"
+      text
+      :loading="busy"
+      :disabled="busy"
+      class="yape-cancel-button"
+      @click="cancelAttempt"
+    />
 
     <Dialog
       v-model:visible="dialogVisible"
@@ -1030,6 +1175,9 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.75rem;
+  max-width: 100%;
+}
+.yape-cancel-button {
   max-width: 100%;
 }
 .renewal-current-plan {

@@ -658,6 +658,14 @@ const selectedInlineOption = computed(
   () =>
     inlinePaymentOptions.value.find((option) => option.key === selectedInlineMethod.value) || null,
 )
+const inlinePurchaseButtonLabel = computed(() => {
+  const option = selectedInlineOption.value
+  if (!auth.user?.id && option?.kind === 'hosted' && option.provider === 'mercadopago') {
+    return 'Pay with Mercado Pago'
+  }
+
+  return option?.selectLabel || 'Continue with Mercado Pago'
+})
 const inlineDirectBusy = computed(
   () => checkoutBusy.value || ['tokenizing', 'processing'].includes(purchaseState.value),
 )
@@ -960,6 +968,9 @@ function rememberAttempt(attempt, context) {
     saveTemplateCheckoutAttempt(context.userId, context.templateId, {
       template_price_id: Number(attempt.template_price_id),
       payment_method: attempt.payment_method,
+      provider: attempt.provider,
+      purchase_kind: attempt.purchase_kind || 'template',
+      selected_addon_product_ids: attempt.selected_addon_product_ids || [],
       idempotency_key: attempt.idempotency_key,
       attempt_uuid: attempt.uuid,
     })
@@ -987,19 +998,17 @@ function applyAttempt(attempt, context) {
     releaseInlineCheckoutIfSafe()
     return true
   }
-  if (attempt.status === 'expired' && attempt.terminal_confirmed === true) {
+  if (
+    ['cancelled', 'expired', 'failed'].includes(attempt.status) &&
+    attempt.terminal_confirmed === true &&
+    attempt.can_retry === true
+  ) {
     inlineAttemptMayExist.value = false
-    purchaseState.value = 'expired'
+    purchaseState.value = attempt.status === 'cancelled' ? 'idle' : attempt.status
     clearPoll()
     clearTemplateCheckoutAttempt(context.userId, context.templateId)
-    releaseInlineCheckoutIfSafe()
-    return true
-  }
-  if (attempt.status === 'failed' && attempt.terminal_confirmed === true) {
-    inlineAttemptMayExist.value = false
-    purchaseState.value = 'failed'
-    clearPoll()
-    clearTemplateCheckoutAttempt(context.userId, context.templateId)
+    activeIdempotencyKey = null
+    purchaseAttempt.value = null
     releaseInlineCheckoutIfSafe()
     return true
   }
@@ -1016,6 +1025,47 @@ function applyAttempt(attempt, context) {
   purchaseState.value = 'pending'
   schedulePoll(attempt.uuid, 4500, context)
   return true
+}
+
+function confirmTemplatePurchase(attempt) {
+  if (
+    Number(attempt?.template_id) !== Number(props.template.id) ||
+    attempt?.status !== 'succeeded' ||
+    attempt?.purchase_confirmed !== true
+  ) {
+    return
+  }
+
+  clearPoll()
+  purchaseAttempt.value = attempt
+  activePurchasePriceId.value = Number(attempt.template_price_id) || null
+  purchaseState.value = 'succeeded'
+  purchaseError.value = ''
+  inlineCheckoutLocked.value = false
+  inlineAttemptMayExist.value = false
+  clearTemplateCheckoutAttempt(auth.user.id, Number(props.template.id))
+}
+
+function resolveTemplateAttempt(attempt) {
+  if (
+    Number(attempt?.template_id) !== Number(props.template.id) ||
+    !['cancelled', 'failed', 'expired'].includes(attempt?.status) ||
+    attempt?.terminal_confirmed !== true ||
+    attempt?.can_retry !== true ||
+    attempt?.purchase_confirmed === true
+  ) {
+    return
+  }
+
+  clearPoll()
+  purchaseAttempt.value = null
+  activePurchasePriceId.value = null
+  activeIdempotencyKey = null
+  inlineAttemptMayExist.value = false
+  purchaseState.value = 'idle'
+  purchaseError.value = ''
+  inlineCheckoutLocked.value = false
+  clearTemplateCheckoutAttempt(auth.user.id, Number(props.template.id))
 }
 
 function schedulePoll(uuid, delay = 4500, context = captureContext()) {
@@ -1039,6 +1089,14 @@ async function refreshAttempt(uuid, context = captureContext()) {
       (purchaseAttempt.value?.uuid && purchaseAttempt.value.uuid !== uuid)
     )
       return
+    await restoreAttemptOfferSelection(
+      {
+        template_price_id: attempt.template_price_id,
+        selected_addon_product_ids: attempt.selected_addon_product_ids || [],
+      },
+      context,
+    )
+    if (!isCurrentContext(context)) return
     if (applyAttempt(attempt, context)) purchaseError.value = ''
   } catch (failure) {
     if (
@@ -1073,9 +1131,23 @@ async function restoreAttempt(context = captureContext()) {
   } catch {
     // Existing checkout components handle storage errors when a payment starts.
   }
-  const recoveredRecord = hostedRecord || yapeRecord
+  const recoveredRecord =
+    hostedRecord ||
+    yapeRecord ||
+    (saved
+      ? {
+          priceId: saved.template_price_id,
+          method: saved.payment_method,
+          selectedAddonProductIds: saved.selected_addon_product_ids || [],
+          uuid: saved.attempt_uuid,
+        }
+      : null)
+  const offerRecord = saved?.attempt_uuid ? saved : recoveredRecord
   if (recoveredRecord) {
-    const provider = recoveredRecord.option?.provider
+    const provider =
+      recoveredRecord.option?.provider ||
+      recoveredRecord.provider ||
+      (['card', 'qr'].includes(recoveredRecord.method) ? 'culqi' : null)
     const method = recoveredRecord.option?.key || recoveredRecord.method
     const optionKey =
       method === 'yape'
@@ -1087,7 +1159,7 @@ async function restoreAttempt(context = captureContext()) {
             : provider === 'culqi'
               ? `culqi-${method}`
               : null
-    const priceId = Number(recoveredRecord.priceId)
+    const priceId = Number(recoveredRecord.priceId ?? recoveredRecord.template_price_id)
     if (Number.isSafeInteger(priceId) && priceId > 0) selectedInlinePriceId.value = priceId
     restoredInlineSelection.value = {
       priceId,
@@ -1096,6 +1168,7 @@ async function restoreAttempt(context = captureContext()) {
     }
     inlineCheckoutLocked.value = Boolean(recoveredRecord.uuid || recoveredRecord.postMayHaveStarted)
   }
+  if (offerRecord) await restoreAttemptOfferSelection(offerRecord, context)
   if (!saved) return
   if (!isCurrentContext(context)) return
   activePurchasePriceId.value = Number(saved.template_price_id) || null
@@ -1131,6 +1204,10 @@ async function restoreAttempt(context = captureContext()) {
     if (result?.found === false) {
       purchaseAttempt.value = null
       purchaseState.value = 'idle'
+      inlineAttemptMayExist.value = false
+      inlineCheckoutLocked.value = false
+      activeIdempotencyKey = null
+      clearTemplateCheckoutAttempt(context.userId, context.templateId)
     }
   } catch {
     // Retain the original key when the status lookup fails.
@@ -1139,6 +1216,37 @@ async function restoreAttempt(context = captureContext()) {
 
 function signInForPurchase() {
   router.push({ path: '/login', query: { redirect: returnPath.value } })
+}
+
+async function restoreAttemptOfferSelection(record, context) {
+  const priceId = Number(record?.template_price_id ?? record?.priceId)
+  const price = (props.template.prices || []).find((entry) => Number(entry.id) === priceId)
+  const addonSelection = record?.selected_addon_product_ids ?? record?.selectedAddonProductIds
+  const selectedAddonProductIds = Array.isArray(addonSelection)
+    ? [...new Set(addonSelection.map(Number))].sort((left, right) => left - right)
+    : []
+
+  if (!price || !isCurrentContext(context)) return
+  selectedInlinePriceId.value = priceId
+  selectedAddonsByPrice.value = {
+    ...selectedAddonsByPrice.value,
+    [priceId]: selectedAddonProductIds,
+  }
+
+  try {
+    await refreshPurchaseOffers(
+      context,
+      {
+        currency: String(price.currency).toUpperCase(),
+        templatePriceId: priceId,
+        selectedOfferPriceId: priceId,
+        selectedAddonProductIds,
+      },
+      { preserveConfirmedQuote: true },
+    )
+  } catch {
+    // The saved attempt remains locked if its current quote cannot be refreshed.
+  }
 }
 
 function nextIdempotencyKey(method, offer, context = captureContext()) {
@@ -1992,7 +2100,7 @@ watch(
               </p>
               <Button
                 v-if="purchaseAvailable && !paymentOptionsVisible"
-                :label="t(selectedInlineOption?.selectLabel || 'Continue with Mercado Pago')"
+                :label="t(inlinePurchaseButtonLabel)"
                 icon="pi pi-shopping-cart"
                 :disabled="offersLoading || checkoutBusy"
                 @click="continueToPurchase"
@@ -2226,6 +2334,8 @@ watch(
                     :on-offer-conflict="handleOfferConflict"
                     @starting="inlineCheckoutLocked = true"
                     @lock-change="inlineCheckoutLocked = $event"
+                    @confirmed="confirmTemplatePurchase"
+                    @recovery-resolved="resolveTemplateAttempt"
                   />
                   <MercadoPagoYapeCheckout
                     v-else-if="selectedInlineOption?.kind === 'yape'"
@@ -2243,6 +2353,8 @@ watch(
                     :on-offer-conflict="handleOfferConflict"
                     @selection-locked="inlineCheckoutLocked = true"
                     @selection-unlocked="inlineCheckoutLocked = false"
+                    @confirmed="confirmTemplatePurchase"
+                    @recovery-resolved="resolveTemplateAttempt"
                   />
                   <Button
                     v-else-if="selectedInlineOption?.kind === 'culqi'"

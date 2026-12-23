@@ -203,7 +203,7 @@ for (const change of ['user', 'template']) {
   })
 }
 
-test('reload recovers the saved pending UUID after the active catalog price changes', async () => {
+test('reload recovers the saved pending UUID for the matching active offer', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
@@ -236,6 +236,8 @@ test('reload recovers the saved pending UUID after the active catalog price chan
         amount_minor: 1000,
         currency: 'USD',
         provider: 'paypal',
+        payment_method: 'paypal',
+        selected_addon_product_ids: [],
         approval_url: 'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER1',
       }),
       { headers: { 'Content-Type': 'application/json' } },
@@ -245,7 +247,7 @@ test('reload recovers the saved pending UUID after the active catalog price chan
     mounted = await mountCheckout({
       product: 'template',
       templateId: 7,
-      price: { template_price_id: 10, amount_minor: 2000, currency: 'USD', payment_methods: [] },
+      price: paypalQuote(9),
     })
     for (let turn = 0; turn < 30 && !mounted.nodes().some((n) => n.type === 'a'); turn++)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -590,6 +592,8 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
           amount_minor: 1000,
           currency: 'USD',
           provider: 'paypal',
+          payment_method: 'paypal',
+          selected_addon_product_ids: [],
           preference_retry_available: true,
         }),
         { headers: { 'Content-Type': 'application/json' } },
@@ -610,6 +614,8 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
           amount_minor: 1000,
           currency: 'USD',
           provider: 'paypal',
+          payment_method: 'paypal',
+          selected_addon_product_ids: [],
           preference_retry_available: false,
         }),
         { headers: { 'Content-Type': 'application/json' } },
@@ -621,7 +627,7 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
     mounted = await mountCheckout({
       product: 'template',
       templateId: 7,
-      price: { template_price_id: 10, payment_methods: [] },
+      price: paypalQuote(9),
     })
     for (
       let turn = 0;
@@ -654,7 +660,7 @@ test('status check stays GET-only and a safe hosted checkout retry reuses the sa
   }
 })
 
-test('an active Mercado Pago add-on attempt shows one continuation and cannot start another attempt', async () => {
+test('a fresh Mercado Pago add-on starts with pay and its active attempt shows one continuation', async () => {
   const originals = {
     fetch: globalThis.fetch,
     document: globalThis.document,
@@ -738,9 +744,7 @@ test('an active Mercado Pago add-on attempt shows one continuation and cannot st
     const startButton = mounted
       .nodes()
       .find((node) =>
-        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
-          node.props?.['data-label'] || '',
-        ),
+        /Pagar con Mercado Pago|Pay with Mercado Pago/.test(node.props?.['data-label'] || ''),
       )
     assert.ok(startButton, 'the initial checkout action is available before an attempt exists')
     startButton.props.onClick()
@@ -828,11 +832,14 @@ test('an active normal template purchase shows one Mercado Pago continuation and
         JSON.stringify({
           uuid,
           template_id: 7,
+          template_price_id: 9,
           purchase_kind: 'template',
           status: 'pending',
           amount_minor: 1000,
           currency: 'PEN',
           provider: 'mercadopago',
+          payment_method: 'card',
+          selected_addon_product_ids: [],
           environment: 'test',
           approval_url:
             'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
@@ -846,11 +853,14 @@ test('an active normal template purchase shows one Mercado Pago continuation and
         JSON.stringify({
           uuid,
           template_id: 7,
+          template_price_id: 9,
           purchase_kind: 'template',
           status: 'pending',
           amount_minor: 1000,
           currency: 'PEN',
           provider: 'mercadopago',
+          payment_method: 'card',
+          selected_addon_product_ids: [],
           environment: 'test',
           approval_url:
             'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9',
@@ -880,11 +890,9 @@ test('an active normal template purchase shows one Mercado Pago continuation and
     const startButton = mounted
       .nodes()
       .find((node) =>
-        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
-          node.props?.['data-label'] || '',
-        ),
+        /Pagar con Mercado Pago|Pay with Mercado Pago/.test(node.props?.['data-label'] || ''),
       )
-    assert.ok(startButton, 'the template offer has a checkout action before an attempt exists')
+    assert.ok(startButton, 'a new template payment starts only from the pay action')
     startButton.props.onClick()
     for (
       let turn = 0;
@@ -897,11 +905,20 @@ test('an active normal template purchase shows one Mercado Pago continuation and
     let actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
     assert.equal(
       actions.filter((node) =>
-        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
-          node.props['data-label'] || '',
-        ),
+        /Continuar con el pago|Continue with the payment/.test(node.props['data-label'] || ''),
       ).length,
       1,
+    )
+    const pendingStatus = mounted
+      .nodes()
+      .find((node) => node.type === 'p' && node.props.class === 'hosted-checkout__next-step')
+    assert.equal(
+      pendingStatus?.children
+        .map((node) => node.text || '')
+        .join('')
+        .trim(),
+      'Pago pendiente',
+      'the confirmed Mercado Pago attempt shows its pending state beside continuation',
     )
     const statusButton = actions.find((node) =>
       /Consultar estado del pago|Check payment status/.test(node.props['data-label'] || ''),
@@ -919,9 +936,7 @@ test('an active normal template purchase shows one Mercado Pago continuation and
     actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
     assert.equal(
       actions.filter((node) =>
-        /Continuar con Mercado Pago|Continue with Mercado Pago/.test(
-          node.props['data-label'] || '',
-        ),
+        /Continuar con el pago|Continue with the payment/.test(node.props['data-label'] || ''),
       ).length,
       1,
     )
@@ -932,6 +947,206 @@ test('an active normal template purchase shows one Mercado Pago continuation and
       ).length,
       1,
     )
+  } finally {
+    await mounted?.close()
+    Object.assign(globalThis, originals)
+  }
+})
+
+test('cancellation stays available without an approval URL and clears only the confirmed template attempt', async () => {
+  const originals = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    sessionStorage: globalThis.sessionStorage,
+    window: globalThis.window,
+  }
+  const uuid = '00000000-0000-4000-8000-000000000023'
+  const storageKey = 'manage-template.hosted.1.template.7'
+  const values = new Map([
+    [
+      storageKey,
+      JSON.stringify({
+        priceId: 9,
+        method: 'card',
+        key: 'template-order-cancel-key',
+        uuid,
+        action: 'purchase',
+        purchaseKind: 'template',
+        templateId: 7,
+        option: { key: 'card', provider: 'mercadopago' },
+        postMayHaveStarted: false,
+      }),
+    ],
+  ])
+  const requests = []
+  let approved = false
+  let confirmationCount = 0
+  let mounted
+  globalThis.document = { cookie: 'XSRF-TOKEN=test', documentElement: { lang: 'es' } }
+  globalThis.sessionStorage = {
+    getItem: (name) => values.get(name) || null,
+    setItem: (name, value) => values.set(name, value),
+    removeItem: (name) => values.delete(name),
+  }
+  globalThis.window = {
+    confirm: () => {
+      confirmationCount++
+      return approved
+    },
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url === '/sanctum/csrf-cookie') return new Response(null, { status: 204 })
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}`) {
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          template_price_id: 9,
+          purchase_kind: 'template',
+          idempotency_key: 'template-order-cancel-key',
+          payment_method: 'card',
+          status: 'pending',
+          amount_minor: 1000,
+          currency: 'PEN',
+          provider: 'mercadopago',
+          environment: 'test',
+          can_cancel: true,
+          selected_addon_product_ids: [],
+          approval_url: null,
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    if (url === `/api/v1/account/template-checkout/attempts/${uuid}/cancel`) {
+      assert.equal(options.method, 'POST')
+      assert.equal(options.body, undefined)
+      return new Response(
+        JSON.stringify({
+          uuid,
+          template_id: 7,
+          template_price_id: 9,
+          purchase_kind: 'template',
+          idempotency_key: 'template-order-cancel-key',
+          status: 'cancelled',
+          can_retry: true,
+          terminal_confirmed: true,
+          provider: 'mercadopago',
+          payment_method: 'card',
+          selected_addon_product_ids: [],
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    throw new Error(`Unexpected request ${url}`)
+  }
+
+  try {
+    mounted = await mountCheckout({
+      product: 'template',
+      templateId: 7,
+      purchaseKind: 'template',
+      provider: 'mercadopago',
+      price: {
+        template_price_id: 9,
+        amount_minor: 1000,
+        currency: 'PEN',
+        offer_version: 'a'.repeat(64),
+        payment_methods: [{ key: 'card', provider: 'mercadopago' }],
+      },
+      beforeStart: confirmQuote,
+    })
+    for (
+      let turn = 0;
+      turn < 30 &&
+      !mounted
+        .nodes()
+        .some((node) =>
+          /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+        );
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+    let actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+    const cancelButton = actions.find((node) =>
+      /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+    )
+    assert.ok(cancelButton)
+    assert.equal(
+      actions.some((node) =>
+        /Continuar con el pago|Continue with the payment/.test(node.props?.['data-label'] || ''),
+      ),
+      true,
+      'a backend-confirmed pending attempt stays reusable without an approval URL',
+    )
+    assert.ok(
+      mounted.nodes().some((node) => String(node.text || '').includes('Pago pendiente')),
+      'the backend-confirmed pending status is visible',
+    )
+    const continuation = actions.find((node) =>
+      /Continuar con el pago|Continue with the payment/.test(node.props?.['data-label'] || ''),
+    )
+    continuation.props.onClick()
+    for (
+      let turn = 0;
+      turn < 30 && requests.filter(({ url }) => url.endsWith(`/${uuid}`)).length < 2;
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(
+      requests.filter(
+        ({ url, options }) => url.includes(uuid) && (!options.method || options.method === 'GET'),
+      ).length,
+      2,
+      'continuation recovers the same attempt with GET',
+    )
+    assert.equal(
+      requests.some(({ options }) => options.method === 'POST'),
+      false,
+      'continuing a pending attempt does not create a new attempt',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await nextTick()
+
+    mounted
+      .nodes()
+      .find((node) =>
+        /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+      )
+      .props.onClick()
+    assert.equal(confirmationCount, 1)
+    assert.equal(
+      requests.some(({ url }) => url.endsWith(`/${uuid}/cancel`)),
+      false,
+      'declining confirmation must not send the cancellation request',
+    )
+
+    approved = true
+    cancelButton.props.onClick()
+    for (
+      let turn = 0;
+      turn < 30 && !requests.some(({ url }) => url.endsWith(`/${uuid}/cancel`));
+      turn++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    actions = mounted.nodes().filter((node) => node.type === 'button' || node.type === 'a')
+    assert.equal(confirmationCount, 2)
+    assert.ok(
+      actions.some((node) => node.props['data-label'] === 'Pagar con Mercado Pago'),
+      'a confirmed cancellation returns to the new-payment action',
+    )
+    assert.equal(values.has(storageKey), false)
+    assert.equal(
+      actions.some((node) =>
+        /Cancelar intento de pago|Cancel payment attempt/.test(node.props?.['data-label'] || ''),
+      ),
+      false,
+      'the confirmed cancellation clears the old attempt from checkout state',
+    )
+    assert.equal(requests.filter(({ url }) => url.endsWith(`/${uuid}/cancel`)).length, 1)
   } finally {
     await mounted?.close()
     Object.assign(globalThis, originals)
@@ -979,6 +1194,8 @@ test('reload after an uncertain POST only permits GET status recovery, never ano
         amount_minor: 1000,
         currency: 'USD',
         provider: 'paypal',
+        payment_method: 'paypal',
+        selected_addon_product_ids: [],
         preference_retry_available: false,
       }),
       { headers: { 'Content-Type': 'application/json' } },
@@ -988,7 +1205,7 @@ test('reload after an uncertain POST only permits GET status recovery, never ano
     mounted = await mountCheckout({
       product: 'template',
       templateId: 7,
-      price: { template_price_id: 10, payment_methods: [] },
+      price: paypalQuote(9),
     })
     for (let turn = 0; turn < 30 && !mounted.nodes().some((n) => n.type === 'button'); turn++)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -1052,6 +1269,8 @@ test('a lost order response is recovered by the original key and survives reload
             amount_minor: 1000,
             currency: 'USD',
             provider: 'paypal',
+            payment_method: 'paypal',
+            selected_addon_product_ids: [],
             preference_retry_available: false,
           },
         }),
@@ -1068,6 +1287,8 @@ test('a lost order response is recovered by the original key and survives reload
           amount_minor: 1000,
           currency: 'USD',
           provider: 'paypal',
+          payment_method: 'paypal',
+          selected_addon_product_ids: [],
           preference_retry_available: false,
         }),
         { headers: { 'Content-Type': 'application/json' } },

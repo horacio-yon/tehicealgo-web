@@ -165,8 +165,17 @@ test('individual template checkout uses backend offers and restores an owned att
   assert.match(component, /readTemplateCheckoutAttempt\(context\.userId, context\.templateId\)/)
   assert.match(component, /purchaseAttempt\?\.purchase_confirmed|purchase_confirmed === true/)
   assert.match(component, /\/dashboard\/purchases/)
-  assert.match(component, /attempt\.status === 'expired' && attempt\.terminal_confirmed === true/)
-  assert.match(component, /purchaseState\.value = 'expired'/)
+  assert.match(
+    component,
+    /\['cancelled', 'expired', 'failed'\]\.includes\(attempt\.status\)[\s\S]*?attempt\.can_retry === true/,
+  )
+  assert.match(component, /@recovery-resolved="resolveTemplateAttempt"/)
+  assert.match(
+    component,
+    /purchaseState\.value = attempt\.status === 'cancelled' \? 'idle' : attempt\.status/,
+  )
+  assert.match(component, /provider: attempt\.provider/)
+  assert.match(component, /selected_addon_product_ids: attempt\.selected_addon_product_ids/)
   assert.match(component, /onBeforeUnmount\(/)
   assert.doesNotMatch(component, /sessionStorage.*source_id|safeRecord.*source_id/s)
 })
@@ -826,6 +835,11 @@ test('a stale card offer requires confirmation again and a current QR offer open
       false,
     )
     assert.equal(
+      checkoutRequests.length,
+      0,
+      'loading and calculating the initial offer never creates a payment attempt',
+    )
+    assert.equal(
       allNodes().some(
         (node) =>
           node.props?.class === 'template-offer-addon-price' &&
@@ -867,8 +881,14 @@ test('a stale card offer requires confirmation again and a current QR offer open
       (node) => node.type === 'strong' && node.props.class === 'individual-license-price',
     )
     assert.match(String(totalWithExtra?.text), /12[,.]00/)
+    assert.equal(
+      checkoutRequests.length,
+      0,
+      'changing the selected duration and add-ons only recalculates the offer',
+    )
 
     await selectPaymentMethod('culqi-card')
+    assert.equal(checkoutRequests.length, 0, 'choosing a provider does not create an attempt')
     const cardButton = allNodes().find(
       (node) => node.type === 'button' && node.props['data-icon'] === 'pi pi-credit-card',
     )

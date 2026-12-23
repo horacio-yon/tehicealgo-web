@@ -6,6 +6,7 @@ import {
   hostedStorageKey,
   findTemplateAddonRecovery,
   safeHostedUrl,
+  cancelHostedAttempt,
   hostedAttemptByIdempotencyKey,
   startHostedAttempt,
   captureHostedAttempt,
@@ -293,6 +294,35 @@ test('idempotency-key recovery uses authenticated GET endpoints for passes and o
       ],
     )
     assert.ok(requests.every(({ options }) => (options.method || 'GET') === 'GET'))
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.document = originalDocument
+  }
+})
+
+test('template order cancellation uses the owner-scoped backend route without browser order data', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const requests = []
+  const uuid = '00000000-0000-4000-8000-000000000001'
+  globalThis.document = { cookie: 'XSRF-TOKEN=test' }
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url, options })
+    return new Response(JSON.stringify({ uuid, status: 'cancelled' }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await cancelHostedAttempt('template', uuid)
+    assert.equal(requests[0].url, '/sanctum/csrf-cookie')
+    assert.equal(requests[1].url, `/api/v1/account/template-checkout/attempts/${uuid}/cancel`)
+    assert.equal(requests[1].options.method, 'POST')
+    assert.equal(requests[1].options.body, undefined)
+    assert.throws(() => cancelHostedAttempt('pass', uuid), /template payment attempt UUID/)
+    assert.throws(
+      () => cancelHostedAttempt('template', '../other-user'),
+      /template payment attempt UUID/,
+    )
   } finally {
     globalThis.fetch = originalFetch
     globalThis.document = originalDocument

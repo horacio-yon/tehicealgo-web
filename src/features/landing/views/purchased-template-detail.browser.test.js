@@ -456,6 +456,7 @@ test(
                 provider: 'mercadopago',
                 payment_method: 'card',
                 environment: 'test',
+                selected_addon_product_ids: body.selected_addon_product_ids || [],
                 approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=ORDTSTABCDEFGHIJKLMNOPQRSTUVWXYZ',
                 purchase_confirmed: false,
                 preference_retry_available: false,
@@ -479,6 +480,11 @@ test(
             }
             if (['hosted-state', 'hosted-failure'].includes(scenario)) {
               const body = JSON.parse(options[0]?.body || '{}');
+              window.__attemptStartBodies.push(body);
+              sessionStorage.setItem(
+                'hosted-attempt-addon-ids',
+                JSON.stringify(body.selected_addon_product_ids || []),
+              );
               if (scenario === 'hosted-failure' && window.__checkoutPostCount === 1)
                 return reply({ message: 'The payment service is temporarily unavailable.' }, 503);
               const response = {
@@ -492,6 +498,7 @@ test(
                 provider: 'mercadopago',
                 payment_method: 'card',
                 environment: scenario === 'hosted-state' ? 'live' : 'test',
+                selected_addon_product_ids: body.selected_addon_product_ids || [],
                 approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=' +
                   (scenario === 'hosted-state' ? 'ORD' : 'ORDTST') + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
                 purchase_confirmed: false,
@@ -526,6 +533,9 @@ test(
               provider: 'mercadopago',
               payment_method: 'card',
               environment: scenario === 'hosted-state' ? 'live' : 'test',
+              selected_addon_product_ids: JSON.parse(
+                sessionStorage.getItem('hosted-attempt-addon-ids') || '[]',
+              ),
               approval_url: 'https://www.mercadopago.com.pe/checkout/v1/redirect?order_id=' +
                 (scenario === 'hosted-state' ? 'ORD' : 'ORDTST') + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
               purchase_confirmed: window.__hostedAttemptStatus === 'succeeded',
@@ -1217,7 +1227,7 @@ test(
       assert.ok(initial.bow?.width >= 80 && initial.bow?.width <= 123)
       assert.equal(
         initial.ctaLabel,
-        locale === 'es' ? 'Continuar con Mercado Pago' : 'Continue with Mercado Pago',
+        locale === 'es' ? 'Pagar con Mercado Pago' : 'Pay with Mercado Pago',
       )
       assert.equal(
         initial.redirectNotice,
@@ -1447,7 +1457,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && document.querySelector('.experience-purchase-total')?.textContent.includes('44.00')",
+          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Pago pendiente' && document.querySelector('.experience-purchase-total')?.textContent.includes('44.00')",
         ),
       'one simulated Mercado Pago attempt for the S/44.00 selected quote',
     )
@@ -1488,10 +1498,10 @@ test(
     })()`)
     assert.deepEqual(addonAttemptState.body?.selected_addon_product_ids, [701, 702])
     assert.equal(addonAttemptState.body?.template_price_id, 501)
-    assert.match(addonAttemptState.status, /Tu pago/)
+    assert.equal(addonAttemptState.status, 'Pago pendiente')
     assert.equal(addonAttemptState.statusHasAmount, false)
     assert.equal(addonAttemptState.statusMentionsNextPage, false)
-    assert.equal(addonAttemptState.continuation, 'Continuar con Mercado Pago')
+    assert.equal(addonAttemptState.continuation, 'Continuar con el pago')
     assert.match(addonAttemptState.secondary, /Consultar estado del pago/)
     assert.ok(addonAttemptState.order.every((position) => Number.isFinite(position)))
     assert.ok(
@@ -1536,7 +1546,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago est\\u00e1 preparado' && document.querySelector('.experience-purchase-total')?.textContent.includes('34.00')",
+          "window.__checkoutPostCount === 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Pago pendiente' && document.querySelector('.experience-purchase-total')?.textContent.includes('34.00')",
         ),
       'one mocked prepared payment without the music add-on',
     )
@@ -1554,7 +1564,7 @@ test(
       }
     })()`)
     assert.equal(baseAttemptState.selectedAddons.includes(702), false)
-    assert.equal(baseAttemptState.status, 'Tu pago est\u00e1 preparado')
+    assert.equal(baseAttemptState.status, 'Pago pendiente')
     assert.match(baseAttemptState.total, /34\.00/)
     assert.equal(baseAttemptState.continuationCount, 1)
     assert.ok(baseAttemptState.buttonBottom <= baseAttemptState.viewportHeight)
@@ -1744,6 +1754,7 @@ test(
       ['single', 'USD', ['paypal'], null],
       ['single', 'PEN', [], 'Tarjetas de crédito y débito'],
     ]) {
+      await evaluate('sessionStorage.clear()')
       await send('Page.navigate', {
         url:
           origin +
@@ -1928,7 +1939,7 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && window.__checkoutPostCount === 1",
+            "document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Pago pendiente' && window.__checkoutPostCount === 1",
           ),
         'Mercado Pago attempt state at ' + width,
       )
@@ -1954,7 +1965,7 @@ test(
         activeStatusLayout.scrollWidth <= activeStatusLayout.width + 1,
         'the active payment status wraps inside its card at ' + width + 'px',
       )
-      assert.equal(activeStatusLayout.text, 'Tu pago está preparado')
+      assert.equal(activeStatusLayout.text, 'Pago pendiente')
       assert.ok(activeStatusLayout.statusTop >= activeStatusLayout.actionsBottom)
       assert.ok(activeStatusLayout.fontSize <= 13)
       assert.match(activeStatusLayout.iconClass, /pi-check-circle/)
@@ -2015,7 +2026,7 @@ test(
         await waitFor(
           () =>
             evaluate(
-              "window.__checkoutPostCount === 0 && document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('#individual-license-title')?.getBoundingClientRect().width <= 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Tu pago está preparado' && Boolean(document.querySelector('#individual-license .hosted-checkout__template-continue')) && Boolean(document.querySelector('#individual-license .hosted-checkout__template-actions button'))",
+              "window.__checkoutPostCount === 0 && document.querySelector('#individual-license-title')?.textContent.trim() === 'Completa tu regalo' && document.querySelector('#individual-license-title')?.getBoundingClientRect().width <= 1 && document.querySelector('#individual-license .hosted-checkout__next-step')?.textContent.trim() === 'Pago pendiente' && Boolean(document.querySelector('#individual-license .hosted-checkout__template-continue')) && Boolean(document.querySelector('#individual-license .hosted-checkout__template-actions button'))",
             ),
           'restoring the same active attempt after returning from Mercado Pago',
         )
@@ -2061,30 +2072,20 @@ test(
       await waitFor(
         () =>
           evaluate(
-            "document.querySelector('.hosted-checkout__template-action--confirmed [role=status]')?.textContent.includes('El pago está confirmado')",
+            "document.querySelector('.experience-purchased-card .experience-purchased-copy button')?.textContent.includes('Personalizar mi regalo')",
           ),
-        'confirmed payment state at ' + width,
+        'confirmed purchase and personalization action at ' + width,
       )
       assert.equal(
-        await evaluate(
-          "document.querySelector('#individual-license .hosted-checkout__template-action--attempt') === null",
-        ),
+        await evaluate("document.querySelector('#individual-license .hosted-checkout') === null"),
         true,
-        'the Mercado Pago attempt message is replaced by confirmation in place',
+        'the confirmed purchase replaces checkout with the personalization state',
       )
       assert.equal(
         await evaluate('window.__checkoutPostCount'),
         width === 1280 && theme === 'light' ? 0 : 1,
         'status checks never create another payment attempt at ' + width + 'px',
       )
-      await waitFor(
-        () =>
-          evaluate(
-            "getComputedStyle(document.querySelector('#individual-license .hosted-checkout__template-action--confirmed')).opacity === '1'",
-          ),
-        'purchase state animation at ' + width,
-      )
-
       if (purchaseStateCaptures)
         await captureViewport(
           purchaseStateCaptures,
@@ -2379,13 +2380,38 @@ test(
     )
 
     await send('Page.navigate', {
-      url: origin + '/catalog?template=purchased-gift&scenario=single&guest',
+      url: origin + '/catalog?template=purchased-gift&scenario=hosted-mercadopago&guest',
     })
     await waitFor(
       () => evaluate("!!document.querySelector('.experience-safe-payment')"),
       'guest purchase summary',
     )
     assert.equal(await evaluate("!!document.querySelector('#individual-license')"), false)
+    const guestButtonState = await evaluate(`(() => ({
+      label: document.querySelector('.experience-purchase-callout button')?.textContent.replace(/\\s+/g, ' ').trim(),
+      language: document.documentElement.lang,
+    }))()`)
+    assert.equal(
+      guestButtonState.label,
+      guestButtonState.language.startsWith('es')
+        ? 'Pagar con Mercado Pago'
+        : 'Pay with Mercado Pago',
+    )
+    if (quoteCaptureDir) {
+      for (const [name, width, height, mobile] of [
+        ['desktop', 1280, 900, false],
+        ['mobile', 390, 844, true],
+      ]) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile,
+        })
+        await waitFor(() => evaluate(`window.innerWidth === ${width}`), `${name} guest viewport`)
+        await captureElement('.experience-purchase-callout', `mercadopago-guest-pay-${name}.png`)
+      }
+    }
     await evaluate("document.querySelector('.experience-purchase-callout button').click()")
     await waitFor(
       () =>
@@ -2394,6 +2420,7 @@ test(
         ),
       'sign-in with return path',
     )
+    assert.equal(await evaluate('window.__checkoutPostCount'), 0)
 
     for (const scenario of ['included', 'unavailable', 'error']) {
       await send('Page.navigate', {

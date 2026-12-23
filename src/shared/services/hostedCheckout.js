@@ -177,6 +177,14 @@ export function hostedAttempt(product, uuid) {
   )
 }
 
+export function cancelHostedAttempt(product, uuid) {
+  if (product !== 'template' || !/^[0-9a-f-]{36}$/i.test(uuid))
+    throw new TypeError('A valid template payment attempt UUID is required.')
+  return api(`/api/v1/account/template-checkout/attempts/${encodeURIComponent(uuid)}/cancel`, {
+    method: 'POST',
+  })
+}
+
 export function hostedAttemptByIdempotencyKey(product, templateId, key, context = {}) {
   if (
     !['pass', 'template'].includes(product) ||

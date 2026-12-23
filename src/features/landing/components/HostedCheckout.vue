@@ -23,6 +23,7 @@ import {
   safeHostedUrl,
   startHostedAttempt,
   clearConfirmedHostedAttempt,
+  cancelHostedAttempt,
 } from '@/shared/services/hostedCheckout.js'
 import {
   planCheckoutActionFallbacks,
@@ -82,7 +83,6 @@ function renewalSubscriptionLabel(subscription) {
 const option = computed(
   () => hostedOption(props.price, props.provider) || savedRecord.value?.option || null,
 )
-const paymentMethod = computed(() => hostedOption(props.price, props.provider)?.key || null)
 const templatePurchase = computed(
   () =>
     props.product === 'template' &&
@@ -98,18 +98,49 @@ const musicAddonQuoteUnavailable = computed(
 const approvalUrl = computed(() =>
   safeHostedUrl(attempt.value?.approval_url, attempt.value?.provider, attempt.value?.environment),
 )
+const canCancelAttempt = computed(
+  () =>
+    props.product === 'template' &&
+    attempt.value?.provider === 'mercadopago' &&
+    attempt.value?.can_cancel === true,
+)
+const mercadoPagoTemplateAttempt = computed(
+  () => templatePurchase.value && attempt.value?.provider === 'mercadopago',
+)
+const canContinueTemplateAttempt = computed(() => {
+  if (!mercadoPagoTemplateAttempt.value) {
+    return Boolean(approvalUrl.value) || attempt.value?.status === 'pending'
+  }
+
+  return (
+    attempt.value?.status === 'pending' &&
+    attempt.value?.reconciliation_pending !== true &&
+    attempt.value?.gateway_outcome_uncertain !== true &&
+    attempt.value?.gateway_post_in_progress !== true
+  )
+})
 const applicationReviewRequired = computed(
   () =>
     props.product === 'pass' &&
     attempt.value?.status === 'succeeded' &&
     attempt.value?.application_status === 'review_required',
 )
-const label = computed(() =>
-  (attempt.value?.provider || savedRecord.value?.option?.provider || option.value?.provider) ===
-  'mercadopago'
-    ? 'Continue with Mercado Pago'
-    : 'Continue with PayPal',
-)
+const label = computed(() => {
+  const provider = attempt.value?.provider || option.value?.provider || props.provider
+  if (templatePurchase.value) {
+    return attempt.value?.uuid
+      ? 'Continue with the payment'
+      : storageProvider.value === 'mercadopago'
+        ? 'Pay with Mercado Pago'
+        : 'Continue with PayPal'
+  }
+
+  if (props.product === 'template' && !attempt.value?.uuid && provider === 'mercadopago') {
+    return 'Pay with Mercado Pago'
+  }
+
+  return provider === 'mercadopago' ? 'Continue with Mercado Pago' : 'Continue with PayPal'
+})
 const buttonLabel = computed(() => {
   if (props.product === 'pass') {
     const planName = formatPlanDisplayName(props.planName || props.planKey, locale.value)
@@ -144,11 +175,23 @@ const confirmedMessage = computed(() => {
 })
 const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
 const storageProvider = computed(
-  () => props.provider || hostedOption(props.price)?.provider || 'default',
+  () =>
+    props.provider ||
+    hostedOption(props.price)?.provider ||
+    savedRecord.value?.option?.provider ||
+    attempt.value?.provider ||
+    'default',
+)
+const paymentMethod = computed(
+  () =>
+    hostedOption(props.price, props.provider)?.key ||
+    savedRecord.value?.method ||
+    attempt.value?.payment_method ||
+    null,
 )
 const context = computed(
   () =>
-    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.planKey || ''}:${priceId.value}:${props.action}:${storageProvider.value}:${paymentMethod.value || ''}`,
+    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.planKey || ''}:${priceId.value}:${props.action}:${props.provider || hostedOption(props.price)?.provider || 'default'}:${hostedOption(props.price, props.provider)?.key || ''}`,
 )
 const storageKey = computed(() =>
   hostedStorageKey(
@@ -174,6 +217,8 @@ const storageScopePrefix = computed(() =>
 )
 let generation = 0
 let disposed = false
+let reconciliationTimer = null
+let reconciliationPolls = 0
 const recoveryPending = computed(
   () => savedRecord.value?.postMayHaveStarted === true && !attempt.value?.uuid,
 )
@@ -220,6 +265,16 @@ function recoveredRecord(record, value) {
 }
 
 function recordMatchesCard(record) {
+  if (templatePurchase.value) {
+    return (
+      (record.purchaseKind == null || record.purchaseKind === 'template') &&
+      (!record.option?.provider || record.option.provider === storageProvider.value) &&
+      (!record.method || record.method === paymentMethod.value) &&
+      Number(record.priceId) === priceId.value &&
+      JSON.stringify(record.selectedAddonProductIds || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
+    )
+  }
   if (templateAddonPurchase.value) {
     const hasUncertainAttempt = Boolean(record.uuid || record.postMayHaveStarted)
 
@@ -248,6 +303,17 @@ function recordMatchesCard(record) {
 }
 
 function attemptMatchesCard(value) {
+  if (templatePurchase.value) {
+    return (
+      Number(value?.template_id) === Number(props.templateId) &&
+      (value.purchase_kind || 'template') === 'template' &&
+      value.provider === storageProvider.value &&
+      value.payment_method === paymentMethod.value &&
+      Number(value.template_price_id) === priceId.value &&
+      JSON.stringify(value.selected_addon_product_ids || []) ===
+        JSON.stringify(props.price.selected_addon_product_ids || [])
+    )
+  }
   if (templateAddonPurchase.value) {
     return (
       value?.purchase_kind === 'addon' &&
@@ -342,15 +408,19 @@ function moveToEffectivePlanStorageKey(record, currentKey) {
 
 function clearResolvedRecovery(value, keyName) {
   const resolved =
-    confirmed(value) || (value?.status === 'failed' && value?.terminal_confirmed === true)
+    confirmed(value) ||
+    (['cancelled', 'failed', 'expired'].includes(value?.status) &&
+      value?.terminal_confirmed === true &&
+      value?.can_retry === true)
   if (!resolved || value?.requires_reconciliation === true) return false
 
+  clearReconciliation()
   if (keyName) sessionStorage.removeItem(keyName)
   savedRecord.value = null
   conflictingAttempt.value = null
   activeStorageKey.value = null
   recoveryConflict.value = false
-  if (props.product === 'pass') emit('recovery-resolved', value)
+  if (props.product === 'pass' || props.product === 'template') emit('recovery-resolved', value)
   return true
 }
 
@@ -374,9 +444,43 @@ function acceptAttempt(value, record, keyName) {
   sessionStorage.setItem(keyName, JSON.stringify(recovered))
   savedRecord.value = recovered
   attempt.value = value
+  if (
+    ['cancelled', 'failed', 'expired'].includes(value.status) &&
+    value.can_retry === true &&
+    value.terminal_confirmed === true
+  ) {
+    clearReconciliation()
+    sessionStorage.removeItem(keyName)
+    attempt.value = null
+    savedRecord.value = null
+    conflictingAttempt.value = null
+    activeStorageKey.value = null
+    manualReviewBlocked.value = false
+    recoveryConflict.value = false
+    emit('recovery-resolved', value)
+    return true
+  }
   clearConfirmedHostedAttempt(auth.user.id, props.product, value, keyName)
-  if (templateAddonPurchase.value && confirmed(value)) emit('confirmed', value)
+  if (['initiating', 'pending'].includes(value.status) || value.reconciliation_pending === true)
+    scheduleReconciliation()
+  else clearReconciliation()
+  if (props.product === 'template' && confirmed(value)) emit('confirmed', value)
   return true
+}
+
+function clearReconciliation() {
+  if (reconciliationTimer) clearTimeout(reconciliationTimer)
+  reconciliationTimer = null
+  reconciliationPolls = 0
+}
+
+function scheduleReconciliation() {
+  clearTimeout(reconciliationTimer)
+  if (reconciliationPolls >= 10 || !attempt.value?.uuid || disposed) return
+  reconciliationTimer = setTimeout(() => {
+    reconciliationPolls++
+    void check()
+  }, 4000)
 }
 
 function confirmed(value) {
@@ -435,8 +539,43 @@ async function check() {
       }
     }
   } catch (failure) {
-    if (!disposed && generation === current && originalContext === context.value)
+    if (!disposed && generation === current && originalContext === context.value) {
       error.value = recoveryConflict.value ? '' : failure.message
+      if (
+        attempt.value?.uuid &&
+        (['initiating', 'pending'].includes(attempt.value.status) ||
+          attempt.value.reconciliation_pending === true)
+      ) {
+        scheduleReconciliation()
+      }
+    }
+  } finally {
+    if (!disposed && generation === current && originalContext === context.value) busy.value = false
+  }
+}
+
+async function cancelAttempt() {
+  if (!canCancelAttempt.value || busy.value || !attempt.value?.uuid) return
+  if (!window.confirm(t('Cancel this payment attempt?'))) return
+
+  const current = generation
+  const originalContext = context.value
+  const keyName = activeStorageKey.value || storageKey.value
+  const record = savedRecord.value
+  busy.value = true
+  error.value = ''
+  try {
+    const value = await cancelHostedAttempt('template', attempt.value.uuid)
+    if (disposed || generation !== current || originalContext !== context.value) return
+    acceptAttempt(value, record, keyName)
+  } catch (failure) {
+    if (!disposed && generation === current && originalContext === context.value) {
+      error.value = failure.message
+      if (attempt.value?.uuid) {
+        attempt.value = { ...attempt.value, can_cancel: false, reconciliation_pending: true }
+      }
+      scheduleReconciliation()
+    }
   } finally {
     if (!disposed && generation === current && originalContext === context.value) busy.value = false
   }
@@ -745,9 +884,14 @@ watch(
       }
       activeStorageKey.value = keyName
       if (saved && !recordMatchesCard(saved)) {
-        markRecoveryConflict(null, saved, keyName)
-        if (saved.uuid || saved.postMayHaveStarted) void check()
-        return
+        if (!saved.uuid && saved.postMayHaveStarted !== true) {
+          sessionStorage.removeItem(keyName)
+          saved = null
+        } else {
+          markRecoveryConflict(null, saved, keyName)
+          void check()
+          return
+        }
       }
       if (saved) savedRecord.value = saved
       if (saved?.uuid) {
@@ -763,6 +907,7 @@ watch(
 onBeforeUnmount(() => {
   disposed = true
   generation++
+  clearReconciliation()
 })
 </script>
 
@@ -828,16 +973,56 @@ onBeforeUnmount(() => {
         }}</RouterLink
       >
       <template v-else-if="attempt?.uuid">
-        <Message v-if="!approvalUrl" severity="info" :closable="false" role="status">
+        <Message
+          v-if="
+            applicationReviewRequired ||
+            (templatePurchase && (attempt.manual_review_required || attempt.status === 'review'))
+          "
+          severity="warn"
+          :closable="false"
+          role="status"
+        >
           {{
             t(
-              attempt.manual_review_required || attempt.status === 'review'
-                ? attempt.application_status === 'review_required'
-                  ? 'payment.applicationReviewConfirmed'
-                  : 'This payment needs manual review before access can be granted.'
-                : attempt.preference_retry_available === true
-                  ? 'The payment page was not created. You can safely retry the same attempt.'
-                  : 'Payment is pending confirmation from the provider.',
+              attempt.application_status === 'review_required'
+                ? 'payment.applicationReviewConfirmed'
+                : 'This payment needs manual review before access can be granted.',
+            )
+          }}
+        </Message>
+        <Message
+          v-else-if="
+            templatePurchase &&
+            (attempt.status === 'initiating' || attempt.gateway_post_in_progress === true)
+          "
+          severity="info"
+          :closable="false"
+          role="status"
+        >
+          {{ t('Payment is processing.') }}
+        </Message>
+        <Message
+          v-else-if="templatePurchase && attempt.reconciliation_pending === true"
+          severity="warn"
+          :closable="false"
+          role="status"
+        >
+          {{ t('Payment status is being verified.') }}
+        </Message>
+        <Message
+          v-else-if="templatePurchase && attempt.status === 'pending' && !approvalUrl"
+          severity="info"
+          :closable="false"
+          role="status"
+        >
+          {{ t('Payment pending') }}
+        </Message>
+        <Message v-else-if="!approvalUrl" severity="info" :closable="false" role="status">
+          {{
+            t(
+              attempt.preference_retry_available === true
+                ? 'The payment page was not created. You can safely retry the same attempt.'
+                : 'Payment is pending confirmation from the provider.',
             )
           }}
           <strong
@@ -848,16 +1033,29 @@ onBeforeUnmount(() => {
           </strong>
         </Message>
         <div
-          v-if="templatePurchase && approvalUrl"
+          v-if="product === 'template' && (canContinueTemplateAttempt || canCancelAttempt)"
           class="hosted-checkout__template-actions hosted-checkout__template-actions--continue"
         >
           <Button
-            as="a"
-            :href="approvalUrl"
+            v-if="canContinueTemplateAttempt"
+            v-bind="approvalUrl ? { as: 'a', href: approvalUrl } : {}"
             :label="buttonLabel"
             icon="pi pi-arrow-up-right"
             icon-pos="right"
             class="hosted-checkout__template-continue"
+            :loading="!approvalUrl && busy"
+            :disabled="!approvalUrl && busy"
+            @click="approvalUrl ? undefined : check()"
+          />
+          <Button
+            v-if="canCancelAttempt"
+            :label="t('Cancel payment attempt')"
+            severity="secondary"
+            text
+            :loading="busy"
+            :disabled="busy"
+            class="hosted-checkout__template-cancel"
+            @click="cancelAttempt"
           />
         </div>
         <div
@@ -866,15 +1064,6 @@ onBeforeUnmount(() => {
             templatePurchase ? 'hosted-checkout__template-actions' : 'hosted-checkout__action-group'
           "
         >
-          <Button
-            v-if="approvalUrl && !templatePurchase"
-            as="a"
-            :href="approvalUrl"
-            :label="buttonLabel"
-            icon="pi pi-arrow-up-right"
-            icon-pos="right"
-            class="hosted-checkout__continue"
-          />
           <Button
             :label="t('Check payment status')"
             :text="!!approvalUrl || templatePurchase"
@@ -889,9 +1078,17 @@ onBeforeUnmount(() => {
             @click="retryHostedStart"
           />
         </div>
-        <p v-if="approvalUrl" class="hosted-checkout__next-step" role="status">
+        <p
+          v-if="
+            approvalUrl &&
+            (!mercadoPagoTemplateAttempt ||
+              (attempt.status === 'pending' && attempt.reconciliation_pending !== true))
+          "
+          class="hosted-checkout__next-step"
+          role="status"
+        >
           <i class="pi pi-check-circle" aria-hidden="true"></i>
-          {{ t('Payment is ready') }}
+          {{ t(mercadoPagoTemplateAttempt ? 'Payment pending' : 'Payment is ready') }}
         </p>
         <p v-if="templatePurchase && approvalUrl" class="purchase-redirect-notice">
           {{
@@ -1037,9 +1234,18 @@ onBeforeUnmount(() => {
 }
 .hosted-checkout__template-actions--continue > .hosted-checkout__template-continue,
 .hosted-checkout__template-action--ready > .p-button {
-  width: 100%;
   min-height: 50px;
   justify-content: center;
+}
+.hosted-checkout__template-actions--continue > .hosted-checkout__template-continue {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.hosted-checkout__template-actions--continue > .hosted-checkout__template-cancel {
+  flex: 0 0 auto;
+  min-height: 50px;
+  width: auto;
 }
 .hosted-checkout__template-action--payment-ready > .hosted-checkout__next-step {
   flex: 0 1 auto;
@@ -1072,6 +1278,15 @@ onBeforeUnmount(() => {
 .hosted-checkout__template-continue {
   min-height: 50px;
   white-space: normal;
+}
+@media (max-width: 30rem) {
+  .hosted-checkout__template-actions--continue {
+    flex-direction: column;
+  }
+  .hosted-checkout__template-actions--continue > .hosted-checkout__template-continue,
+  .hosted-checkout__template-actions--continue > .hosted-checkout__template-cancel {
+    width: 100%;
+  }
 }
 .hosted-checkout__template-link {
   color: var(--public-accent);
