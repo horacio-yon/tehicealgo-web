@@ -522,5 +522,104 @@ test(
         2,
       ),
     )
+
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 960,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    const beforeHome = mediaRequests.length
+    await send('Page.navigate', { url: origin + '/' })
+    await waitFor(
+      () => evaluate("document.querySelectorAll('.gift-cover-card').length === 4"),
+      'home collection',
+    )
+    await evaluate(
+      `document.querySelector('#collection').scrollIntoView({block:'center', behavior:'instant'})`,
+    )
+    await delay(350)
+    assert.equal(mediaRequests.length, beforeHome)
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('.gift-cover-card .public-template-artwork-preview-toggle').length",
+      ),
+      0,
+    )
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+    })
+    const homePlaying = () =>
+      evaluate(
+        `Array.from(document.querySelectorAll('.gift-cover-card video')).filter(video => !video.paused && video.classList.contains('is-visible')).map(video => Number(video.closest('li').dataset.coverIndex))`,
+      )
+    const moveToHome = async (index) => {
+      const point = await evaluate(`(() => {
+        const card = document.querySelector('[data-cover-index="${index}"]');
+        const box = card.querySelector('.public-template-artwork').getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        for (let x = box.right - 8; x > box.left; x -= 8) {
+          if (document.elementFromPoint(x, y)?.closest('.gift-cover-card') === card) return { x, y };
+        }
+        return null;
+      })()`)
+      assert.ok(point, 'card has an exposed hover area')
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    }
+    await moveToHome(0)
+    await waitFor(async () => (await homePlaying()).join() === '0', 'home hover plays first video')
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.gift-cover-card video.is-visible').muted && !document.querySelector('.gift-cover-card video.is-visible').controls",
+      ),
+      true,
+    )
+    await moveToHome(1)
+    await waitFor(async () => (await homePlaying()).join() === '1', 'only hovered neighbor plays')
+    assert.equal(
+      await evaluate('document.querySelector(\'[data-cover-index="0"] video\').paused'),
+      true,
+    )
+    await moveTo('.public-header')
+    await waitFor(async () => (await homePlaying()).length === 0, 'home video stops on leave')
+    assert.equal(
+      await evaluate(
+        "Array.from(document.querySelectorAll('.gift-cover-card video')).every(video => video.paused && !video.classList.contains('is-visible'))",
+      ),
+      true,
+    )
+    const captureHome = async (filename) => {
+      const { data } = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(outputDirectory, filename), Buffer.from(data, 'base64'))
+    }
+    await captureHome('home-collection-cover-desktop.png')
+    await moveToHome(0)
+    await waitFor(async () => (await homePlaying()).join() === '0', 'home hover resumes')
+    await captureHome('home-collection-hover-desktop.png')
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    await send('Page.navigate', { url: origin + '/?mobile-preview=1' })
+    await waitFor(
+      () => evaluate("document.querySelectorAll('.gift-cover-card').length === 4"),
+      'mobile home collection',
+    )
+    await evaluate(
+      `document.querySelector('#collection').scrollIntoView({block:'center', behavior:'instant'})`,
+    )
+    await delay(350)
+    const beforeMobileHover = mediaRequests.length
+    await moveToHome(0)
+    await delay(400)
+    assert.equal(mediaRequests.length, beforeMobileHover)
+    assert.deepEqual(await homePlaying(), [])
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
+    await captureHome('home-collection-cover-mobile.png')
   },
 )

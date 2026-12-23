@@ -57,7 +57,7 @@ let backgroundWasAlreadyInert = false
 let previewEnvironmentActive = false
 const canPreview = computed(
   () =>
-    props.variant === 'catalog' &&
+    ['catalog', 'home'].includes(props.variant) &&
     typeof props.template.preview_video_url === 'string' &&
     Boolean(props.template.preview_video_url.trim()),
 )
@@ -711,8 +711,8 @@ async function restoreFocus() {
     :class="['public-template-artwork', `public-template-artwork--${variant}`]"
     :tabindex="variant === 'detail' ? -1 : undefined"
     :aria-busy="busy"
-    @pointerenter="handlePointerEnter"
-    @pointerleave="handlePointerLeave"
+    @pointerenter="variant !== 'home' && handlePointerEnter($event)"
+    @pointerleave="variant !== 'home' && handlePointerLeave()"
   >
     <button
       v-if="variant === 'detail' && activeSource && !detailVideoVisible"
@@ -810,7 +810,7 @@ async function restoreFocus() {
       <i class="pi" :class="detailPlaying ? 'pi-pause' : 'pi-play'" aria-hidden="true"></i>
     </button>
     <button
-      v-if="canPreview && !previewFailed"
+      v-if="variant === 'catalog' && canPreview && !previewFailed"
       class="public-template-artwork-preview-toggle"
       type="button"
       :aria-label="t(previewActive ? 'Stop preview' : 'Play preview')"

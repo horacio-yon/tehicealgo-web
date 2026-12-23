@@ -15,6 +15,7 @@ const { t, locale } = useLocale()
 const { t: localize } = useI18n({ useScope: 'global' })
 const group = ref(null)
 const stage = ref(null)
+const hoveredCard = ref(null)
 const count = computed(() => props.templates.length)
 const {
   active,
@@ -27,6 +28,13 @@ const {
   select,
   stepBy,
 } = useCollectionCoverflow(stage, group, () => count.value)
+
+function updateCardHover(event, id) {
+  hoveredCard.value =
+    !dragging.value && event.buttons === 0 && ['mouse', 'pen'].includes(event.pointerType)
+      ? id
+      : null
+}
 
 function description(item) {
   const copy = item.description?.trim()
@@ -72,6 +80,11 @@ function price(item) {
         :class="{ 'is-current': index === active }"
         :data-cover-index="index"
         :aria-hidden="index !== active ? 'true' : undefined"
+        @pointerenter="updateCardHover($event, item.id)"
+        @pointermove="updateCardHover($event, item.id)"
+        @pointerleave="hoveredCard = null"
+        @pointerdown="hoveredCard = null"
+        @pointercancel="hoveredCard = null"
       >
         <RouterLink
           v-if="index === active"
@@ -82,7 +95,11 @@ function price(item) {
           :aria-describedby="`collection-description-${item.id} collection-price-${item.id}`"
           @click="catalogService.rememberCard(item)"
         />
-        <PublicTemplateArtwork :template="item" variant="home" />
+        <PublicTemplateArtwork
+          :template="item"
+          variant="home"
+          :hover-intent="hoveredCard === item.id && !dragging"
+        />
         <div class="gift-product-info">
           <span v-if="item.category?.public_name" class="gift-product-category">
             {{ item.category.public_name }}
