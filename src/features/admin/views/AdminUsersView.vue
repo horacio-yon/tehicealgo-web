@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
@@ -66,6 +66,102 @@ const canSubmitGrant = computed(
 )
 let usersRequest = 0
 let projectsRequest = 0
+const publicationClock = ref(performance.now())
+let projectsReceivedAt = performance.now()
+let publicationTimer
+const expiryRefreshAttempts = ref(new Map())
+const expiryRefreshExhausted = computed(() =>
+  projects.value.some(
+    (project) =>
+      publicationStatus(project.publication) === 'verifying' &&
+      (expiryRefreshAttempts.value.get(`${project.id}:${project.publication.effective_expires_at}`)
+        ?.count || 0) >= 3,
+  ),
+)
+
+function stopPublicationClock() {
+  clearInterval(publicationTimer)
+  publicationTimer = undefined
+}
+
+function remainingSeconds(publication) {
+  if (!publication?.effective_expires_at) return null
+  const elapsed = publicationClock.value - projectsReceivedAt
+  const now = Date.parse(publication.server_now) + elapsed
+  return Math.max(0, Math.ceil((Date.parse(publication.effective_expires_at) - now) / 1000))
+}
+
+function remainingTime(publication) {
+  const seconds = remainingSeconds(publication)
+  if (seconds === null) return ''
+  return t('Publication countdown', {
+    days: Math.floor(seconds / 86400),
+    hours: Math.floor((seconds % 86400) / 3600),
+    minutes: Math.floor((seconds % 3600) / 60),
+    seconds: seconds % 60,
+  })
+}
+
+function publicationStatus(publication) {
+  if (publication?.status === 'live' && remainingSeconds(publication) === 0) return 'verifying'
+  return publication?.status || 'never'
+}
+
+function publicationDate(publication) {
+  return new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: publication.timezone,
+  }).format(new Date(publication.effective_expires_at))
+}
+
+function tickPublications() {
+  publicationClock.value = performance.now()
+  if (loadingProjects.value) return
+  let refresh = false
+  for (const project of projects.value) {
+    const publication = project.publication
+    const key = `${project.id}:${publication?.effective_expires_at}`
+    const attempt = expiryRefreshAttempts.value.get(key) || { count: 0, nextAt: 0 }
+    if (
+      publication?.status === 'live' &&
+      remainingSeconds(publication) === 0 &&
+      attempt.count < 3 &&
+      publicationClock.value >= attempt.nextAt
+    ) {
+      expiryRefreshAttempts.value.set(key, {
+        count: attempt.count + 1,
+        nextAt: publicationClock.value + 5000 * 2 ** attempt.count,
+      })
+      refresh = true
+    }
+  }
+  if (refresh && !loadingProjects.value) loadProjects()
+}
+
+async function copyPublication(url) {
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ severity: 'success', summary: t('Link copied'), life: 3000 })
+  } catch {
+    toast.add({ severity: 'error', summary: t('Could not copy link'), life: 4000 })
+  }
+}
+
+watch(
+  projectsVisible,
+  (visible) => {
+    if (!visible) {
+      stopPublicationClock()
+      projectsRequest++
+    }
+  },
+  { flush: 'sync' },
+)
 let grantsRequest = 0
 let grantTemplatesRequest = 0
 
@@ -141,7 +237,7 @@ function syncUsersTableViewport() {
 }
 
 async function loadProjects(page = projectPage.value) {
-  if (!selectedUser.value) return
+  if (!selectedUser.value || !projectsVisible.value) return
 
   const userId = selectedUser.value.id
   const currentRequest = ++projectsRequest
@@ -157,8 +253,12 @@ async function loadProjects(page = projectPage.value) {
 
     if (currentRequest !== projectsRequest || selectedUser.value?.id !== userId) return
 
+    projectsReceivedAt = performance.now()
+    publicationClock.value = projectsReceivedAt
     projects.value = response.data
     projectTotal.value = response.meta.total
+    stopPublicationClock()
+    if (projectsVisible.value) publicationTimer = setInterval(tickPublications, 1000)
   } catch (failure) {
     if (currentRequest === projectsRequest) projectError.value = failure.message
   } finally {
@@ -167,6 +267,8 @@ async function loadProjects(page = projectPage.value) {
 }
 
 function showProjects(user) {
+  stopPublicationClock()
+  expiryRefreshAttempts.value.clear()
   selectedUser.value = user
   projects.value = []
   projectTotal.value = 0
@@ -381,6 +483,7 @@ onMounted(() => {
   loadUsers()
 })
 onUnmounted(() => {
+  stopPublicationClock()
   window.removeEventListener('resize', syncUsersTableViewport)
   usersRequest++
   projectsRequest++
@@ -561,6 +664,23 @@ onUnmounted(() => {
             size="small"
             severity="danger"
             text
+            :disabled="loadingProjects"
+            @click="loadProjects()"
+          />
+        </div>
+      </Message>
+
+      <Message v-if="expiryRefreshExhausted" severity="warn" :closable="false">
+        <div class="error-retry">
+          <span>{{
+            t('Automatic status checks are exhausted. Confirm the publication status manually.')
+          }}</span>
+          <Button
+            :label="t('Check publication status')"
+            size="small"
+            outlined
+            :loading="loadingProjects"
+            :disabled="loadingProjects"
             @click="loadProjects()"
           />
         </div>
@@ -568,6 +688,7 @@ onUnmounted(() => {
 
       <DataTable
         :value="projects"
+        class="admin-projects-table"
         data-key="id"
         lazy
         paginator
@@ -610,16 +731,67 @@ onUnmounted(() => {
         </Column>
         <Column :header="t('Status')">
           <template #body="{ data }">
-            <div class="user-role-list">
+            <div class="admin-publication-details">
               <Tag v-if="data.is_admin_test" :value="t('Test project')" severity="info" />
               <Tag
-                :value="data.publication?.active ? t('Published') : t('Not published')"
-                :severity="data.publication?.active ? 'success' : 'secondary'"
+                :value="t('adminPublication.' + publicationStatus(data.publication))"
+                :severity="
+                  { live: 'success', expired: 'warn', blocked: 'danger' }[
+                    publicationStatus(data.publication)
+                  ] || 'secondary'
+                "
               />
+              <template v-if="data.publication">
+                <span class="publication-quota">
+                  {{
+                    t(data.publication.quota_exempt ? 'Exempt from plan quota' : 'Uses plan quota')
+                  }}
+                  <small
+                    v-if="!data.publication.quota_exempt && !data.publication.consumes_plan_quota"
+                  >
+                    — {{ t('Not occupying a slot currently') }}
+                  </small>
+                </span>
+                <a
+                  :href="data.publication.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="publication-url"
+                  >{{ data.publication.url }}</a
+                >
+                <div class="user-actions">
+                  <Button
+                    as="a"
+                    :href="data.publication.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :label="t('Open')"
+                    icon="pi pi-external-link"
+                    size="small"
+                    outlined
+                  />
+                  <Button
+                    :label="t('Copy')"
+                    icon="pi pi-copy"
+                    size="small"
+                    outlined
+                    @click="copyPublication(data.publication.url)"
+                  />
+                </div>
+                <strong v-if="data.publication.permanent">{{ t('Permanent publication') }}</strong>
+                <span v-if="data.publication.effective_expires_at">
+                  <span v-if="publicationStatus(data.publication) === 'live'"
+                    >{{ t('Time remaining') }}: {{ remainingTime(data.publication) }}<br
+                  /></span>
+                  {{ t('Expires') }}: {{ publicationDate(data.publication) }} ({{
+                    data.publication.timezone
+                  }})
+                </span>
+              </template>
             </div>
           </template>
         </Column>
-        <Column :header="t('Actions')" align-frozen="right" frozen>
+        <Column :header="t('Actions')" align-frozen="right" :frozen="!compactUsersTable">
           <template #body="{ data }">
             <Button
               icon="pi pi-trash"
@@ -825,6 +997,45 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.admin-publication-details {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 240px;
+  max-width: 380px;
+  white-space: normal;
+}
+
+.admin-publication-details > .p-tag {
+  justify-self: start;
+}
+
+.publication-url {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .admin-projects-table :deep(table) {
+    min-width: 0 !important;
+  }
+  .admin-projects-table :deep(thead) {
+    display: none;
+  }
+  .admin-projects-table :deep(tr) {
+    display: grid;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--p-content-border-color);
+  }
+  .admin-projects-table :deep(td) {
+    display: block;
+    border: 0;
+    padding: 0.5rem;
+  }
+  .admin-publication-details {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .admin-email-verification {
   display: flex;
   align-items: flex-start;

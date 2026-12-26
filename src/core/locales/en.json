@@ -2234,5 +2234,22 @@
   "Use a template image or upload PNG, JPEG or WebP under 5 MiB.": "Use a template image or upload PNG, JPEG or WebP under 5 MiB.",
   "notifications.projectExpiryTitle": "Publication expires soon: {product}",
   "notifications.projectExpiryBody": "Expires {date} UTC. Open the editor to extend it.",
-  "gift.detail.freeAssurance": "No card or payment required"
+  "gift.detail.freeAssurance": "No card or payment required",
+  "adminPublication.live": "Live",
+  "adminPublication.expired": "Expired",
+  "adminPublication.unpublished": "Unpublished",
+  "adminPublication.blocked": "Blocked",
+  "adminPublication.never": "Not published",
+  "Publication countdown": "{days} days, {hours} hours, {minutes} minutes and {seconds} seconds",
+  "Time remaining": "Time remaining",
+  "Could not copy link": "Could not copy link",
+  "Open": "Open",
+  "Copy": "Copy",
+  "Link copied": "Link copied",
+  "adminPublication.verifying": "Verifying status",
+  "Exempt from plan quota": "Exempt from plan quota",
+  "Uses plan quota": "Uses plan quota",
+  "Not occupying a slot currently": "Not occupying a slot currently",
+  "Automatic status checks are exhausted. Confirm the publication status manually.": "Automatic status checks are exhausted. Confirm the publication status manually.",
+  "Check publication status": "Check publication status"
 }

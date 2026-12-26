@@ -2234,5 +2234,22 @@
   "Use a template image or upload PNG, JPEG or WebP under 5 MiB.": "Usa una imagen de la plantilla o sube un PNG, JPEG o WebP de menos de 5 MiB.",
   "notifications.projectExpiryTitle": "La publicación está por vencer: {product}",
   "notifications.projectExpiryBody": "Vence el {date} UTC. Abre el editor para extenderla.",
-  "gift.detail.freeAssurance": "No necesitas tarjeta ni realizar ningún pago"
+  "gift.detail.freeAssurance": "No necesitas tarjeta ni realizar ningún pago",
+  "adminPublication.live": "Vigente",
+  "adminPublication.expired": "Vencida",
+  "adminPublication.unpublished": "Despublicada",
+  "adminPublication.blocked": "Bloqueada",
+  "adminPublication.never": "Sin publicar",
+  "Publication countdown": "{days} días, {hours} horas, {minutes} minutos y {seconds} segundos",
+  "Time remaining": "Tiempo restante",
+  "Could not copy link": "No se pudo copiar el enlace",
+  "Open": "Abrir",
+  "Copy": "Copiar",
+  "Link copied": "Enlace copiado",
+  "adminPublication.verifying": "Verificando estado",
+  "Exempt from plan quota": "Exenta del cupo",
+  "Uses plan quota": "Consume cupo del plan",
+  "Not occupying a slot currently": "No ocupa cupo actualmente",
+  "Automatic status checks are exhausted. Confirm the publication status manually.": "Se agotaron las comprobaciones automáticas. Confirma el estado de la publicación manualmente.",
+  "Check publication status": "Comprobar estado de publicación"
 }
