@@ -38,6 +38,7 @@ const props = defineProps({
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
   projectId: { type: Number, default: null },
+  projectAddonProductKey: { type: String, default: null },
   purchaseKind: { type: String, default: 'template' },
   planKey: { type: String, default: null },
   planName: { type: String, default: null },
@@ -159,6 +160,8 @@ const buttonLabel = computed(() => {
   return t(label.value)
 })
 const confirmedMessage = computed(() => {
+  if (templateAddonPurchase.value && props.price.individual_product_price_id)
+    return t('Your project add-on payment is confirmed.')
   if (templateAddonPurchase.value) return t('Your custom music add-on is active.')
 
   const startsAt = attempt.value?.subscription_quote?.effective_starts_at
@@ -173,7 +176,11 @@ const confirmedMessage = computed(() => {
 
   return t('Your payment is confirmed and your access period is active.')
 })
-const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
+const priceId = computed(() =>
+  Number(
+    props.price.individual_product_price_id || props.price.id || props.price.template_price_id,
+  ),
+)
 const storageProvider = computed(
   () =>
     props.provider ||
@@ -191,7 +198,7 @@ const paymentMethod = computed(
 )
 const context = computed(
   () =>
-    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.planKey || ''}:${priceId.value}:${props.action}:${props.provider || hostedOption(props.price)?.provider || 'default'}:${hostedOption(props.price, props.provider)?.key || ''}`,
+    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.projectAddonProductKey || ''}:${props.planKey || ''}:${priceId.value}:${props.action}:${props.provider || hostedOption(props.price)?.provider || 'default'}:${hostedOption(props.price, props.provider)?.key || ''}`,
 )
 const storageKey = computed(() =>
   hostedStorageKey(
@@ -205,6 +212,7 @@ const storageKey = computed(() =>
     props.purchaseKind,
     props.projectId,
     paymentMethod.value,
+    props.projectAddonProductKey,
   ),
 )
 const legacyStorageKey = computed(() =>
@@ -249,7 +257,11 @@ function recoveredRecord(record, value) {
     ...record,
     uuid: value.uuid,
     key: value.idempotency_key || record.key,
-    priceId: value.price_id || value.template_price_id || record.priceId,
+    priceId:
+      value.price_id ||
+      value.individual_product_price_id ||
+      value.template_price_id ||
+      record.priceId,
     planKey: value.plan_key || record.planKey || props.planKey || undefined,
     action: value.action || record.action || props.action,
     quoteId: value.subscription_quote?.quote_id || record.quoteId || null,
@@ -258,6 +270,7 @@ function recoveredRecord(record, value) {
     purchaseKind: value.purchase_kind || record.purchaseKind || props.purchaseKind,
     projectId: value.project_id ?? record.projectId ?? props.projectId,
     templateId: value.template_id ?? record.templateId ?? props.templateId,
+    projectAddonProductKey: record.projectAddonProductKey || props.projectAddonProductKey || null,
     method,
     option: { provider, key: method },
     postMayHaveStarted: false,
@@ -282,6 +295,9 @@ function recordMatchesCard(record) {
       record.purchaseKind === 'addon' &&
       Number(record.projectId) === Number(props.projectId) &&
       (record.templateId == null || Number(record.templateId) === Number(props.templateId)) &&
+      (props.projectAddonProductKey
+        ? record.projectAddonProductKey === props.projectAddonProductKey
+        : record.projectAddonProductKey == null) &&
       (!record.option?.provider || record.option.provider === storageProvider.value) &&
       (hasUncertainAttempt || Number(record.priceId) === priceId.value) &&
       (hasUncertainAttempt ||
@@ -320,9 +336,10 @@ function attemptMatchesCard(value) {
       Number(value.project_id) === Number(props.projectId) &&
       Number(value.template_id) === Number(props.templateId) &&
       value.provider === storageProvider.value &&
-      (savedRecord.value?.uuid === value.uuid ||
-        savedRecord.value?.postMayHaveStarted === true ||
-        JSON.stringify(value.selected_addon_product_ids || []) ===
+      (props.price.individual_product_price_id
+        ? Number(value.individual_product_price_id) === priceId.value ||
+          savedRecord.value?.projectAddonProductKey === props.projectAddonProductKey
+        : JSON.stringify(value.selected_addon_product_ids || []) ===
           JSON.stringify(props.price.selected_addon_product_ids || []))
     )
   }
@@ -625,6 +642,7 @@ async function sendHostedStart(record, keyName, current, originalContext) {
       action: record.action,
       purchaseKind: props.purchaseKind,
       projectId: props.projectId,
+      individualProductPriceId: props.price.individual_product_price_id || null,
     })
     if (disposed || generation !== current || originalContext !== context.value) return
     if (
@@ -706,6 +724,7 @@ async function start() {
       selectedAddonProductIds: props.price.selected_addon_product_ids || [],
       purchaseKind: props.purchaseKind,
       projectId: props.projectId,
+      projectAddonProductKey: props.projectAddonProductKey,
     }
     if (record.uuid) {
       const value = await hostedAttempt(props.product, record.uuid)
@@ -872,7 +891,9 @@ watch(
             projectId: props.projectId,
             currentKey: keyName,
             provider: storageProvider.value,
+            priceId: priceId.value,
             selectedAddonProductIds: props.price.selected_addon_product_ids || [],
+            projectAddonProductKey: props.projectAddonProductKey,
           })
           if (recovery) {
             keyName = recovery.key

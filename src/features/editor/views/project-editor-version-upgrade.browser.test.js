@@ -431,6 +431,12 @@ async function openProjectEditor(
         { key: 'title', label: 'Título', type: 'text', default: 'Título guardado' },
       ];
       const initialOverrides = { title: 'Título guardado' };
+      const hasDynamicAddons = params.get('dynamic-addons') === '1';
+      const hasUsage = params.get('usage') === '1' || params.get('addons') === '1' || hasDynamicAddons;
+      const hasAddons = params.get('addons') === '1' || hasDynamicAddons;
+      if (hasDynamicAddons) {
+        editableSchema.push({ key: 'photo', label: 'Foto', type: 'image', default: null });
+      }
       if (params.get('modal-field') === '1' || params.get('ambiguous-field') === '1') {
         for (let index = 0; index < 12; index++) {
           editableSchema.push({
@@ -458,16 +464,54 @@ async function openProjectEditor(
         version_number: 1, editable_schema: editableSchema,
         overrides: initialOverrides, image_assets: [], audio_assets: [],
         audio: { track: null, max_size_mb: 0 },
+        asset_usage: hasUsage ? {
+          images: {
+            used: hasDynamicAddons ? 17 : 12,
+            limit: 20,
+            remaining: hasDynamicAddons ? 3 : 8,
+          },
+          project_storage: {
+            used_bytes: (hasDynamicAddons ? 20 : 30) * 1024 * 1024,
+            limit_bytes: 50 * 1024 * 1024,
+            remaining_bytes: (hasDynamicAddons ? 30 : 20) * 1024 * 1024,
+          },
+          image_upload: {
+            max_upload_bytes: 5 * 1024 * 1024 - 1,
+            max_processed_bytes: 5 * 1024 * 1024,
+          },
+        } : undefined,
+        access_expires_at: hasUsage ? new Date(Date.now() + 11 * 86400000).toISOString() : null,
         rights: {
           customize: params.get('readonly') !== '1', download: true, publish: false,
           upload_audio: false, play_audio: false, delete_audio: false,
         },
-        publication: { live: false },
+        publication: hasUsage
+          ? { active: true, live: true, effective_expires_at: new Date(Date.now() + 4 * 86400000).toISOString() }
+          : { live: false },
       };
       window.__upgradeFixture = {
         project, previewBodies: [], previewCallTimes: [], upgradeBodies: [], saveBodies: [],
-        upgradeCalls: 0, latestPreviewCalls: 0,
+        upgradeCalls: 0, latestPreviewCalls: 0, addonCalls: 0, imageUploadCalls: 0,
+        pendingAttemptReads: 0,
       };
+      if (hasDynamicAddons) {
+        sessionStorage.setItem(
+          'manage-template.hosted.82.template.addon.123.publication_extension_30d.701.mercadopago',
+          JSON.stringify({
+            uuid: '11111111-1111-4111-8111-111111111111',
+            key: 'fixture-idempotency-key',
+            offerVersion: 'a'.repeat(64),
+            priceId: 701,
+            method: 'card',
+            option: { provider: 'mercadopago', key: 'card' },
+            purchaseKind: 'addon',
+            projectId: 123,
+            templateId: 12,
+            projectAddonProductKey: 'publication_extension_30d',
+            selectedAddonProductIds: [],
+          }),
+        );
+      }
       window.__templateSelectionFixture = { captions: [], selections: [] };
       window.addEventListener('message', (event) => {
         if (event.data?.type === 'fixture:caption') {
@@ -495,6 +539,54 @@ async function openProjectEditor(
           metrics: { available: 0, customized: 1, purchased: 0, published: 0 },
           capabilities: { preview_origin: previewOrigin, checkout: false },
         }});
+        if (url.pathname === '/api/v1/account/projects/123/addons' && method === 'GET') {
+          window.__upgradeFixture.addonCalls++;
+          return json({
+            timezone: 'UTC',
+            pending_publication_extensions: params.get('pending-addons') === '1' ? 1 : 0,
+            offers: (hasAddons ? [
+            {
+              key: 'publication_extension_30d', name: 'Extensión de publicación',
+              individual_product_price_id: 701, amount_minor: 600, currency: 'PEN',
+              publication_expires_at: project.publication.effective_expires_at,
+              benefit: { publication_extension_days: 30 },
+              payment_methods: [{ key: 'card', provider: 'mercadopago' }],
+              offer_version: 'a'.repeat(64),
+            },
+            {
+              key: 'project_capacity_2_images_20_mib', name: 'Ampliación de imágenes y almacenamiento',
+              individual_product_price_id: 702, amount_minor: 500, currency: 'PEN',
+              benefit: { additional_images: 2, additional_storage_bytes: 20 * 1024 * 1024 },
+              payment_methods: [{ key: 'card', provider: 'mercadopago' }],
+              offer_version: 'b'.repeat(64),
+            },
+            ] : []).filter((offer) => !hasDynamicAddons
+              || offer.key !== 'project_capacity_2_images_20_mib'
+              || window.__upgradeFixture.imageUploadCalls > 0),
+          });
+        }
+        if (url.pathname === '/api/v1/account/template-checkout/attempts/11111111-1111-4111-8111-111111111111') {
+          window.__upgradeFixture.pendingAttemptReads++;
+          return json({ data: {
+            uuid: '11111111-1111-4111-8111-111111111111',
+            status: 'pending', purchase_kind: 'addon', project_id: 123, template_id: 12,
+            provider: 'mercadopago', payment_method: 'card', individual_product_price_id: 701,
+            selected_addon_product_ids: [], purchase_confirmed: false,
+          } });
+        }
+        if (url.pathname === '/api/v1/account/projects/123/images' && method === 'POST') {
+          window.__upgradeFixture.imageUploadCalls++;
+          const assetUsage = {
+            images: { used: 18, limit: 20, remaining: 2 },
+            project_storage: {
+              used_bytes: 20 * 1024 * 1024 + 1,
+              limit_bytes: 50 * 1024 * 1024,
+              remaining_bytes: 30 * 1024 * 1024 - 1,
+            },
+            image_upload: project.asset_usage.image_upload,
+          };
+          return json({ data: { path: 'uploads/threshold-crossing.png', asset_usage: assetUsage } }, 201);
+        }
         if (url.pathname === '/api/v1/account/projects/123' && method === 'GET') return json({
           data: project, has_newer_version: true,
           preview: { url: previewOrigin + '/preview/' + token('a') + '/index.html', expires_at: '2027-01-01T00:00:00Z' },
@@ -581,6 +673,209 @@ async function openProjectEditor(
   )
   return page
 }
+
+test('shows project image and storage allowance with separate expiry indicators on desktop and mobile', async (context) => {
+  const desktop = await openProjectEditor(context, '?usage=1')
+  if (!desktop) return
+
+  const desktopSummary = await desktop.evaluate(
+    "document.querySelector('.project-usage-summary')?.innerText || ''",
+  )
+  assert.match(desktopSummary, /Imágenes disponibles: 8/)
+  assert.match(desktopSummary, /Imágenes usadas: 12 \/ 20/)
+  assert.match(desktopSummary, /Espacio disponible: 20 MiB/)
+  assert.match(desktopSummary, /Espacio usado: 30 \/ 50 MiB/)
+  assert.match(desktopSummary, /Cada imagen debe pesar menos de 5 MiB/)
+  assert.match(desktopSummary, /Límite de imagen procesada: 5 MiB/)
+  assert.match(desktopSummary, /Acceso a la plantilla/)
+  assert.match(desktopSummary, /Vence en 11 días/)
+  assert.match(desktopSummary, /Enlace publicado/)
+  assert.match(desktopSummary, /Vence en 4 días/)
+  await saveScreenshot(desktop, 'project-usage-desktop.png')
+  await desktop.evaluate(
+    "document.querySelector('.editor-topbar-actions .pi-moon')?.closest('button')?.click()",
+  )
+  await waitFor(
+    () => desktop.evaluate("document.documentElement.dataset.theme === 'dark'"),
+    'the editor dark theme to be applied',
+  )
+  await waitForPaint(desktop)
+  const darkSummary = await desktop.evaluate(
+    "document.querySelector('.project-usage-summary')?.innerText || ''",
+  )
+  assert.match(darkSummary, /Imágenes disponibles: 8/)
+  await saveScreenshot(desktop, 'project-usage-desktop-dark.png')
+
+  const mobile = await openProjectEditor(context, '?usage=1', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  })
+  if (!mobile) return
+  await mobile.evaluate("document.querySelector('.mobile-properties-button')?.click()")
+  await waitFor(
+    () =>
+      mobile.evaluate(
+        "Boolean(document.querySelector('.editor-mobile-properties .project-usage-summary'))",
+      ),
+    'the project usage summary to open in the mobile properties drawer',
+  )
+  await waitFor(
+    () =>
+      mobile.evaluate(`(() => {
+      const summary = document.querySelector('.editor-mobile-properties .project-usage-summary');
+      return Boolean(summary && summary.getBoundingClientRect().right <= window.innerWidth);
+    })()`),
+    'the mobile properties drawer to finish opening',
+  )
+  const mobileState = await mobile.evaluate(`(() => {
+    const summary = document.querySelector('.editor-mobile-properties .project-usage-summary');
+    return {
+      text: summary?.innerText || '',
+      right: summary?.getBoundingClientRect().right || 0,
+      viewport: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    };
+  })()`)
+  await saveScreenshot(mobile, 'project-usage-mobile.png')
+  assert.match(mobileState.text, /Imágenes disponibles: 8/)
+  assert.match(mobileState.text, /Espacio usado: 30 \/ 50 MiB/)
+  assert.match(mobileState.text, /Vence en 11 días/)
+  assert.match(mobileState.text, /Enlace publicado/)
+  assert.match(mobileState.text, /Vence en 4 días/)
+  assert.ok(mobileState.right <= mobileState.viewport, JSON.stringify(mobileState))
+  assert.ok(mobileState.scrollWidth <= mobileState.viewport, JSON.stringify(mobileState))
+})
+
+test('shows both project add-on offers on desktop and mobile', async (context) => {
+  const screenshotDirectory = resolve(process.cwd(), '..', 'review-artifacts', 'project-addons')
+  const previousScreenshotDirectory = process.env.PROJECT_EDITOR_SCREENSHOT_DIR
+  process.env.PROJECT_EDITOR_SCREENSHOT_DIR = screenshotDirectory
+  try {
+    const desktop = await openProjectEditor(context, '?addons=1&pending-addons=1')
+    if (!desktop) return
+    await waitForBrowserState(
+      () =>
+        desktop.evaluate("document.querySelectorAll('.project-addon-offers__card').length === 2"),
+      'both project add-on offers on desktop',
+    )
+    const desktopState = await desktop.evaluate(`(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      panel: document.querySelector('.project-addon-offers')?.innerText || '',
+    }))()`)
+    assert.equal(desktopState.viewport, 1440)
+    assert.ok(desktopState.document <= desktopState.viewport)
+    assert.match(desktopState.panel, /Extender publicación por 30 días/)
+    assert.match(desktopState.panel, /Agregar 2 imágenes y 20 MiB de almacenamiento/)
+    assert.match(desktopState.panel, /Extensiones de publicación pendientes: 1/)
+    await saveScreenshot(desktop, 'project-addons-desktop.png')
+
+    const mobile = await openProjectEditor(context, '?addons=1&pending-addons=1', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: true,
+    })
+    if (!mobile) return
+    await mobile.evaluate("document.querySelector('.mobile-properties-button')?.click()")
+    await waitForBrowserState(
+      () =>
+        mobile.evaluate(
+          "document.querySelectorAll('.editor-mobile-properties .project-addon-offers__card').length === 2",
+        ),
+      'both project add-on offers in the mobile properties drawer',
+    )
+    await waitForBrowserState(
+      () =>
+        mobile.evaluate(`(() => {
+          const panel = document.querySelector('.editor-mobile-properties .project-addon-offers');
+          return Boolean(panel && panel.getBoundingClientRect().right <= innerWidth);
+        })()`),
+      'the mobile properties drawer to finish opening',
+    )
+    await mobile.evaluate(
+      "document.querySelector('.editor-mobile-properties .project-addon-offers')?.scrollIntoView({ block: 'start' })",
+    )
+    const mobileState = await mobile.evaluate(`(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      panel: document.querySelector('.editor-mobile-properties .project-addon-offers')?.innerText || '',
+      right: document.querySelector('.editor-mobile-properties .project-addon-offers')?.getBoundingClientRect().right || 0,
+    }))()`)
+    assert.equal(mobileState.viewport, 390)
+    assert.ok(mobileState.document <= mobileState.viewport)
+    assert.ok(
+      mobileState.right <= mobileState.viewport,
+      `mobile project add-on card extends past the viewport: ${JSON.stringify(mobileState)}`,
+    )
+    assert.match(mobileState.panel, /Extender publicación por 30 días/)
+    assert.match(mobileState.panel, /Agregar 2 imágenes y 20 MiB de almacenamiento/)
+    assert.match(mobileState.panel, /Extensiones de publicación pendientes: 1/)
+    await saveScreenshot(mobile, 'project-addons-mobile.png')
+  } finally {
+    if (previousScreenshotDirectory === undefined) delete process.env.PROJECT_EDITOR_SCREENSHOT_DIR
+    else process.env.PROJECT_EDITOR_SCREENSHOT_DIR = previousScreenshotDirectory
+  }
+})
+
+test('refreshes project add-ons after an image crosses the threshold and keeps a pending checkout mounted', async (context) => {
+  const page = await openProjectEditor(context, '?dynamic-addons=1')
+  if (!page) return
+
+  await waitForBrowserState(
+    () => page.evaluate(`document.querySelectorAll('.project-addon-offers__card').length === 1`),
+    'the initial extension offer',
+    8_000,
+  )
+  await waitForBrowserState(
+    () => page.evaluate('window.__upgradeFixture.pendingAttemptReads > 0'),
+    'the pending extension attempt recovery request',
+    8_000,
+  )
+  const initialState = await page.evaluate(`(() => ({
+    cards: document.querySelectorAll('.project-addon-offers__card').length,
+    text: document.body.innerText,
+    attemptReads: window.__upgradeFixture.pendingAttemptReads,
+  }))()`)
+  assert.equal(initialState.cards, 1)
+  assert.match(initialState.text, /Continuar con el pago|Consultar estado del pago|Pago pendiente/)
+
+  await page.evaluate(`(() => {
+    const input = document.querySelector('input[type="file"][accept="image/png,image/jpeg,image/webp"]');
+    if (!input) throw new Error('The project image upload control was not rendered.');
+    const files = new DataTransfer();
+    files.items.add(new File([new Uint8Array([1, 2, 3])], 'threshold-crossing.png', { type: 'image/png' }));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+
+  await waitForBrowserState(
+    () =>
+      page.evaluate(`document.querySelectorAll('.project-addon-offers__card').length === 2
+      && window.__upgradeFixture.addonCalls >= 2
+      && window.__upgradeFixture.imageUploadCalls === 1`),
+    'the capacity offer after the image upload while preserving the pending attempt',
+  )
+  const updatedState = await page.evaluate(`(() => ({
+    cards: document.querySelectorAll('.project-addon-offers__card').length,
+    text: document.body.innerText,
+    addonCalls: window.__upgradeFixture.addonCalls,
+    imageUploadCalls: window.__upgradeFixture.imageUploadCalls,
+    pendingAttemptReads: window.__upgradeFixture.pendingAttemptReads,
+    savedAttempt: JSON.parse(sessionStorage.getItem(
+      'manage-template.hosted.82.template.addon.123.publication_extension_30d.701.mercadopago',
+    ) || 'null'),
+  }))()`)
+
+  assert.equal(updatedState.cards, 2)
+  assert.match(updatedState.text, /Continuar con el pago|Consultar estado del pago|Pago pendiente/)
+  assert.ok(updatedState.addonCalls >= 2, JSON.stringify(updatedState))
+  assert.equal(updatedState.imageUploadCalls, 1)
+  assert.ok(updatedState.pendingAttemptReads >= 1, JSON.stringify(updatedState))
+  assert.equal(updatedState.savedAttempt.uuid, '11111111-1111-4111-8111-111111111111')
+})
 
 async function editorBridge(page) {
   const source = await readFile(

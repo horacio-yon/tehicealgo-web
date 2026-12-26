@@ -37,6 +37,33 @@ const { t, locale } = useLocale(),
   toast = useToast(),
   confirm = useConfirm()
 const projects = computed(() => ['projects', 'publications'].includes(props.mode))
+const showPublicationQuota = computed(() => props.mode !== 'publications')
+const activePublicationCount = computed(() => workspace.overview?.metrics?.published)
+const activePublicationLimit = computed(
+  () => workspace.overview?.capabilities?.max_active_publications,
+)
+const quotaExemptActivePublicationCount = computed(
+  () => workspace.overview?.capabilities?.quota_exempt_active_publications,
+)
+const hasQuotaExemptActivePublications = computed(
+  () =>
+    Number.isInteger(quotaExemptActivePublicationCount.value) &&
+    quotaExemptActivePublicationCount.value > 0,
+)
+const hasPublicationQuota = computed(
+  () =>
+    Number.isInteger(activePublicationCount.value) &&
+    Number.isInteger(activePublicationLimit.value),
+)
+const overLimitPublicationCount = computed(() =>
+  hasPublicationQuota.value
+    ? Math.max(0, activePublicationCount.value - activePublicationLimit.value)
+    : 0,
+)
+const publicationQuotaOverLimit = computed(() => overLimitPublicationCount.value > 0)
+const publicationQuotaFull = computed(
+  () => hasPublicationQuota.value && activePublicationCount.value === activePublicationLimit.value,
+)
 const items = ref([]),
   categories = ref([]),
   loading = ref(false),
@@ -242,6 +269,10 @@ async function publish(item) {
     busy.value = false
   }
 }
+function afterPublished() {
+  load()
+  workspace.refresh().catch(() => {})
+}
 function unpublish(item) {
   confirm.require({
     header: t('Unpublish project'),
@@ -355,6 +386,96 @@ onUnmounted(() => {
       <p v-if="props.mode === 'home'" class="metric-note">
         {{ t('Based on your current access') }}
       </p>
+
+      <section
+        v-if="showPublicationQuota"
+        class="publication-quota-panel"
+        aria-labelledby="publication-quota-title"
+      >
+        <div class="publication-quota-copy">
+          <span class="section-kicker">{{ t('Plan capacity') }}</span>
+          <h2 id="publication-quota-title">{{ t('Active publications') }}</h2>
+          <p v-if="hasPublicationQuota" class="publication-quota-count" aria-live="polite">
+            <template v-if="publicationQuotaOverLimit">
+              {{
+                t('activePublicationCountOverLimit', {
+                  used: activePublicationCount,
+                  limit: activePublicationLimit,
+                })
+              }}
+            </template>
+            <template v-else>
+              {{
+                t('activePublicationCount', {
+                  used: activePublicationCount,
+                  limit: activePublicationLimit,
+                })
+              }}
+            </template>
+          </p>
+          <p
+            v-if="hasPublicationQuota && hasQuotaExemptActivePublications"
+            class="publication-quota-note"
+          >
+            {{
+              t(
+                quotaExemptActivePublicationCount === 1
+                  ? 'One active publication has a quota exemption.'
+                  : 'Multiple active publications have quota exemptions.',
+                { count: quotaExemptActivePublicationCount },
+              )
+            }}
+          </p>
+          <Skeleton
+            v-if="!hasPublicationQuota && (!workspace.overview || workspace.loading)"
+            width="14rem"
+            height="1.5rem"
+          />
+          <p v-else-if="!hasPublicationQuota" class="publication-quota-unavailable">
+            {{ t('Publication limit unavailable') }}
+          </p>
+          <Message
+            v-if="publicationQuotaOverLimit"
+            severity="warn"
+            :closable="false"
+            data-publication-quota-over-limit
+          >
+            {{
+              t(
+                hasQuotaExemptActivePublications
+                  ? overLimitPublicationCount === 1
+                    ? 'One active publication that uses plan quota is above the limit.'
+                    : 'Multiple active publications that use plan quota are above the limit.'
+                  : overLimitPublicationCount === 1
+                    ? 'One active publication is above the limit.'
+                    : 'Multiple active publications are above the limit.',
+                { count: overLimitPublicationCount },
+              )
+            }}
+          </Message>
+          <Message
+            v-if="publicationQuotaFull"
+            severity="warn"
+            :closable="false"
+            data-publication-quota-full
+          >
+            {{
+              t(
+                hasQuotaExemptActivePublications
+                  ? 'Your plan publication quota is full. Unpublish a publication that uses plan quota to make room.'
+                  : 'Your plan already uses all available publications. Unpublish one to free up a slot.',
+              )
+            }}
+          </Message>
+        </div>
+        <RouterLink
+          to="/dashboard/publications"
+          class="p-button p-component publication-quota-link"
+        >
+          <i class="pi pi-list" aria-hidden="true"></i>
+          {{ t('My publications') }}
+        </RouterLink>
+      </section>
 
       <Message v-if="error" severity="error" :closable="false">
         <div class="error-retry">
@@ -672,7 +793,7 @@ onUnmounted(() => {
       <PublicationDialog
         v-model="publicationOpen"
         :project="publicationProject"
-        @published="load()"
+        @published="afterPublished"
       />
       <Dialog
         :visible="!!accessItem"

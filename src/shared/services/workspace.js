@@ -17,6 +17,7 @@ export const workspaceService = {
     }),
   project: (id) => api(prefix + '/projects/' + id),
   musicAddon: (id) => api(prefix + '/projects/' + id + '/music-addon'),
+  projectAddons: (id) => api(prefix + '/projects/' + id + '/addons'),
   save: (id, body) => api(prefix + '/projects/' + id, { method: 'PUT', body }),
   uploadImage: (id, file) => {
     const body = new FormData()

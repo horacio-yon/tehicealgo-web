@@ -18,6 +18,7 @@ export function yapeStorageKey(
   purchaseKind = 'template',
   projectId = null,
   paymentMethod = 'yape',
+  projectAddonProductKey = null,
 ) {
   if (product === 'pass' && planKey) {
     return planCheckoutStorageKey(
@@ -31,7 +32,8 @@ export function yapeStorageKey(
     )
   }
   if (product === 'template' && purchaseKind === 'addon') {
-    return `manage-template.yape.${Number(userId)}.template.addon.${Number(projectId)}.${Number(priceId)}.mercadopago`
+    const productScope = projectAddonProductKey ? `${projectAddonProductKey}.` : ''
+    return `manage-template.yape.${Number(userId)}.template.addon.${Number(projectId)}.${productScope}${Number(priceId)}.mercadopago`
   }
   return `manage-template.yape.${Number(userId)}.${product}.${product === 'template' ? Number(templateId) : 'pass'}`
 }
@@ -80,7 +82,10 @@ export function startYapeAttempt({
   consentToImmediateUpgrade = false,
   purchaseKind = 'template',
   projectId = null,
+  individualProductPriceId = null,
 }) {
+  const projectAddonPriceId =
+    individualProductPriceId == null ? null : Number(individualProductPriceId)
   if (
     !['pass', 'template'].includes(product) ||
     !Number.isSafeInteger(Number(priceId)) ||
@@ -114,7 +119,11 @@ export function startYapeAttempt({
       (purchaseKind === 'addon' &&
         (!Number.isSafeInteger(Number(projectId)) ||
           Number(projectId) < 1 ||
-          selectedAddonProductIds.length !== 1)))
+          (projectAddonPriceId === null && selectedAddonProductIds.length !== 1) ||
+          (projectAddonPriceId !== null &&
+            (!Number.isSafeInteger(projectAddonPriceId) ||
+              projectAddonPriceId < 1 ||
+              selectedAddonProductIds.length !== 0)))))
   )
     throw new TypeError('A project and one selected add-on are required for an add-on purchase.')
 
@@ -137,12 +146,18 @@ export function startYapeAttempt({
           ...(consentToImmediateUpgrade ? { consent_to_immediate_upgrade: true } : {}),
         }
       : {
-          [product === 'pass' ? 'price_id' : 'template_price_id']: Number(priceId),
           idempotency_key: key,
           payment_method: 'yape',
           source_id: sourceId,
           offer_version: offerVersion,
         }
+  if (!(product === 'pass' && quoteId)) {
+    if (product === 'template' && projectAddonPriceId !== null) {
+      body.individual_product_price_id = projectAddonPriceId
+    } else {
+      body[product === 'pass' ? 'price_id' : 'template_price_id'] = Number(priceId)
+    }
+  }
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)
   if (product === 'template' && selectedIds.length) body.selected_addon_product_ids = selectedIds
   if (product === 'template' && purchaseKind === 'addon') {

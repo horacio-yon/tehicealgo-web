@@ -15,6 +15,9 @@ async function openAudioEditor(
     recoverAddon = false,
     recoverYapeAddon = false,
     staleRecoverySelection = false,
+    usage = false,
+    mobile = false,
+    existingAudio = false,
     checkoutFlow = false,
     checkoutFailureFlow = false,
     checkoutConflictFailureFlow = false,
@@ -39,10 +42,10 @@ async function openAudioEditor(
   await vite.listen()
   await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', {
-    width: 1440,
-    height: 1000,
+    width: mobile ? 390 : 1440,
+    height: mobile ? 844 : 1000,
     deviceScaleFactor: 1,
-    mobile: false,
+    mobile,
   })
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `
@@ -53,6 +56,8 @@ async function openAudioEditor(
       const recoverAddon = new URLSearchParams(location.search).get('recoverAddon') === '1';
       const recoverYapeAddon = new URLSearchParams(location.search).get('recoverYapeAddon') === '1';
       const staleRecoverySelection = new URLSearchParams(location.search).get('staleRecoverySelection') === '1';
+      const usage = new URLSearchParams(location.search).get('usage') === '1';
+      const existingAudio = new URLSearchParams(location.search).get('existingAudio') === '1';
       const currentAddonProductIds = staleRecoverySelection ? [10] : [9];
       const checkoutFlow = new URLSearchParams(location.search).get('checkout') === '1';
       const checkoutFailureFlow = new URLSearchParams(location.search).get('checkoutFailure') === '1';
@@ -108,7 +113,7 @@ async function openAudioEditor(
           preview: true,
           upload_audio: uploadAudio,
           play_audio: false,
-          delete_audio: false,
+          delete_audio: uploadAudio,
         },
         publication: null,
         editable_schema: [{
@@ -120,9 +125,29 @@ async function openAudioEditor(
         image_assets: [],
         audio_assets: ['assets/musica-referencia.m4a'],
         overrides: {},
-        audio: { track: null, max_size_mb: 0 },
+        audio: {
+          track: existingAudio
+            ? { id: 8999, name: 'original.mp3', size_bytes: 3 * 1024 * 1024, mime: 'audio/mpeg' }
+            : null,
+          max_size_mb: 0,
+        },
+        asset_usage: usage ? {
+          images: { used: 2, limit: 20, remaining: 18 },
+          project_storage: {
+            used_bytes: 10 * 1024 * 1024,
+            limit_bytes: 50 * 1024 * 1024,
+            remaining_bytes: 40 * 1024 * 1024,
+          },
+          image_upload: {
+            max_upload_bytes: 5 * 1024 * 1024 - 1,
+            max_processed_bytes: 5 * 1024 * 1024,
+          },
+        } : undefined,
         thumbnail: { status: 'missing', url: null },
       };
+      window.__editorProject = project;
+      const audioSize = 5 * 1024 * 1024;
+      let audioUploadCount = 0;
       window.fetch = async (request, ...options) => {
         const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
         const method = options[0]?.method || request.method || 'GET';
@@ -159,6 +184,13 @@ async function openAudioEditor(
             expires_at: new Date(Date.now() + 300000).toISOString(),
           },
         });
+        if (path === '/api/v1/account/projects/123/audio' && method === 'DELETE' && usage) {
+          const removedSize = project.audio.track?.size_bytes ?? 0;
+          project.audio.track = null;
+          project.asset_usage.project_storage.used_bytes -= removedSize;
+          project.asset_usage.project_storage.remaining_bytes += removedSize;
+          return new Response(null, { status: 204 });
+        }
         if (path === '/api/v1/account/projects/123/music-addon') {
           window.__addonQuoteRequestCount++;
           const quote = {
@@ -302,6 +334,44 @@ async function openAudioEditor(
         });
         return nativeFetch(request, ...options);
       };
+      if (usage) {
+        window.XMLHttpRequest = class AudioUploadXhrMock {
+          constructor() {
+            this.listeners = {};
+            this.upload = { addEventListener: (name, handler) => { this.uploadProgress = handler; } };
+          }
+          open(method, url) {
+            this.method = method;
+            this.path = new URL(url, location.href).pathname;
+          }
+          setRequestHeader() {}
+          addEventListener(name, handler) {
+            this.listeners[name] = handler;
+          }
+          getResponseHeader() {
+            return null;
+          }
+          send(body) {
+            window.__addonNetworkRequests.push({ path: this.path, method: this.method });
+            const previousSize = project.audio.track?.size_bytes ?? 0;
+            const uploadedSize = audioUploadCount === 0 ? audioSize : 2 * 1024 * 1024;
+            const uploadedName = body.get('audio')?.name || 'memories.mp3';
+            audioUploadCount++;
+            project.audio.track = {
+              id: 9000 + audioUploadCount,
+              name: uploadedName,
+              size_bytes: uploadedSize,
+              mime: 'audio/mpeg',
+            };
+            project.asset_usage.project_storage.used_bytes += uploadedSize - previousSize;
+            project.asset_usage.project_storage.remaining_bytes -= uploadedSize - previousSize;
+            this.status = 201;
+            this.responseText = JSON.stringify({ data: { audio: project.audio.track } });
+            this.uploadProgress?.({ lengthComputable: true, loaded: uploadedSize, total: uploadedSize });
+            queueMicrotask(() => this.listeners.load?.());
+          }
+        };
+      }
     `,
   })
 
@@ -318,6 +388,8 @@ async function openAudioEditor(
         if (recoverAddon) params.set('recoverAddon', '1')
         if (recoverYapeAddon) params.set('recoverYapeAddon', '1')
         if (staleRecoverySelection) params.set('staleRecoverySelection', '1')
+        if (usage) params.set('usage', '1')
+        if (existingAudio) params.set('existingAudio', '1')
         if (checkoutFlow) params.set('checkout', '1')
         if (checkoutFailureFlow) params.set('checkoutFailure', '1')
         if (checkoutConflictFailureFlow) params.set('checkoutConflictFailure', '1')
@@ -325,15 +397,33 @@ async function openAudioEditor(
         return query ? '?' + query : ''
       })(),
   })
+  if (mobile) {
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.mobile-properties-button'))"),
+      'mobile properties control',
+    )
+    await evaluate("document.querySelector('.mobile-properties-button')?.click()")
+  }
+  const propertyPrefix = mobile ? 'mobile' : guest ? 'guest-desktop' : 'desktop'
   await waitFor(
-    () =>
-      evaluate(
-        "Boolean(document.querySelector('#' + (location.pathname.startsWith('/guest/') ? 'guest-desktop' : 'desktop') + '-prop-background_music'))",
-      ),
+    () => evaluate(`Boolean(document.querySelector('#${propertyPrefix}-prop-background_music'))`),
     'background audio selector',
   )
+  if (mobile) {
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.editor-mobile-properties')?.getBoundingClientRect().left < 30",
+        ),
+      'the mobile properties drawer animation to finish',
+    )
+  }
 
-  return { ...page, screenshotDir: process.env.EDITOR_AUDIO_SCREENSHOT_DIR }
+  return {
+    ...page,
+    audioPrefix: mobile ? 'mobile-audio' : 'desktop-audio',
+    screenshotDir: process.env.EDITOR_AUDIO_SCREENSHOT_DIR,
+  }
 }
 
 async function saveScreenshot(page, filename) {
@@ -342,6 +432,201 @@ async function saveScreenshot(page, filename) {
   const { data } = await page.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
   await writeFile(join(page.screenshotDir, filename), Buffer.from(data, 'base64'))
 }
+
+async function saveCleanEditorScreenshot(page, filename) {
+  await page.evaluate(`(() => {
+    let style = document.querySelector('#audio-review-capture-overlays');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'audio-review-capture-overlays';
+      document.head.append(style);
+    }
+    style.textContent = '.p-toast, .p-dialog-mask { display: none !important; }';
+  })()`)
+  await saveScreenshot(page, filename)
+}
+
+async function stageMp3(page, panelSelector, name, sizeBytes) {
+  await page.evaluate(`(() => {
+    const input = document.querySelector('#${page.audioPrefix}-file');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(${sizeBytes})], ${JSON.stringify(name)}, { type: 'audio/mpeg' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+  await waitFor(
+    () =>
+      page.evaluate(
+        `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-upload .project-audio-name')})?.innerText === ${JSON.stringify(name)}`,
+      ),
+    `the selected ${name} MP3 to appear`,
+  )
+  await page.evaluate(
+    `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-rights input')})?.click()`,
+  )
+  await page.evaluate(
+    `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-upload button')})?.click()`,
+  )
+  await waitFor(
+    () =>
+      page.evaluate(
+        `document.querySelector(${JSON.stringify(panelSelector)})?.innerText.includes(${JSON.stringify(name)})`,
+      ),
+    `the ${name} MP3 to be staged`,
+  )
+}
+
+async function saveEditor(page) {
+  await page.evaluate(
+    "document.querySelector('.editor-topbar-actions button .pi-check')?.closest('button')?.click()",
+  )
+}
+
+test('updates project storage usage after adding, replacing, and removing an MP3', async (context) => {
+  for (const mobile of [false, true]) {
+    const page = await openAudioEditor(context, { uploadAudio: true, usage: true, mobile })
+    if (!page) return
+
+    const panelSelector = mobile
+      ? '.editor-mobile-properties .project-audio-panel'
+      : '.editor-properties .project-audio-panel'
+    const summarySelector = mobile
+      ? '.editor-mobile-properties .project-usage-summary'
+      : '.editor-properties .project-usage-summary'
+    const summaryText = () =>
+      page.evaluate(`document.querySelector(${JSON.stringify(summarySelector)})?.innerText || ''`)
+    const audioMutations = () =>
+      page.evaluate(
+        `window.__addonNetworkRequests.filter(request => request.path.endsWith('/audio') && ['POST', 'DELETE'].includes(request.method)).length`,
+      )
+    const pendingStatusFits = () =>
+      page.evaluate(`(() => {
+        const message = document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-pending')});
+        const copy = message?.querySelector('.project-audio-pending-copy');
+        const button = message?.querySelector('button');
+        if (!message || !copy || !button) return false;
+        const bounds = message.getBoundingClientRect();
+        return copy.scrollWidth <= copy.clientWidth + 1 && button.getBoundingClientRect().right <= bounds.right + 1;
+      })()`)
+
+    assert.match(await summaryText(), /Espacio usado: 10 \/ 50 MiB/)
+    assert.match(await summaryText(), /Espacio disponible: 40 MiB/)
+    await stageMp3(page, panelSelector, 'memories.mp3', 5 * 1024 * 1024)
+    assert.equal(await pendingStatusFits(), true)
+    await saveCleanEditorScreenshot(page, `audio-pending-add-${mobile ? 'mobile' : 'desktop'}.png`)
+    assert.equal(await audioMutations(), 0)
+    assert.match(await summaryText(), /Espacio usado: 10 \/ 50 MiB/)
+    await saveEditor(page)
+    await waitFor(async () => {
+      const text = await summaryText()
+      return (
+        text.includes('Espacio usado: 15 / 50 MiB') && text.includes('Espacio disponible: 35 MiB')
+      )
+    }, 'the storage allowance to increase after uploading the MP3')
+
+    await stageMp3(page, panelSelector, 'replacement.mp3', 2 * 1024 * 1024)
+    assert.equal(await pendingStatusFits(), true)
+    assert.equal(await audioMutations(), 1)
+    assert.match(await summaryText(), /Espacio usado: 15 \/ 50 MiB/)
+    assert.equal(
+      await page.evaluate(
+        `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-track .project-audio-name')})?.innerText`,
+      ),
+      'memories.mp3',
+    )
+    await saveCleanEditorScreenshot(
+      page,
+      `audio-pending-replacement-${mobile ? 'mobile' : 'desktop'}.png`,
+    )
+    await saveEditor(page)
+    await waitFor(async () => {
+      const text = await summaryText()
+      return (
+        text.includes('Espacio usado: 12 / 50 MiB') && text.includes('Espacio disponible: 38 MiB')
+      )
+    }, 'the storage allowance to reflect replacing the MP3')
+    await saveCleanEditorScreenshot(
+      page,
+      `audio-usage-replaced-${mobile ? 'mobile' : 'desktop'}.png`,
+    )
+
+    await page.evaluate(
+      `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-track button')})?.click()`,
+    )
+    await waitFor(
+      () => page.evaluate("Boolean(document.querySelector('.p-confirmdialog-accept-button'))"),
+      'the MP3 removal confirmation',
+    )
+    await page.evaluate("document.querySelector('.p-confirmdialog-accept-button')?.click()")
+    assert.equal(await pendingStatusFits(), true)
+    assert.equal(await audioMutations(), 2)
+    assert.match(await summaryText(), /Espacio usado: 12 \/ 50 MiB/)
+    assert.equal(
+      await page.evaluate(
+        `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-track .project-audio-name')})?.innerText`,
+      ),
+      'replacement.mp3',
+    )
+    await saveCleanEditorScreenshot(
+      page,
+      `audio-pending-removal-${mobile ? 'mobile' : 'desktop'}.png`,
+    )
+    await saveEditor(page)
+    await waitFor(async () => {
+      const text = await summaryText()
+      return (
+        text.includes('Espacio usado: 10 / 50 MiB') && text.includes('Espacio disponible: 40 MiB')
+      )
+    }, 'the storage allowance to return after removing the MP3')
+    await saveCleanEditorScreenshot(
+      page,
+      `audio-usage-removed-${mobile ? 'mobile' : 'desktop'}.png`,
+    )
+  }
+})
+
+test('discarding a staged replacement keeps the original MP3', async (context) => {
+  const page = await openAudioEditor(context, {
+    uploadAudio: true,
+    usage: true,
+    existingAudio: true,
+  })
+  if (!page) return
+  const panelSelector = '.editor-properties .project-audio-panel'
+  const audioMutations = () =>
+    page.evaluate(
+      `window.__addonNetworkRequests.filter(request => request.path.endsWith('/audio') && ['POST', 'DELETE'].includes(request.method)).length`,
+    )
+
+  assert.equal(
+    await page.evaluate(
+      `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-track .project-audio-name')})?.innerText`,
+    ),
+    'original.mp3',
+  )
+  await stageMp3(page, panelSelector, 'replacement.mp3', 4 * 1024 * 1024)
+  assert.equal(await audioMutations(), 0)
+  assert.equal(
+    await page.evaluate(
+      `document.querySelector(${JSON.stringify(panelSelector + ' .project-audio-track .project-audio-name')})?.innerText`,
+    ),
+    'original.mp3',
+  )
+
+  await page.evaluate("document.querySelector('.editor-topbar-start button')?.click()")
+  await waitFor(
+    () => page.evaluate("Boolean(document.querySelector('.p-confirmdialog-accept-button'))"),
+    'the unsaved changes confirmation',
+  )
+  await page.evaluate("document.querySelector('.p-confirmdialog-accept-button')?.click()")
+  await waitFor(
+    () => page.evaluate("location.pathname === '/dashboard/templates'"),
+    'the editor to leave after discarding changes',
+  )
+
+  assert.equal(await audioMutations(), 0)
+  assert.equal(await page.evaluate('window.__editorProject.audio.track.name'), 'original.mp3')
+})
 
 test('audio source choices work in desktop and mobile editors without upload entitlement', async (context) => {
   const page = await openAudioEditor(context)

@@ -123,6 +123,121 @@ test('hosted add-on recovery keys isolate project, price and provider', () => {
 
   assert.equal(new Set([first, anotherProject, anotherPrice, anotherProvider]).size, 4)
   assert.equal(first, 'manage-template.hosted.7.template.addon.123.8.mercadopago')
+  const extension = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+    null,
+    'publication_extension_30d',
+  )
+  const capacity = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+    null,
+    'project_capacity_2_images_20_mib',
+  )
+  assert.notEqual(extension, capacity)
+})
+
+test('project add-on recovery stays scoped to the project and product when the price changes', () => {
+  const extensionKey = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+    null,
+    'publication_extension_30d',
+  )
+  const capacityKey = hostedStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    9,
+    'purchase',
+    'mercadopago',
+    'addon',
+    123,
+    null,
+    'project_capacity_2_images_20_mib',
+  )
+  const entries = new Map([
+    [
+      extensionKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 123,
+        templateId: 12,
+        projectAddonProductKey: 'publication_extension_30d',
+        priceId: 8,
+        option: { provider: 'mercadopago' },
+        uuid: '00000000-0000-4000-8000-000000000008',
+      }),
+    ],
+    [
+      capacityKey,
+      JSON.stringify({
+        purchaseKind: 'addon',
+        projectId: 123,
+        templateId: 12,
+        projectAddonProductKey: 'project_capacity_2_images_20_mib',
+        priceId: 9,
+        option: { provider: 'mercadopago' },
+        uuid: '00000000-0000-4000-8000-000000000009',
+      }),
+    ],
+  ])
+  const storage = {
+    get length() {
+      return entries.size
+    },
+    key: (index) => [...entries.keys()][index] ?? null,
+    getItem: (key) => entries.get(key) ?? null,
+  }
+
+  assert.equal(
+    findTemplateAddonRecovery({
+      storage,
+      namespace: 'hosted',
+      userId: 7,
+      templateId: 12,
+      projectId: 123,
+      currentKey: hostedStorageKey(
+        7,
+        'template',
+        12,
+        null,
+        10,
+        'purchase',
+        'mercadopago',
+        'addon',
+        123,
+        null,
+        'project_capacity_2_images_20_mib',
+      ),
+      provider: 'mercadopago',
+      projectAddonProductKey: 'project_capacity_2_images_20_mib',
+    })?.key,
+    capacityKey,
+  )
 })
 
 test('uncertain add-on recovery survives price changes but stays project and provider scoped', () => {

@@ -45,6 +45,7 @@ const props = defineProps({
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
   projectId: { type: Number, default: null },
+  projectAddonProductKey: { type: String, default: null },
   purchaseKind: { type: String, default: 'template' },
   planKey: { type: String, default: null },
   planName: { type: String, default: null },
@@ -155,10 +156,14 @@ const checkoutButtonLabel = computed(() => {
   }
   return planPurchaseLabel.value
 })
-const priceId = computed(() => Number(props.price.id || props.price.template_price_id))
+const priceId = computed(() =>
+  Number(
+    props.price.individual_product_price_id || props.price.id || props.price.template_price_id,
+  ),
+)
 const context = computed(
   () =>
-    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.planKey || ''}:${priceId.value}:${props.action}:mercadopago`,
+    `${auth.user?.id}:${props.product}:${props.templateId}:${props.projectId}:${props.purchaseKind}:${props.projectAddonProductKey || ''}:${props.planKey || ''}:${priceId.value}:${props.action}:mercadopago`,
 )
 const storageKey = computed(() =>
   yapeStorageKey(
@@ -170,6 +175,8 @@ const storageKey = computed(() =>
     props.action,
     props.purchaseKind,
     props.projectId,
+    'yape',
+    props.projectAddonProductKey,
   ),
 )
 const legacyStorageKey = computed(() =>
@@ -182,6 +189,8 @@ const storageScopePrefix = computed(() =>
 )
 const confirmed = computed(() => isConfirmedYapeAttempt(props.product, attempt.value))
 const confirmedPlanMessage = computed(() => {
+  if (props.product === 'template' && props.price.individual_product_price_id)
+    return t('Your project add-on is applied.')
   const startsAt = attempt.value?.subscription_quote?.effective_starts_at
   if (props.product === 'pass' && attempt.value?.action === 'plan_change' && startsAt) {
     return t(
@@ -263,12 +272,17 @@ function recoveredRecord(record, value) {
     ...record,
     uuid: value.uuid,
     key: value.idempotency_key || record.key,
-    priceId: value.price_id || value.template_price_id || record.priceId,
+    priceId:
+      value.price_id ||
+      value.individual_product_price_id ||
+      value.template_price_id ||
+      record.priceId,
     planKey: value.plan_key || record.planKey || props.planKey || undefined,
     action: value.action || record.action || props.action,
     purchaseKind: value.purchase_kind || record.purchaseKind || props.purchaseKind,
     projectId: value.project_id ?? record.projectId ?? props.projectId,
     templateId: value.template_id ?? record.templateId ?? props.templateId,
+    projectAddonProductKey: record.projectAddonProductKey || props.projectAddonProductKey || null,
     method: 'yape',
     option: { key: 'yape', provider: 'mercadopago' },
     postMayHaveStarted: false,
@@ -283,6 +297,9 @@ function recordMatchesCard(record) {
       record.purchaseKind === 'addon' &&
       Number(record.projectId) === Number(props.projectId) &&
       (record.templateId == null || Number(record.templateId) === Number(props.templateId)) &&
+      (props.projectAddonProductKey
+        ? record.projectAddonProductKey === props.projectAddonProductKey
+        : record.projectAddonProductKey == null) &&
       (!record.option?.provider || record.option.provider === 'mercadopago') &&
       (hasUncertainAttempt || Number(record.priceId) === priceId.value) &&
       (hasUncertainAttempt ||
@@ -320,9 +337,10 @@ function attemptMatchesCard(value) {
       Number(value.project_id) === Number(props.projectId) &&
       Number(value.template_id) === Number(props.templateId) &&
       value.provider === 'mercadopago' &&
-      (savedRecord.value?.uuid === value.uuid ||
-        savedRecord.value?.postMayHaveStarted === true ||
-        JSON.stringify(value.selected_addon_product_ids || []) ===
+      (props.price.individual_product_price_id
+        ? Number(value.individual_product_price_id) === priceId.value ||
+          savedRecord.value?.projectAddonProductKey === props.projectAddonProductKey
+        : JSON.stringify(value.selected_addon_product_ids || []) ===
           JSON.stringify(props.price.selected_addon_product_ids || []))
     )
   }
@@ -737,7 +755,12 @@ async function submitYape() {
       saved &&
       !saved.uuid &&
       !saved.postMayHaveStarted &&
-      saved.priceId === Number(activeOffer.id || activeOffer.template_price_id) &&
+      saved.priceId ===
+        Number(
+          activeOffer.individual_product_price_id ||
+            activeOffer.id ||
+            activeOffer.template_price_id,
+        ) &&
       saved.offerVersion === activeOffer.offer_version &&
       planCheckoutEffectiveAction(saved, props.action) === saved.action &&
       saved.action ===
@@ -757,7 +780,11 @@ async function submitYape() {
     const record = sameQuote
       ? saved
       : {
-          priceId: Number(activeOffer.id || activeOffer.template_price_id),
+          priceId: Number(
+            activeOffer.individual_product_price_id ||
+              activeOffer.id ||
+              activeOffer.template_price_id,
+          ),
           templateId: props.templateId,
           planKey: props.planKey || undefined,
           offerVersion: activeOffer.offer_version,
@@ -777,6 +804,7 @@ async function submitYape() {
           selectedAddonProductIds: activeOffer.selected_addon_product_ids || [],
           purchaseKind: props.purchaseKind,
           projectId: props.projectId,
+          projectAddonProductKey: props.projectAddonProductKey,
         }
 
     const sending = { ...record, postMayHaveStarted: true }
@@ -800,6 +828,7 @@ async function submitYape() {
       consentToImmediateUpgrade: record.consentToImmediateUpgrade,
       purchaseKind: props.purchaseKind,
       projectId: props.projectId,
+      individualProductPriceId: props.price.individual_product_price_id || null,
     })
     if (disposed || generation !== current || originalContext !== context.value) return
     if (typeof value?.uuid !== 'string') {
@@ -913,7 +942,9 @@ watch(
             projectId: props.projectId,
             currentKey: keyName,
             provider: 'mercadopago',
+            priceId: priceId.value,
             selectedAddonProductIds: props.price.selected_addon_product_ids || [],
+            projectAddonProductKey: props.projectAddonProductKey,
           })
           if (recovery) {
             keyName = recovery.key
@@ -971,7 +1002,9 @@ onBeforeUnmount(() => {
     />
     <Message v-if="confirmed" severity="success" :closable="false">
       {{
-        purchaseKind === 'addon' ? t('Your custom music add-on is active.') : confirmedPlanMessage
+        purchaseKind === 'addon' && !props.price.individual_product_price_id
+          ? t('Your custom music add-on is active.')
+          : confirmedPlanMessage
       }}
     </Message>
     <RouterLink

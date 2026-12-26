@@ -448,6 +448,21 @@ body:has(.project-editor) {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+.project-audio-panel .project-audio-pending .p-message-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.project-audio-panel .project-audio-pending-copy {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.project-audio-panel .project-audio-pending .p-button {
+  justify-self: start;
+}
 .project-music-addon {
   display: grid;
   gap: 10px;
@@ -1197,6 +1212,82 @@ body:has(.project-editor) {
   transform: translateY(-1px);
   background: var(--p-primary-800);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--p-primary-700) 15%, transparent);
+}
+
+.user-shell .publication-quota-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 18px 0 26px;
+  padding: 18px 20px;
+  border: 1px solid var(--app-surface-border);
+  border-radius: 18px;
+  background: var(--app-surface-card);
+  box-shadow: 0 8px 22px rgb(22 34 48 / 5%);
+}
+
+.user-shell .publication-quota-copy {
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.user-shell .publication-quota-copy h2 {
+  margin: 4px 0;
+  font-size: clamp(17px, 2vw, 20px);
+  letter-spacing: -0.025em;
+}
+
+.user-shell .publication-quota-count,
+.user-shell .publication-quota-unavailable,
+.user-shell .publication-quota-note {
+  margin: 0;
+  color: var(--p-text-muted-color);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.user-shell .publication-quota-note {
+  margin: 6px 0 0;
+  color: var(--p-text-muted-color);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.user-shell .publication-quota-panel .p-message {
+  margin: 12px 0 0;
+}
+
+.user-shell .publication-quota-link {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .user-shell .publication-quota-panel {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+    justify-content: flex-start;
+    padding: 16px;
+  }
+
+  .user-shell .publication-quota-copy {
+    flex: 0 1 auto;
+  }
+
+  .user-shell .publication-quota-link {
+    width: 100%;
+  }
 }
 
 .user-shell .metric-grid {

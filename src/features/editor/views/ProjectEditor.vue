@@ -11,6 +11,8 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
+import ProjectUsageSummary from '@/features/editor/components/ProjectUsageSummary.vue'
+import ProjectAddonOffersPanel from '@/features/editor/components/ProjectAddonOffersPanel.vue'
 import ProjectAudioPanel from '@/features/editor/components/ProjectAudioPanel.vue'
 import EditorProperties from '@/features/editor/components/EditorProperties.vue'
 import PublicationDialog from '@/features/editor/components/PublicationDialog.vue'
@@ -60,15 +62,21 @@ const project = ref(null),
   publicationOpen = ref(false),
   conflict = ref(false)
 const paymentConfirmation = ref(null)
+const projectAddonsRefreshToken = ref(0)
 const form = reactive({ name: '', overrides: {} }),
   baseline = ref('')
 const audioState = reactive({})
+const pendingAudio = ref(null)
 const audioDrafts = computed(() =>
   audioDraftStatus(project.value?.editable_schema, form.overrides, audioState),
 )
 const invalidAudioDraft = computed(() => audioDrafts.value.invalid)
 const dirty = computed(
-  () => !!project.value && (JSON.stringify(form) !== baseline.value || audioDrafts.value.dirty),
+  () =>
+    !!project.value &&
+    (JSON.stringify(form) !== baseline.value ||
+      audioDrafts.value.dirty ||
+      pendingAudio.value !== null),
 )
 const viewportStyle = computed(() => ({
   width:
@@ -148,6 +156,7 @@ function applyPreview(preview) {
   previewUrl.value = isolatedPreviewUrl(preview.url, workspace.overview.capabilities.preview_origin)
 }
 async function load() {
+  pendingAudio.value = null
   Object.keys(audioState).forEach((key) => delete audioState[key])
   const sequence = ++loadSequence,
     id = route.params.id
@@ -354,27 +363,58 @@ watch(
 async function save() {
   if (!project.value || versionPreviewLocked.value || !dirty.value || invalidAudioDraft.value)
     return
+  const projectId = project.value.id
+  const hasRevisionChanges = JSON.stringify(form) !== baseline.value || audioDrafts.value.dirty
+  const audioChange = pendingAudio.value
   busy.value = true
   error.value = ''
   validationErrors.value = {}
   conflict.value = false
   try {
-    const response = await workspaceService.save(project.value.id, payload())
-    project.value = { ...project.value, ...response.data }
-    baseline.value = JSON.stringify(form)
+    if (hasRevisionChanges) {
+      const response = await workspaceService.save(projectId, payload())
+      project.value = { ...project.value, ...response.data }
+      baseline.value = JSON.stringify(form)
+    }
+    if (audioChange?.action === 'replace') {
+      audioUploading.value = true
+      audioProgress.value = 0
+      const result = await workspaceService.uploadAudio(
+        projectId,
+        audioChange.file,
+        audioChange.rightsAccepted,
+        (progress) => {
+          audioProgress.value = progress ?? 0
+        },
+      )
+      project.value.audio = { ...project.value.audio, track: result.data.audio }
+      pendingAudio.value = null
+      await refreshAssetUsage(projectId)
+    } else if (audioChange?.action === 'remove') {
+      await workspaceService.deleteAudio(projectId)
+      project.value.audio = { ...project.value.audio, track: null }
+      pendingAudio.value = null
+      await refreshAssetUsage(projectId)
+    }
     toast.add({
       severity: 'success',
       summary: t('Project saved'),
-      detail: t('A new independent revision was created.'),
+      detail: t(
+        hasRevisionChanges
+          ? 'A new independent revision was created.'
+          : 'Audio changes were saved.',
+      ),
       life: 4000,
     })
-    workspace.refresh().catch(() => {})
+    if (hasRevisionChanges) workspace.refresh().catch(() => {})
     await refreshPreview()
   } catch (failure) {
     error.value = failure.message
     validationErrors.value = failure.errors || {}
     conflict.value = failure.status === 409
   } finally {
+    audioUploading.value = false
+    audioProgress.value = 0
     busy.value = false
   }
 }
@@ -423,6 +463,7 @@ async function uploadImage(key, file) {
   try {
     const result = await workspaceService.uploadImage(project.value.id, file)
     project.value.image_assets = [...project.value.image_assets, result.data.path]
+    if (result.data.asset_usage) project.value.asset_usage = result.data.asset_usage
     form.overrides[key] = result.data.path
     toast.add({ severity: 'success', summary: t('Project image uploaded'), life: 3500 })
   } catch (failure) {
@@ -435,11 +476,16 @@ async function uploadImage(key, file) {
 function updateAudioState(key, state) {
   audioState[key] = state
 }
+async function refreshAssetUsage(projectId) {
+  const response = await workspaceService.project(projectId)
+  if (Number(project.value?.id) !== Number(projectId)) return
+  project.value.asset_usage = response.data.asset_usage
+}
 function openPublication() {
   if (busy.value || versionPreviewLocked.value || dirty.value || invalidAudioDraft.value) return
   publicationOpen.value = true
 }
-async function uploadAudio({ file, rightsAccepted }) {
+function stageAudio({ file, rightsAccepted }) {
   if (
     !file ||
     !rightsAccepted ||
@@ -449,34 +495,9 @@ async function uploadAudio({ file, rightsAccepted }) {
   )
     return
 
-  busy.value = true
-  audioUploading.value = true
-  audioProgress.value = 0
   error.value = ''
   validationErrors.value = {}
-  try {
-    const result = await workspaceService.uploadAudio(
-      project.value.id,
-      file,
-      rightsAccepted,
-      (progress) => {
-        audioProgress.value = progress ?? 0
-      },
-    )
-    project.value.audio = {
-      ...project.value.audio,
-      track: result.data.audio,
-    }
-    toast.add({ severity: 'success', summary: t('Dedication music uploaded.'), life: 3500 })
-    await refreshPreview()
-  } catch (failure) {
-    error.value = failure.message
-    validationErrors.value = failure.errors || {}
-  } finally {
-    audioUploading.value = false
-    busy.value = false
-    audioProgress.value = 0
-  }
+  pendingAudio.value = { action: 'replace', file, rightsAccepted }
 }
 function confirmRemoveAudio() {
   if (!project.value?.rights?.delete_audio || versionPreviewLocked.value || busy.value) return
@@ -484,35 +505,28 @@ function confirmRemoveAudio() {
   confirm.require({
     header: t('Remove dedication music?'),
     message: t(
-      'The MP3 will be removed from the draft. A published version keeps its audio until it is updated.',
+      'The MP3 will be marked for removal when you save. A published version keeps its audio until it is updated.',
     ),
     acceptLabel: t('Remove MP3'),
     rejectLabel: t('Keep audio'),
     acceptProps: { severity: 'danger' },
     rejectProps: { severity: 'secondary', outlined: true },
-    accept: removeAudio,
+    accept: stageAudioRemoval,
   })
 }
-async function removeAudio() {
+function stageAudioRemoval() {
   if (!project.value?.rights?.delete_audio || versionPreviewLocked.value || busy.value) return
 
-  busy.value = true
   error.value = ''
   validationErrors.value = {}
-  try {
-    await workspaceService.deleteAudio(project.value.id)
-    project.value.audio = { ...project.value.audio, track: null }
-    toast.add({ severity: 'success', summary: t('Dedication music removed.'), life: 3500 })
-    await refreshPreview()
-  } catch (failure) {
-    error.value = failure.message
-    validationErrors.value = failure.errors || {}
-  } finally {
-    busy.value = false
-  }
+  pendingAudio.value = { action: 'remove' }
+}
+function cancelPendingAudio() {
+  pendingAudio.value = null
 }
 async function published() {
   await load()
+  projectAddonsRefreshToken.value++
 }
 async function musicAddonConfirmed() {
   const projectId = project.value?.id
@@ -529,6 +543,33 @@ async function musicAddonConfirmed() {
       summary: t('The add-on payment is confirmed.'),
       detail:
         t('Reload the editor to refresh the music upload permission.') + ' ' + failure.message,
+      life: 7000,
+    })
+  }
+}
+async function projectAddonConfirmed() {
+  const projectId = project.value?.id
+  if (!projectId) return
+  try {
+    const response = await workspaceService.project(projectId)
+    if (Number(project.value?.id) !== Number(projectId)) return
+    project.value = {
+      ...project.value,
+      asset_usage: response.data.asset_usage,
+      publication: response.data.publication,
+      rights: response.data.rights,
+    }
+    toast.add({
+      severity: 'success',
+      summary: t('Your project add-on payment is confirmed.'),
+      life: 4000,
+    })
+  } catch (failure) {
+    toast.add({
+      severity: 'warn',
+      summary: t('The add-on payment is confirmed.'),
+      detail:
+        t('Reload the editor to refresh project limits and expiration.') + ' ' + failure.message,
       life: 7000,
     })
   }
@@ -720,6 +761,21 @@ onUnmounted(() => {
     </div>
     <div v-else class="editor-body">
       <aside class="editor-properties">
+        <ProjectUsageSummary
+          v-if="project.asset_usage"
+          :usage="project.asset_usage"
+          :rights="project.rights"
+          :access-expires-at="project.access_expires_at"
+          :publication="project.publication"
+        />
+        <ProjectAddonOffersPanel
+          v-if="!mobileViewport"
+          :project-id="project.id"
+          :template-id="project.template_id"
+          :usage="project.asset_usage"
+          :refresh-token="projectAddonsRefreshToken"
+          @confirmed="projectAddonConfirmed"
+        />
         <ProjectAudioPanel
           :project-id="project.id"
           :template-id="project.template_id"
@@ -731,10 +787,12 @@ onUnmounted(() => {
           :disabled="busy || versionPreviewLocked"
           :uploading="audioUploading"
           :progress="audioProgress"
+          :pending-action="pendingAudio?.action || ''"
           :show-addon-checkout="!mobileViewport"
           id-prefix="desktop-audio"
-          @upload="uploadAudio"
+          @stage="stageAudio"
           @remove="confirmRemoveAudio"
+          @cancel-pending="cancelPendingAudio"
           @music-addon-confirmed="musicAddonConfirmed"
         />
         <EditorProperties
@@ -743,6 +801,7 @@ onUnmounted(() => {
           :fields="project.editable_schema"
           :assets="project.image_assets"
           :audio-assets="project.audio_assets"
+          :max-image-upload-bytes="project.asset_usage?.image_upload?.max_upload_bytes ?? 5242879"
           :audio-state="audioState"
           :disabled="busy || versionPreviewLocked || !project.rights.customize"
           :selected="selected"
@@ -918,7 +977,12 @@ onUnmounted(() => {
       position="right"
       :header="t('Properties')"
       class="editor-mobile-properties"
-      ><ProjectAudioPanel
+      ><ProjectUsageSummary
+        v-if="project?.asset_usage"
+        :usage="project.asset_usage"
+        :rights="project.rights"
+        :access-expires-at="project.access_expires_at"
+        :publication="project.publication" /><ProjectAudioPanel
         v-if="project"
         :project-id="project.id"
         :template-id="project.template_id"
@@ -930,17 +994,26 @@ onUnmounted(() => {
         :disabled="busy || versionPreviewLocked"
         :uploading="audioUploading"
         :progress="audioProgress"
+        :pending-action="pendingAudio?.action || ''"
         :show-addon-checkout="mobileViewport && propertiesOpen"
         id-prefix="mobile-audio"
-        @upload="uploadAudio"
+        @stage="stageAudio"
         @remove="confirmRemoveAudio"
-        @music-addon-confirmed="musicAddonConfirmed" /><EditorProperties
+        @cancel-pending="cancelPendingAudio"
+        @music-addon-confirmed="musicAddonConfirmed" /><ProjectAddonOffersPanel
+        v-if="mobileViewport && propertiesOpen && project"
+        :project-id="project.id"
+        :template-id="project.template_id"
+        :usage="project.asset_usage"
+        :refresh-token="projectAddonsRefreshToken"
+        @confirmed="projectAddonConfirmed" /><EditorProperties
         v-if="project"
         :name="form.name"
         :overrides="form.overrides"
         :fields="project.editable_schema"
         :assets="project.image_assets"
         :audio-assets="project.audio_assets"
+        :max-image-upload-bytes="project.asset_usage?.image_upload?.max_upload_bytes ?? 5242879"
         :audio-state="audioState"
         :disabled="busy || versionPreviewLocked || !project.rights.customize"
         :selected="selected"

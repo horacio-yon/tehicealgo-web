@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useLocale } from '@/core/i18n.js'
@@ -17,10 +17,11 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   uploading: { type: Boolean, default: false },
   progress: { type: Number, default: 0 },
+  pendingAction: { type: String, default: '' },
   idPrefix: { type: String, default: 'audio' },
   showAddonCheckout: { type: Boolean, default: false },
 })
-const emit = defineEmits(['upload', 'remove', 'music-addon-confirmed'])
+const emit = defineEmits(['stage', 'remove', 'cancel-pending', 'music-addon-confirmed'])
 const { t } = useLocale()
 const fileInput = ref(null)
 const selectedFile = ref(null)
@@ -35,14 +36,19 @@ const uploadDisabled = computed(
     !rightsAccepted.value,
 )
 
-function selectFile(event) {
-  selectedFile.value = event.target.files?.[0] || null
+async function selectFile(event) {
+  const file = event.target.files?.[0] || null
+  if (props.pendingAction) {
+    emit('cancel-pending')
+    await nextTick()
+  }
+  selectedFile.value = file
   rightsAccepted.value = false
 }
 
 function upload() {
   if (uploadDisabled.value) return
-  emit('upload', { file: selectedFile.value, rightsAccepted: rightsAccepted.value })
+  emit('stage', { file: selectedFile.value, rightsAccepted: rightsAccepted.value })
 }
 
 watch(
@@ -98,6 +104,7 @@ watch(
       ></audio>
       <Button
         v-if="canDelete"
+        v-show="pendingAction !== 'remove'"
         :label="t('Remove MP3')"
         icon="pi pi-trash"
         severity="danger"
@@ -107,6 +114,38 @@ watch(
         @click="emit('remove')"
       />
     </div>
+
+    <Message
+      v-if="pendingAction === 'replace'"
+      class="project-audio-pending"
+      severity="info"
+      :closable="false"
+      role="status"
+    >
+      <span class="project-audio-pending-copy">{{
+        track
+          ? t('The replacement MP3 will be applied when you save.')
+          : t('The MP3 will be added when you save.')
+      }}</span>
+      <Button
+        :label="t('Cancel pending audio change')"
+        text
+        size="small"
+        @click="emit('cancel-pending')"
+      />
+    </Message>
+    <Message
+      v-else-if="pendingAction === 'remove'"
+      class="project-audio-pending"
+      severity="warn"
+      :closable="false"
+      role="status"
+    >
+      <span class="project-audio-pending-copy">{{
+        t('The MP3 will be removed when you save. The published audio stays unchanged.')
+      }}</span>
+      <Button :label="t('Keep current MP3')" text size="small" @click="emit('cancel-pending')" />
+    </Message>
 
     <div v-if="canUpload" class="project-audio-upload">
       <label :for="idPrefix + '-file'">{{ t(track ? 'Replace MP3' : 'Choose an MP3') }}</label>
@@ -131,10 +170,10 @@ watch(
         :aria-label="t('MP3 upload progress')"
       ></progress>
       <Button
-        :label="t('Upload MP3')"
+        :label="pendingAction === 'replace' ? t('MP3 ready to save') : t('Prepare MP3 for saving')"
         icon="pi pi-upload"
         :loading="uploading"
-        :disabled="uploadDisabled"
+        :disabled="uploadDisabled || pendingAction === 'replace'"
         @click="upload"
       />
     </div>

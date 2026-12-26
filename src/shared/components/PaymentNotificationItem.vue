@@ -27,44 +27,60 @@ const amount = computed(() =>
 )
 const title = computed(() => {
   const key =
-    data.value.event === 'template_purchased'
-      ? 'notifications.templateTitle'
-      : data.value.event === 'pass_renewed'
-        ? 'notifications.passRenewedTitle'
-        : data.value.event === 'pass_change_scheduled'
-          ? 'notifications.passScheduledTitle'
-          : data.value.event === 'pass_upgraded'
-            ? 'notifications.passUpgradedTitle'
-            : data.value.event === 'payment_review_required'
-              ? 'notifications.reviewTitle'
-              : 'notifications.passActivatedTitle'
+    data.value.event === 'project_expiry_reminder'
+      ? 'notifications.projectExpiryTitle'
+      : ['project_addon_purchased', 'project_addon_pending'].includes(data.value.event)
+        ? data.value.event === 'project_addon_pending'
+          ? 'notifications.projectAddonPendingTitle'
+          : 'notifications.projectAddonTitle'
+        : data.value.event === 'template_purchased'
+          ? 'notifications.templateTitle'
+          : data.value.event === 'pass_renewed'
+            ? 'notifications.passRenewedTitle'
+            : data.value.event === 'pass_change_scheduled'
+              ? 'notifications.passScheduledTitle'
+              : data.value.event === 'pass_upgraded'
+                ? 'notifications.passUpgradedTitle'
+                : data.value.event === 'payment_review_required'
+                  ? 'notifications.reviewTitle'
+                  : 'notifications.passActivatedTitle'
 
   return t(key, { product: product.value })
 })
 const description = computed(() => {
   const key =
-    data.value.event === 'template_purchased'
-      ? 'notifications.templateBody'
-      : data.value.event === 'pass_renewed'
-        ? 'notifications.passRenewedBody'
-        : data.value.event === 'pass_change_scheduled'
-          ? 'notifications.passScheduledBody'
-          : data.value.event === 'pass_upgraded'
-            ? 'notifications.passUpgradedBody'
-            : data.value.event === 'payment_review_required'
-              ? 'notifications.reviewBody'
-              : 'notifications.passActivatedBody'
+    data.value.event === 'project_expiry_reminder'
+      ? 'notifications.projectExpiryBody'
+      : ['project_addon_purchased', 'project_addon_pending'].includes(data.value.event)
+        ? data.value.event === 'project_addon_pending'
+          ? 'notifications.projectAddonPendingBody'
+          : 'notifications.projectAddonBody'
+        : data.value.event === 'template_purchased'
+          ? 'notifications.templateBody'
+          : data.value.event === 'pass_renewed'
+            ? 'notifications.passRenewedBody'
+            : data.value.event === 'pass_change_scheduled'
+              ? 'notifications.passScheduledBody'
+              : data.value.event === 'pass_upgraded'
+                ? 'notifications.passUpgradedBody'
+                : data.value.event === 'payment_review_required'
+                  ? 'notifications.reviewBody'
+                  : 'notifications.passActivatedBody'
   const dateValue =
     data.value.event === 'pass_change_scheduled' ? data.value.starts_at : data.value.ends_at
   const date = dateValue
     ? new Intl.DateTimeFormat(locale.value === 'es' ? 'es-PE' : 'en-US', {
-        dateStyle: 'medium',
+        ...(data.value.event === 'project_expiry_reminder'
+          ? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }
+          : { dateStyle: 'medium' }),
       }).format(new Date(dateValue))
     : ''
+  const dateLabel = data.value.event === 'project_expiry_reminder' && date ? `${date} UTC` : date
 
-  return t(key, { product: product.value, amount: amount.value, date })
+  return t(key, { product: product.value, amount: amount.value, date: dateLabel })
 })
 const icon = computed(() => {
+  if (data.value.event === 'project_expiry_reminder') return 'pi pi-calendar-clock'
   if (data.value.event === 'template_purchased') return 'pi pi-shopping-bag'
   if (data.value.event === 'payment_review_required') return 'pi pi-exclamation-triangle'
   return 'pi pi-crown'

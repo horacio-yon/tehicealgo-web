@@ -45,6 +45,7 @@ export function hostedStorageKey(
   purchaseKind = 'template',
   projectId = null,
   paymentMethod = null,
+  projectAddonProductKey = null,
 ) {
   if (product === 'pass' && planKey) {
     return planCheckoutStorageKey(
@@ -58,7 +59,8 @@ export function hostedStorageKey(
     )
   }
   if (product === 'template' && purchaseKind === 'addon') {
-    return `manage-template.hosted.${Number(userId)}.template.addon.${Number(projectId)}.${Number(priceId)}.${provider || 'default'}`
+    const productScope = projectAddonProductKey ? `${projectAddonProductKey}.` : ''
+    return `manage-template.hosted.${Number(userId)}.template.addon.${Number(projectId)}.${productScope}${Number(priceId)}.${provider || 'default'}`
   }
   return `manage-template.hosted.${userId}.${product}.${templateId || 'pass'}`
 }
@@ -72,6 +74,7 @@ export function findTemplateAddonRecovery({
   currentKey,
   provider = null,
   selectedAddonProductIds = [],
+  projectAddonProductKey = null,
 }) {
   if (
     !storage ||
@@ -100,6 +103,9 @@ export function findTemplateAddonRecovery({
         if (
           record?.purchaseKind !== 'addon' ||
           Number(record.projectId) !== Number(projectId) ||
+          (projectAddonProductKey
+            ? record.projectAddonProductKey !== projectAddonProductKey
+            : record.projectAddonProductKey != null) ||
           (record.templateId != null && Number(record.templateId) !== Number(templateId)) ||
           (provider && record.option?.provider && record.option.provider !== provider) ||
           !hasUncertainAttempt
@@ -233,7 +239,10 @@ export function startHostedAttempt({
   consentToImmediateUpgrade = false,
   purchaseKind = 'template',
   projectId = null,
+  individualProductPriceId = null,
 }) {
+  const projectAddonPriceId =
+    individualProductPriceId == null ? null : Number(individualProductPriceId)
   if (
     !['pass', 'template'].includes(product) ||
     !Number.isSafeInteger(Number(priceId)) ||
@@ -268,7 +277,11 @@ export function startHostedAttempt({
       (purchaseKind === 'addon' &&
         (!Number.isSafeInteger(Number(projectId)) ||
           Number(projectId) < 1 ||
-          selectedAddonProductIds.length !== 1)))
+          (projectAddonPriceId === null && selectedAddonProductIds.length !== 1) ||
+          (projectAddonPriceId !== null &&
+            (!Number.isSafeInteger(projectAddonPriceId) ||
+              projectAddonPriceId < 1 ||
+              selectedAddonProductIds.length !== 0)))))
   )
     throw new TypeError('A project and one selected add-on are required for an add-on purchase.')
   const body =
@@ -284,7 +297,11 @@ export function startHostedAttempt({
           payment_method: method,
         }
   if (!(product === 'pass' && quoteId)) {
-    body[product === 'pass' ? 'price_id' : 'template_price_id'] = Number(priceId)
+    if (product === 'template' && projectAddonPriceId !== null) {
+      body.individual_product_price_id = projectAddonPriceId
+    } else {
+      body[product === 'pass' ? 'price_id' : 'template_price_id'] = Number(priceId)
+    }
     if (offerVersion) body.offer_version = offerVersion
   }
   const selectedIds = [...new Set(selectedAddonProductIds.map(Number))].sort((a, b) => a - b)

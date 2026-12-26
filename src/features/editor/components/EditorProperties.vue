@@ -17,6 +17,7 @@ const props = defineProps({
   assets: Array,
   audioAssets: Array,
   audioState: { type: Object, default: () => ({}) },
+  maxImageUploadBytes: { type: Number, default: 5 * 1024 * 1024 - 1 },
   disabled: Boolean,
   selected: String,
   prefix: String,
@@ -363,13 +364,13 @@ function updatePickerColor(field, value) {
           custom-upload
           auto
           accept="image/png,image/jpeg,image/webp"
-          :max-file-size="5242880"
+          :max-file-size="maxImageUploadBytes"
           :choose-label="t('Upload image')"
           :disabled="disabled"
           @uploader="$emit('upload', field.key, $event.files[0])"
         />
         <small class="field-help">{{
-          t('Use a template image or upload PNG, JPEG or WebP up to 5 MiB.')
+          t('Use a template image or upload PNG, JPEG or WebP under 5 MiB.')
         }}</small>
       </template>
       <template v-else-if="field.type === 'audio'">

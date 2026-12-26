@@ -38,6 +38,31 @@ test('Yape add-on recovery keys isolate project and price', () => {
 
   assert.equal(new Set([first, anotherProject, anotherPrice]).size, 3)
   assert.equal(first, 'manage-template.yape.7.template.addon.123.8.mercadopago')
+  const extension = yapeStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'addon',
+    123,
+    'yape',
+    'publication_extension_30d',
+  )
+  const capacity = yapeStorageKey(
+    7,
+    'template',
+    12,
+    null,
+    8,
+    'purchase',
+    'addon',
+    123,
+    'yape',
+    'project_capacity_2_images_20_mib',
+  )
+  assert.notEqual(extension, capacity)
 })
 
 test('startYapeAttempt posts token and offer confirmation and clearConfirmedYapeAttempt only clears confirmed UUID', async () => {
