@@ -11,6 +11,7 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
+import SupportSessionBanner from '@/shared/components/SupportSessionBanner.vue'
 import ProjectUsageSummary from '@/features/editor/components/ProjectUsageSummary.vue'
 import ProjectAddonOffersPanel from '@/features/editor/components/ProjectAddonOffersPanel.vue'
 import ProjectAudioPanel from '@/features/editor/components/ProjectAudioPanel.vue'
@@ -739,6 +740,7 @@ onUnmounted(() => {
         />
       </div>
     </header>
+    <SupportSessionBanner class="editor-support-banner" />
     <div v-if="project" class="editor-plan-action">
       <Button
         :label="t('Compare plans')"
@@ -1033,6 +1035,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.editor-support-banner {
+  margin: 12px 16px 0;
+  flex-shrink: 0;
+}
 .project-editor .editor-viewport {
   flex: 0 0 auto;
 }

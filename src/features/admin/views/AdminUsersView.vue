@@ -407,6 +407,24 @@ function formatGrantDate(date) {
   }).format(new Date(date))
 }
 
+async function copyUserId(id) {
+  try {
+    await navigator.clipboard.writeText(String(id))
+    toast.add({
+      severity: 'success',
+      summary: t('User ID copied'),
+      detail: `#${id}`,
+      life: 2500,
+    })
+  } catch {
+    toast.add({
+      severity: 'error',
+      summary: t('Could not copy user ID'),
+      life: 3500,
+    })
+  }
+}
+
 function paginateUsers(event) {
   userPage.value = event.page + 1
   userRows.value = event.rows
@@ -562,6 +580,24 @@ onUnmounted(() => {
           </div>
         </template>
 
+        <Column field="id" :header="t('ID')" :style="{ width: '124px', minWidth: '112px' }">
+          <template #body="{ data }">
+            <div class="admin-user-id-cell">
+              <span class="admin-user-id-value" data-testid="admin-user-id">#{{ data.id }}</span>
+              <Button
+                type="button"
+                icon="pi pi-copy"
+                text
+                rounded
+                size="small"
+                severity="secondary"
+                :aria-label="t('Copy user ID {id}', { id: data.id })"
+                :title="t('Copy user ID {id}', { id: data.id })"
+                @click="copyUserId(data.id)"
+              />
+            </div>
+          </template>
+        </Column>
         <Column :header="t('User')" :style="{ minWidth: '280px' }">
           <template #body="{ data }">
             <div class="table-name">
@@ -1118,6 +1154,18 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.admin-user-id-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-user-id-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .template-grant-form {

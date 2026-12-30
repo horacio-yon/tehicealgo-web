@@ -2251,5 +2251,13 @@
   "Uses plan quota": "Uses plan quota",
   "Not occupying a slot currently": "Not occupying a slot currently",
   "Automatic status checks are exhausted. Confirm the publication status manually.": "Automatic status checks are exhausted. Confirm the publication status manually.",
-  "Check publication status": "Check publication status"
+  "Check publication status": "Check publication status",
+  "ID": "ID",
+  "Copy user ID {id}": "Copy user ID {id}",
+  "User ID copied": "User ID copied",
+  "Could not copy user ID": "Could not copy user ID",
+  "supportSession.bannerTitle": "Temporary support session active",
+  "supportSession.bannerDescription": "This session lasts up to 30 minutes and blocks security and payment changes.",
+  "supportSession.bannerDescriptionWithExpiry": "Temporary session with security and payment actions blocked. Expires: {expiresAt}.",
+  "supportSession.close": "Close support session"
 }

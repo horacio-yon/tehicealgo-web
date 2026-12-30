@@ -12,6 +12,7 @@ import Message from 'primevue/message'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useToast } from 'primevue/usetoast'
+import SupportSessionBanner from '@/shared/components/SupportSessionBanner.vue'
 import UserNavigation from '@/features/editor/components/UserNavigation.vue'
 import BrandLogo from '@/shared/components/BrandLogo.vue'
 import PaymentNotificationBell from '@/shared/components/PaymentNotificationBell.vue'
@@ -202,6 +203,7 @@ onMounted(() => {
         </div>
       </header>
       <main class="admin-content">
+        <SupportSessionBanner />
         <section
           v-if="auth.user && auth.user.email_verified === false"
           class="email-verification-banner"
