@@ -1,4 +1,6 @@
 <script setup>
+import { templatePresentationMedia } from '@/shared/services/templatePresentationMedia.js'
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
@@ -12,6 +14,7 @@ const props = defineProps({
   hoverIntent: Boolean,
 })
 const { t, locale } = useLocale()
+const presentationMedia = computed(() => templatePresentationMedia(props.template, locale.value))
 const metadata = computed(() => templateMetadata(props.template, locale.value))
 const sourceIndex = ref(0)
 const viewerVisible = ref(false)
@@ -60,19 +63,19 @@ let previewEnvironmentActive = false
 const canPreview = computed(
   () =>
     ['catalog', 'home'].includes(props.variant) &&
-    typeof props.template.preview_video_url === 'string' &&
-    Boolean(props.template.preview_video_url.trim()),
+    typeof presentationMedia.value.preview_video_url === 'string' &&
+    Boolean(presentationMedia.value.preview_video_url.trim()),
 )
 const hasDetailPreview = computed(
   () =>
     props.variant === 'detail' &&
     !detailPreviewFailed.value &&
-    typeof props.template.preview_video_url === 'string' &&
-    Boolean(props.template.preview_video_url.trim()),
+    typeof presentationMedia.value.preview_video_url === 'string' &&
+    Boolean(presentationMedia.value.preview_video_url.trim()),
 )
 const previewEnvironmentEnabled = computed(() => canPreview.value || hasDetailPreview.value)
 const detailVideoUrl = computed(() =>
-  hasDetailPreview.value ? apiUrl(props.template.preview_video_url.trim()) : '',
+  hasDetailPreview.value ? apiUrl(presentationMedia.value.preview_video_url.trim()) : '',
 )
 const detailVideoVisible = computed(() => detailFrameReady.value && hasDetailPreview.value)
 const detailVideoPreload = computed(() => {
@@ -84,8 +87,8 @@ const previewVisible = computed(
 )
 const availableSources = computed(() => {
   const sources = []
-  if (typeof props.template.cover?.url === 'string' && props.template.cover.url) {
-    sources.push({ kind: 'cover', url: apiUrl(props.template.cover.url) })
+  if (typeof presentationMedia.value.cover?.url === 'string' && presentationMedia.value.cover.url) {
+    sources.push({ kind: 'cover', url: apiUrl(presentationMedia.value.cover.url) })
   }
   const thumbnail = props.template.thumbnail
   if (thumbnail?.status === 'ready' && typeof thumbnail.url === 'string' && thumbnail.url) {
@@ -141,7 +144,7 @@ function watchPendingVisibility() {
 function stopPreview(releaseSource = false) {
   clearHoverTimer()
   playbackAttempt++
-  const video = canPreview.value ? previewVideo.value : null
+  const video = props.variant !== 'detail' ? previewVideo.value : null
   if (video) {
     video.pause()
     try {
@@ -164,7 +167,7 @@ function stopPreview(releaseSource = false) {
 
 function stopDetailPlayback() {
   clearDetailFrameTimer()
-  const video = hasDetailPreview.value ? previewVideo.value : null
+  const video = props.variant === 'detail' ? previewVideo.value : null
   if (video && !video.paused) video.pause()
   detailPlaying.value = false
   detailPlaybackOrigin = ''
@@ -452,7 +455,7 @@ async function startPreview(origin) {
   previewOrigin.value = origin
   previewActive.value = true
   playbackCoordinator.claim()
-  previewVideoSource.value = apiUrl(props.template.preview_video_url.trim())
+  previewVideoSource.value = apiUrl(presentationMedia.value.preview_video_url.trim())
   await nextTick()
 
   const video = previewVideo.value
@@ -616,7 +619,7 @@ watch(availableSources, () => {
 })
 
 watch(
-  () => props.template.preview_video_url,
+  [() => locale.value, () => presentationMedia.value.preview_video_url],
   () => {
     stopPreview(true)
     previewFailed.value = false
@@ -631,6 +634,7 @@ watch(
     autoplayBlocked = false
     automaticFrameTimedOut = false
   },
+  { flush: 'sync' },
 )
 
 watch(
@@ -748,7 +752,7 @@ async function restoreFocus() {
       :aria-label="t('gifts.fallback')"
     >
       <div class="public-template-artwork-meta">
-        <span>{{ template.category?.public_name || t('gifts.gift') }}</span>
+        <span>{{ taxonomyName(template.category, locale) || t('gifts.gift') }}</span>
         <i class="pi pi-image" aria-hidden="true"></i>
       </div>
       <div class="public-template-artwork-copy">

@@ -1,3 +1,4 @@
+import { templatePresentationMedia } from './templatePresentationMedia.js'
 import { api, apiUrl, downloadFile } from '@/core/api.js'
 const prefix = '/api/v1/account'
 const query = (filters) =>
@@ -56,11 +57,9 @@ export const workspaceService = {
   paymentAttempts: () => api(prefix + '/payment-attempts'),
   download: (kind, id) => downloadFile(prefix + '/' + kind + '/' + id + '/download'),
 }
-export function workspaceTemplatePreviewMode(item, project = false) {
+export function workspaceTemplatePreviewMode(item, project = false, locale = 'es') {
   if (project || item?.is_premium !== true || item.rights?.preview === true) return 'interactive'
-  return typeof item.preview_video_url === 'string' && item.preview_video_url.trim()
-    ? 'video'
-    : 'cover'
+  return templatePresentationMedia(item, locale).preview_video_url ? 'video' : 'cover'
 }
 
 export function isolatedPreviewUrl(value, expectedOrigin, appOrigin = globalThis.location?.origin) {

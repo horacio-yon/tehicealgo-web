@@ -427,12 +427,8 @@ test(
     const landingCategory = (
       await (await fetch('http://127.0.0.1:8000/api/v1/public/categories?per_page=48')).json()
     ).data.find((category) => category.slug === 'landing-pages')
-    assert.ok(
-      collectionPresentation.categoryLabels.includes(
-        landingCategory.public_name || landingCategory.name,
-      ),
-    )
-    assert.equal(collectionPresentation.cardCategory, template.category?.public_name || null)
+    assert.ok(collectionPresentation.categoryLabels.includes(landingCategory.name))
+    assert.equal(collectionPresentation.cardCategory, template.category?.name || null)
     assert.match(collectionPresentation.detailAction, /Ver detalle/)
     assert.ok(Number.isFinite(collectionPresentation.firstCardTop))
     assert.ok(collectionPresentation.width <= collectionPresentation.viewportWidth)

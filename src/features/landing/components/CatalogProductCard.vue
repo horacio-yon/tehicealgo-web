@@ -1,4 +1,6 @@
 <script setup>
+import { templatePresentationMedia } from '@/shared/services/templatePresentationMedia.js'
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
@@ -40,7 +42,7 @@ const accessIcon = computed(
       administrative_grant: 'pi-gift',
     })[accessState.value] || '',
 )
-const category = computed(() => props.template.category?.public_name?.trim())
+const category = computed(() => taxonomyName(props.template.category, locale.value))
 const detailLinkLabel = computed(() => `${metadata.value.name}, ${t('catalog.viewDetail')}`)
 const description = computed(() => {
   const copy = metadata.value.description?.trim()
@@ -57,8 +59,7 @@ const price = computed(() =>
 const tags = computed(() =>
   (props.template.tags ?? [])
     .map((tag) => ({
-      label:
-        tag.slug === 'responsive' ? t('catalog.tag.mobileFriendly') : tag.public_name || tag.name,
+      label: taxonomyName(tag, locale.value),
       icon: tag.slug === 'responsive' ? 'pi-mobile' : 'pi-tag',
     }))
     .filter((tag) => tag.label)
@@ -66,7 +67,11 @@ const tags = computed(() =>
 )
 
 function updateArtworkHover(event) {
-  if (!props.template.preview_video_url || !['mouse', 'pen'].includes(event.pointerType)) return
+  if (
+    !templatePresentationMedia(props.template, locale.value).preview_video_url ||
+    !['mouse', 'pen'].includes(event.pointerType)
+  )
+    return
 
   const bounds = artworkElement.value?.getBoundingClientRect()
   const isOverArtwork = Boolean(

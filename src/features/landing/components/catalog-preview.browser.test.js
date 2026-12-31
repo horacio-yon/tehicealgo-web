@@ -127,7 +127,7 @@ test(
         id, slug: 'preview-' + id, name, description: 'Un detalle para compartir.',
         cover: { url: '/__preview__/cover.svg' }, thumbnail: null,
         preview_video_url: video ? '/__preview__/' + video + '.mp4' : null,
-        category: { id: 1, slug: 'details', public_name: 'Detalles' },
+        category: { id: 1, slug: 'details', name: 'Detalles' },
         tags: [], is_premium: false, prices: [],
       });
       window.fetch = (request, ...options) => {
@@ -536,6 +536,7 @@ test(
       () => evaluate("document.querySelectorAll('.gift-cover-card').length === 4"),
       'home collection',
     )
+    await waitFor(() => evaluate("!document.querySelector('#app-boot')"), 'home application boot')
     await evaluate(
       `document.querySelector('#collection').scrollIntoView({block:'center', behavior:'instant'})`,
     )
@@ -555,16 +556,27 @@ test(
         `Array.from(document.querySelectorAll('.gift-cover-card video')).filter(video => !video.paused && video.classList.contains('is-visible')).map(video => Number(video.closest('li').dataset.coverIndex))`,
       )
     const moveToHome = async (index) => {
-      const point = await evaluate(`(() => {
-        const card = document.querySelector('[data-cover-index="${index}"]');
-        const box = card.querySelector('.public-template-artwork').getBoundingClientRect();
-        const y = box.top + box.height / 2;
-        for (let x = box.right - 8; x > box.left; x -= 8) {
-          if (document.elementFromPoint(x, y)?.closest('.gift-cover-card') === card) return { x, y };
-        }
-        return null;
-      })()`)
-      assert.ok(point, 'card has an exposed hover area')
+      let previous
+      let stableSamples = 0
+      const point = await waitFor(async () => {
+        const current = await evaluate(`(() => {
+          const card = document.querySelector('[data-cover-index="${index}"]');
+          const box = card.querySelector('.public-template-artwork').getBoundingClientRect();
+          const y = box.top + box.height / 2;
+          for (let x = box.right - 8; x > box.left; x -= 8) {
+            if (document.elementFromPoint(x, y)?.closest('.gift-cover-card') === card) return { x, y };
+          }
+          return null;
+        })()`)
+        const stable =
+          current &&
+          previous &&
+          Math.abs(current.x - previous.x) < 0.1 &&
+          Math.abs(current.y - previous.y) < 0.1
+        stableSamples = stable ? stableSamples + 1 : 0
+        previous = current
+        return stableSamples >= 2 ? current : false
+      }, `stable exposed hover area for home card ${index}`)
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
     }
     await moveToHome(0)

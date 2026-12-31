@@ -1,4 +1,5 @@
 <script setup>
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -105,8 +106,8 @@ function price(item) {
           :hover-intent="hoveredCard === item.id && !dragging"
         />
         <div class="gift-product-info">
-          <span v-if="item.category?.public_name" class="gift-product-category">
-            {{ item.category.public_name }}
+          <span v-if="taxonomyName(item.category, locale)" class="gift-product-category">
+            {{ taxonomyName(item.category, locale) }}
           </span>
           <h3 :id="`collection-name-${item.id}`">{{ item.name }}</h3>
           <p :id="`collection-description-${item.id}`" class="gift-description">

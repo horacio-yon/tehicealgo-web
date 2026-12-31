@@ -286,7 +286,7 @@ test(
     )
     const formLayout = await evaluate(`(() => {
       const form = document.querySelector('form.admin-editor-form');
-      const label = form.querySelector('.form-field > label');
+      const label = form.querySelector('label[for="item-name"]');
       const required = label.querySelector('span');
       return {
         display: getComputedStyle(form).display,

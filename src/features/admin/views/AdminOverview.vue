@@ -1,4 +1,5 @@
 <script setup>
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
@@ -10,7 +11,7 @@ import AdminPaymentProviderSettings from '../components/AdminPaymentProviderSett
 import { adminService } from '@/features/admin/services/admin.js'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
-const { t } = useLocale(),
+const { t, locale } = useLocale(),
   auth = useAuthStore()
 const loading = ref(true),
   error = ref(''),
@@ -105,7 +106,9 @@ onMounted(load)
               ><div class="table-name">
                 <span class="item-monogram">{{ item.name[0] }}</span><span
                   ><strong>{{ item.name }}</strong
-                  ><small>{{ item.category?.name || t('Uncategorized') }}</small></span
+                  ><small>{{
+                    taxonomyName(item.category, locale) || t('Uncategorized')
+                  }}</small></span
                 >
               </div></template
             ></Column

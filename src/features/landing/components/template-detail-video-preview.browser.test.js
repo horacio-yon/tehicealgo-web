@@ -16,7 +16,7 @@ const previewTemplate = {
   description: 'Un regalo digital para sorprender a alguien especial.',
   is_premium: true,
   catalog_access: 'none',
-  category: { public_name: 'Regalo digital' },
+  category: { name: 'Regalo digital' },
   tags: [],
   cover: { url: '/gift-detail/gift-box.webp' },
   thumbnail: { status: 'absent', url: null },
@@ -264,13 +264,26 @@ test(
       await writeFile(join(evidenceDirectory, filename), Buffer.from(data, 'base64'))
     }
     const clickSelector = async (selector, { touch = false } = {}) => {
-      const point = await evaluate(`(() => {
-        const element = document.querySelector(${JSON.stringify(selector)});
-        if (!element) return null;
-        const box = element.getBoundingClientRect();
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      })()`)
-      assert.ok(point, `Missing clickable element: ${selector}`)
+      let previous
+      let stableSamples = 0
+      const point = await waitFor(async () => {
+        const current = await evaluate(`(() => {
+          const element = document.querySelector(${JSON.stringify(selector)});
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          const y = box.top + box.height / 2;
+          return { x, y, hittable: box.width > 0 && box.height > 0 && element.contains(document.elementFromPoint(x, y)) };
+        })()`)
+        const stable =
+          current?.hittable &&
+          previous &&
+          Math.abs(current.x - previous.x) < 0.1 &&
+          Math.abs(current.y - previous.y) < 0.1
+        stableSamples = stable ? stableSamples + 1 : 0
+        previous = current
+        return stableSamples >= 2 ? { x: current.x, y: current.y } : false
+      }, `stable clickable element: ${selector}`)
       if (touch) {
         await send('Input.dispatchTouchEvent', {
           type: 'touchStart',

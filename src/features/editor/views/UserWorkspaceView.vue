@@ -1,4 +1,6 @@
 <script setup>
+import { templatePresentationMedia } from '@/shared/services/templatePresentationMedia.js'
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
@@ -86,10 +88,12 @@ const previewOpen = ref(false),
   previewLoading = ref(false),
   frameLoading = ref(false)
 const restrictedPreviewMode = computed(() =>
-  workspaceTemplatePreviewMode(previewItem.value, projects.value),
+  workspaceTemplatePreviewMode(previewItem.value, projects.value, locale.value),
 )
 const restrictedPreviewVideoUrl = computed(() =>
-  restrictedPreviewMode.value === 'video' ? apiUrl(previewItem.value.preview_video_url) : '',
+  restrictedPreviewMode.value === 'video'
+    ? apiUrl(templatePresentationMedia(previewItem.value, locale.value).preview_video_url)
+    : '',
 )
 const restrictedPreviewCoverOnly = computed(() => restrictedPreviewMode.value === 'cover')
 const restrictedPreviewNeedsPurchase = computed(
@@ -506,7 +510,7 @@ onUnmounted(() => {
           <Select
             v-model="category"
             :options="categories"
-            option-label="name"
+            :option-label="(item) => taxonomyName(item, locale)"
             option-value="slug"
             :placeholder="t('All categories')"
             show-clear
@@ -596,12 +600,16 @@ onUnmounted(() => {
         </div>
         <div v-else-if="view === 'grid'" class="workspace-template-grid">
           <article v-for="item in items" :key="item.id" class="workspace-template-card">
-            <TemplateThumbnail :thumbnail="item.thumbnail" :cover="item.cover" :name="item.name" />
+            <TemplateThumbnail
+              :thumbnail="item.thumbnail"
+              :cover="projects ? item.cover : templatePresentationMedia(item, locale).cover"
+              :name="item.name"
+            />
             <div class="workspace-card-body">
               <div class="workspace-card-meta">
                 <Tag
                   class="workspace-category-tag"
-                  :value="item.category?.name || t('Uncategorized')"
+                  :value="taxonomyName(item.category, locale) || t('Uncategorized')"
                   severity="secondary"
                 />
                 <Tag
@@ -667,14 +675,14 @@ onUnmounted(() => {
                 <div class="workspace-list-name">
                   <TemplateThumbnail
                     :thumbnail="data.thumbnail"
-                    :cover="data.cover"
+                    :cover="projects ? data.cover : templatePresentationMedia(data, locale).cover"
                     :name="data.name"
                   />
                   <div>
                     <strong>{{ data.name }}</strong>
                     <Tag
                       class="workspace-category-tag"
-                      :value="data.category?.name || t('Uncategorized')"
+                      :value="taxonomyName(data.category, locale) || t('Uncategorized')"
                       severity="secondary"
                     />
                     <Tag
@@ -745,8 +753,13 @@ onUnmounted(() => {
           <video
             v-if="restrictedPreviewVideoUrl"
             class="workspace-preview-video"
+            :key="locale + restrictedPreviewVideoUrl"
             :src="restrictedPreviewVideoUrl"
-            :poster="previewItem?.cover?.url ? apiUrl(previewItem.cover.url) : undefined"
+            :poster="
+              templatePresentationMedia(previewItem, locale).cover?.url
+                ? apiUrl(templatePresentationMedia(previewItem, locale).cover.url)
+                : undefined
+            "
             controls
             playsinline
             preload="metadata"
@@ -755,7 +768,7 @@ onUnmounted(() => {
           <div v-else-if="restrictedPreviewCoverOnly" class="workspace-preview-cover">
             <TemplateThumbnail
               :thumbnail="{ status: 'missing' }"
-              :cover="previewItem?.cover"
+              :cover="templatePresentationMedia(previewItem, locale).cover"
               :name="previewItem?.name"
             />
           </div>

@@ -75,7 +75,8 @@ test(
             status, headers: { 'Content-Type': 'application/json' },
           }));
           window.fetch = (request, options = {}) => {
-            const path = new URL(typeof request === 'string' ? request : request.url, location.href).pathname;
+            const requestedUrl = new URL(typeof request === 'string' ? request : request.url, location.href);
+            const path = requestedUrl.pathname;
             const method = options.method || 'GET';
             if (path === '/sanctum/csrf-cookie') {
               document.cookie = 'XSRF-TOKEN=browser-test-token; path=/';
@@ -103,6 +104,7 @@ test(
               return reply({ data: { max_size_bytes: 10485760 } });
             const statusMatch = path.match(/^\\/api\\/v1\\/admin\\/templates\\/(\\d+)\\/preview-video\\/status$/);
             if (statusMatch) {
+              if (requestedUrl.searchParams.get('locale') === 'en') return reply({ data: { status: 'none', exists: false, size_bytes: null, url: null } });
               const id = Number(statusMatch[1]);
               state.statusRequests.push(id);
               if (id === 42 && legacy.legacyReference)

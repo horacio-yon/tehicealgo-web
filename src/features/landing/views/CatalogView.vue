@@ -1,4 +1,5 @@
 <script setup>
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -241,15 +242,11 @@ async function selectPage(currentPage) {
 }
 
 function publicCategoryLabel(category) {
-  if (typeof category?.public_name === 'string' && category.public_name.trim()) {
-    return category.public_name.trim()
-  }
-  return category?.name?.trim() || ''
+  return taxonomyName(category, locale.value)
 }
 
 function tagLabel(tag) {
-  if (tag?.slug === 'responsive') return t('catalog.tag.mobileFriendly')
-  return typeof tag?.public_name === 'string' ? tag.public_name : tag?.name || ''
+  return taxonomyName(tag, locale.value)
 }
 
 const commercial = useCommercialCurrencyStore()
@@ -930,8 +927,8 @@ onUnmounted(() => {
         <h1 id="template-detail-heading">{{ selectedMetadata.name }}</h1>
         <p>{{ selectedMetadata.description }}</p>
         <p>
-          {{ selected.category?.name || t('Uncategorized') }} ·
-          {{ selected.tags.map((tag) => tag.name).join(', ') }}
+          {{ publicCategoryLabel(selected.category) || t('Uncategorized') }} ·
+          {{ selected.tags.map(tagLabel).join(', ') }}
         </p>
         <AlternateCurrencyButton
           v-if="selected.is_premium && !detailPrice.selected && detailPrice.alternate"

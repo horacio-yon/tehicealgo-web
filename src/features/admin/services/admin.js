@@ -3,12 +3,24 @@ export const adminService = {
   list: (kind, query) => api('/api/v1/admin/' + kind + '?' + new URLSearchParams(query)),
   save: (kind, id, body, options = {}) => {
     const path = '/api/v1/admin/' + kind + (id ? '/' + id : '')
-    if (kind === 'templates' && options.previewVideoFile) {
+    const requestBody =
+      kind === 'templates'
+        ? {
+            ...body,
+            ...(options.removePreviewVideo ? { remove_preview_video: true } : {}),
+            ...(options.removePreviewVideoEn ? { remove_preview_video_en: true } : {}),
+          }
+        : body
+    if (kind === 'templates' && (options.previewVideoFile || options.previewVideoFileEn)) {
       const multipart = new FormData()
       if (id) multipart.append('_method', 'PUT')
-      multipart.append('template_data', JSON.stringify(body))
-      multipart.append('preview_video', options.previewVideoFile, options.previewVideoFile.name)
-
+      multipart.append('template_data', JSON.stringify(requestBody))
+      for (const [field, file] of [
+        ['preview_video', options.previewVideoFile],
+        ['preview_video_en', options.previewVideoFileEn],
+      ]) {
+        if (file) multipart.append(field, file, file.name)
+      }
       return api(path, {
         method: 'POST',
         body: multipart,
@@ -16,18 +28,14 @@ export const adminService = {
       })
     }
 
-    const requestBody =
-      kind === 'templates' && options.removePreviewVideo
-        ? { ...body, remove_preview_video: true }
-        : body
-
     return api(path, { method: id ? 'PUT' : 'POST', body: requestBody })
   },
   remove: (kind, id) => api('/api/v1/admin/' + kind + '/' + id, { method: 'DELETE' }),
   duplicate: (id) => api('/api/v1/admin/templates/' + id + '/duplicate', { method: 'POST' }),
-  uploadCover: (id, body) =>
-    api('/api/v1/admin/templates/' + id + '/cover', { method: 'POST', body }),
-  removeCover: (id) => api('/api/v1/admin/templates/' + id + '/cover', { method: 'DELETE' }),
+  uploadCover: (id, body, locale = 'es') =>
+    api('/api/v1/admin/templates/' + id + '/cover?locale=' + locale, { method: 'POST', body }),
+  removeCover: (id, locale = 'es') =>
+    api('/api/v1/admin/templates/' + id + '/cover?locale=' + locale, { method: 'DELETE' }),
   testProjects: (templateId) => api('/api/v1/admin/templates/' + templateId + '/test-projects'),
   createTestProject: (templateId, body) =>
     api('/api/v1/admin/templates/' + templateId + '/test-projects', { method: 'POST', body }),
@@ -77,8 +85,8 @@ export const adminService = {
     api('/api/v1/admin/users/' + userId + '/projects/' + projectId, { method: 'DELETE' }),
   overview: () => api('/api/v1/admin/overview'),
   previewVideoConfig: () => api('/api/v1/admin/template-preview-video/config'),
-  previewVideoStatus: (templateId) =>
-    api('/api/v1/admin/templates/' + templateId + '/preview-video/status'),
+  previewVideoStatus: (templateId, locale = 'es') =>
+    api('/api/v1/admin/templates/' + templateId + '/preview-video/status?locale=' + locale),
   paymentProviderSettings: () => api('/api/v1/admin/payment-provider-settings'),
   templateBenefitOptions: () => api('/api/v1/admin/template-benefits'),
   updatePaymentProviderSettings: (body) =>

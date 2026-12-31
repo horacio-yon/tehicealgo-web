@@ -291,7 +291,6 @@
   "catalog.searchPlaceholder": "Birthday, love, Christmas…",
   "catalog.categoryFilters": "Gift categories",
   "catalog.category.digitalGifts": "Digital gifts",
-  "catalog.tag.mobileFriendly": "Mobile friendly",
   "catalog.allGifts": "All gifts",
   "catalog.filters": "Filters",
   "catalog.priceFilter": "Price",
@@ -2264,5 +2263,19 @@
   "Template description (ES)": "Template description (ES)",
   "Template name (EN)": "Template name (EN)",
   "Template description (EN)": "Template description (EN)",
-  "No English translation": "No English translation"
+  "No English translation": "No English translation",
+  "Name (ES)": "Name (ES)",
+  "Name (EN)": "Name (EN)",
+  "English cover image": "English cover image",
+  "No English cover image": "No English cover image",
+  "English walkthrough video": "English walkthrough video",
+  "No English walkthrough video": "No English walkthrough video",
+  "Spanish cover image": "Spanish cover image",
+  "Spanish walkthrough video": "Spanish walkthrough video",
+  "English presentation resources are optional. Each missing resource uses its Spanish counterpart in the catalog.": "English presentation resources are optional. Each missing resource uses its Spanish counterpart in the catalog.",
+  "Preview video changes are applied when you save the template.": "Preview video changes are applied when you save the template.",
+  "Remove preview video": "Remove preview video",
+  "Saved preview video is missing from storage.": "Saved preview video is missing from storage.",
+  "Remove image": "Remove image",
+  "Could not play preview video.": "Could not play preview video."
 }

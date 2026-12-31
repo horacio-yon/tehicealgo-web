@@ -291,7 +291,6 @@
   "catalog.searchPlaceholder": "Cumpleaños, amor, Navidad…",
   "catalog.categoryFilters": "Categorías de detalles",
   "catalog.category.digitalGifts": "Detalles digitales",
-  "catalog.tag.mobileFriendly": "Se adapta a móviles",
   "catalog.allGifts": "Todos los detalles",
   "catalog.filters": "Filtros",
   "catalog.priceFilter": "Precio",
@@ -2264,5 +2263,19 @@
   "Template description (ES)": "Descripci\u00f3n de plantilla (ES)",
   "Template name (EN)": "Nombre de plantilla (EN)",
   "Template description (EN)": "Descripci\u00f3n de plantilla (EN)",
-  "No English translation": "Sin traducci\u00f3n al ingl\u00e9s"
+  "No English translation": "Sin traducci\u00f3n al ingl\u00e9s",
+  "Name (ES)": "Nombre (ES)",
+  "Name (EN)": "Nombre (EN)",
+  "English cover image": "Imagen de portada (EN)",
+  "No English cover image": "Sin portada en inglés",
+  "English walkthrough video": "Video de recorrido (EN)",
+  "No English walkthrough video": "Sin video de recorrido en inglés",
+  "Spanish cover image": "Imagen de portada (ES)",
+  "Spanish walkthrough video": "Video de recorrido (ES)",
+  "English presentation resources are optional. Each missing resource uses its Spanish counterpart in the catalog.": "Los recursos EN son opcionales. Cada recurso ausente utiliza su equivalente ES en el catálogo.",
+  "Preview video changes are applied when you save the template.": "Los cambios del video se aplican al guardar la plantilla.",
+  "Remove preview video": "Quitar video de recorrido",
+  "Saved preview video is missing from storage.": "El video guardado no est? disponible en el almacenamiento.",
+  "Remove image": "Quitar imagen",
+  "Could not play preview video.": "No se pudo reproducir el video de recorrido."
 }

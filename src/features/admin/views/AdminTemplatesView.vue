@@ -1,4 +1,6 @@
 <script setup>
+import TemplateEnglishMediaFields from '../components/TemplateEnglishMediaFields.vue'
+import { taxonomyName } from '@/shared/services/taxonomyName.js'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -139,6 +141,14 @@ const coverContext = createTemplateCoverContext()
 const coverDisplayUrl = computed(() =>
   templateCoverDisplayUrl(coverPreview.value || coverUrl.value),
 )
+const englishCoverBusy = ref(false)
+const englishMedia = ref({})
+function englishCoverChanged(data) {
+  englishMedia.value = { ...englishMedia.value, cover_en: data.cover_en ?? null }
+  void load()
+}
+const previewVideoFileEn = ref(null)
+const removePreviewVideoEn = ref(false)
 const previewVideoFile = ref(null)
 const previewVideoUrl = ref('')
 const previewVideoSizeBytes = ref(null)
@@ -536,6 +546,9 @@ async function edit(item = null) {
   editingPublishedTemplate.value = isTemplates.value && item?.status === 'published'
   clearCoverSelection()
   resetPreviewVideo(item)
+  englishMedia.value = item || {}
+  previewVideoFileEn.value = null
+  removePreviewVideoEn.value = false
   coverUrl.value = item?.cover?.url || ''
   coverError.value = ''
   coverBusy.value = false
@@ -564,7 +577,7 @@ async function edit(item = null) {
   showAdditionalDurationPackages.value = false
   loadCommercialPrices(item)
   if (item) {
-    Object.assign(form, { name: item.name, slug: item.slug })
+    Object.assign(form, { name: item.name, name_en: item.name_en ?? null, slug: item.slug })
     if (isTemplates.value) {
       Object.assign(form, {
         description: item.description,
@@ -821,6 +834,8 @@ watch(
       previewVideoStatusLoading.value = false
       clearPreviewVideoSelection()
       previewVideoPendingRemove.value = false
+      previewVideoFileEn.value = null
+      removePreviewVideoEn.value = false
     }
   },
   { flush: 'sync' },
@@ -1227,7 +1242,7 @@ function removeTestProject(testProject) {
   })
 }
 async function save() {
-  if (busy.value) return
+  if (busy.value || coverBusy.value || englishCoverBusy.value) return
   busy.value = true
   formError.value = ''
   errors.value = {}
@@ -1250,9 +1265,11 @@ async function save() {
             commercial_features: features,
             ...(form.is_premium ? { duration_package_keys: durationPackagePayload() } : {}),
           }
-        : { name: form.name, slug: form.slug },
+        : { name: form.name, name_en: form.name_en, slug: form.slug },
       {
         previewVideoFile: videoFile,
+        previewVideoFileEn: isTemplates.value ? previewVideoFileEn.value : null,
+        removePreviewVideoEn: isTemplates.value && removePreviewVideoEn.value,
         removePreviewVideo: removeVideo,
         onUploadProgress: (progress) => {
           previewVideoTransferProgress.value = progress
@@ -1260,6 +1277,9 @@ async function save() {
       },
     )
     if (isTemplates.value) {
+      englishMedia.value = result.data
+      previewVideoFileEn.value = null
+      removePreviewVideoEn.value = false
       const isNewTemplate = !editing.value
       editing.value = result.data.id
       loadCommercialPrices(result.data)
@@ -1509,7 +1529,7 @@ onUnmounted(() => {
             <p>{{ t('Create your first item or adjust the filters.') }}</p>
             <Button :label="t('Clear filters')" text @click="clear" /></div
         ></template>
-        <Column field="name" :header="t('Name')" sortable
+        <Column field="name" :header="t(isTemplates ? 'Name' : 'Name (ES)')" sortable
           ><template #body="{ data }"
             ><div class="table-name">
               <span class="item-monogram">{{ data.name.slice(0, 1).toUpperCase() }}</span><span
@@ -1519,9 +1539,17 @@ onUnmounted(() => {
             </div></template
           ></Column
         >
+        <Column v-if="!isTemplates" field="name_en" :header="t('Name (EN)')">
+          <template #body="{ data }">
+            <span v-if="data.name_en?.trim()">{{ data.name_en }}</span>
+            <span v-else class="muted">{{ t('No English translation') }}</span>
+          </template>
+        </Column>
         <Column v-if="isTemplates" :header="t('Category')"
           ><template #body="{ data }"
-            ><span class="muted">{{ data.category?.name || t('Uncategorized') }}</span></template
+            ><span class="muted">{{
+              taxonomyName(data.category, locale) || t('Uncategorized')
+            }}</span></template
           ></Column
         >
         <Column v-if="isTemplates" field="status" :header="t('Status')" sortable
@@ -1586,7 +1614,9 @@ onUnmounted(() => {
                 text
                 rounded
                 severity="secondary"
-                :aria-label="t('Edit') + ': ' + data.name"
+                :aria-label="
+                  t('Edit') + ': ' + (isTemplates ? data.name : taxonomyName(data, locale))
+                "
                 :disabled="busy"
                 @click="edit(data)"
               /><Button
@@ -1603,7 +1633,9 @@ onUnmounted(() => {
                 text
                 rounded
                 severity="danger"
-                :aria-label="t('Delete') + ': ' + data.name"
+                :aria-label="
+                  t('Delete') + ': ' + (isTemplates ? data.name : taxonomyName(data, locale))
+                "
                 :disabled="busy"
                 @click="remove(data)"
               /></div></template
@@ -1658,10 +1690,26 @@ onUnmounted(() => {
             }}</small>
           </div>
         </div>
+        <div v-if="!isTemplates" class="form-field">
+          <label for="taxonomy-name-en">{{ t('Name (EN)') }}</label>
+          <InputText
+            id="taxonomy-name-en"
+            v-model="form.name_en"
+            maxlength="160"
+            :placeholder="t('No English translation')"
+            :invalid="!!errors.name_en"
+          />
+          <small v-if="!form.name_en?.trim()" class="field-help">{{
+            t('No English translation')
+          }}</small>
+          <small v-for="message in errors.name_en" :key="message" class="field-error">{{
+            t(message)
+          }}</small>
+        </div>
         <div class="field-grid">
           <div class="form-field">
             <label for="item-name"
-              >{{ t(isTemplates ? 'Template name (ES)' : 'Name') }} <span>*</span></label
+              >{{ t(isTemplates ? 'Template name (ES)' : 'Name (ES)') }} <span>*</span></label
             ><InputText
               id="item-name"
               v-model="form.name"
@@ -1745,7 +1793,7 @@ onUnmounted(() => {
                 v-model="form.category_id"
                 input-id="item-category"
                 :options="categories"
-                option-label="name"
+                :option-label="(item) => taxonomyName(item, locale)"
                 option-value="id"
                 show-clear
                 filter
@@ -1758,7 +1806,7 @@ onUnmounted(() => {
                 v-model="form.tag_ids"
                 input-id="item-tags"
                 :options="tags"
-                option-label="name"
+                :option-label="(item) => taxonomyName(item, locale)"
                 option-value="id"
                 filter
                 :max-selected-labels="2"
@@ -2095,10 +2143,23 @@ onUnmounted(() => {
               </article>
             </div>
           </section>
+          <TemplateEnglishMediaFields
+            v-if="visible"
+            v-model:video-file="previewVideoFileEn"
+            v-model:remove-video="removePreviewVideoEn"
+            :template-id="editing || undefined"
+            :cover="englishMedia.cover_en"
+            :video-url="englishMedia.preview_video_en_url || ''"
+            :max-video-bytes="previewVideoMaxBytes || undefined"
+            :errors="errors.preview_video_en || []"
+            :busy="busy"
+            @cover-changed="englishCoverChanged"
+            @cover-busy-changed="englishCoverBusy = $event"
+          />
           <div class="editor-section-heading">
             <span class="step-number">04</span>
             <div>
-              <h3>{{ t('Cover image') }}</h3>
+              <h3>{{ t('Spanish cover image') }}</h3>
               <p>{{ t('Choose one static cover image for this template.') }}</p>
             </div>
           </div>
@@ -2184,7 +2245,7 @@ onUnmounted(() => {
             <div class="editor-section-heading">
               <span class="step-number">05</span>
               <div>
-                <h3>{{ t('Animated preview') }}</h3>
+                <h3>{{ t('Spanish walkthrough video') }}</h3>
                 <p>{{ t('Add an optional MP4 preview for this template.') }}</p>
               </div>
             </div>
@@ -2566,6 +2627,7 @@ onUnmounted(() => {
           @click="visible = false" /><Button
           type="submit"
           form="admin-item-form"
+          :disabled="coverBusy || englishCoverBusy"
           icon="pi pi-check"
           :label="t('Save changes')"
           :loading="busy"
