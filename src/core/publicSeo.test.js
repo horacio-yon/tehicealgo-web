@@ -249,3 +249,23 @@ test('invalid site origins are rejected before they can become canonical URLs', 
     '/en/catalog',
   )
 })
+
+test('template SEO selects each field independently and retains original metadata', () => {
+  const documentRef = new FakeDocument()
+  const route = { meta: { seoPage: 'catalog' } }
+  const template = {
+    name: 'Original title',
+    description: 'Original description',
+    name_en: null,
+    description_en: 'English description',
+  }
+  applyPublicSeo(route, 'en', 'https://gifts.example', documentRef, template)
+  assert.equal(documentRef.title, 'Original title | Te hice algo')
+  assert.equal(documentRef.querySelector('meta[name="description"]').content, 'English description')
+  applyPublicSeo(route, 'es', 'https://gifts.example', documentRef, template)
+  assert.equal(
+    documentRef.querySelector('meta[name="description"]').content,
+    'Original description',
+  )
+  assert.equal(template.description, 'Original description')
+})

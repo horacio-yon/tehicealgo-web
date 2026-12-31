@@ -1,4 +1,5 @@
 <script setup>
+import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { apiUrl } from '@/core/api.js'
@@ -10,7 +11,8 @@ const props = defineProps({
   variant: { type: String, default: 'catalog' },
   hoverIntent: Boolean,
 })
-const { t } = useLocale()
+const { t, locale } = useLocale()
+const metadata = computed(() => templateMetadata(props.template, locale.value))
 const sourceIndex = ref(0)
 const viewerVisible = ref(false)
 const openButton = ref(null)
@@ -725,7 +727,7 @@ async function restoreFocus() {
     >
       <img
         :src="activeSource.url"
-        :alt="template.name"
+        :alt="metadata.name"
         :loading="variant === 'detail' ? 'eager' : 'lazy'"
         decoding="async"
         @error="handleImageError"
@@ -734,7 +736,7 @@ async function restoreFocus() {
     <img
       v-else-if="activeSource"
       :src="activeSource.url"
-      :alt="template.name"
+      :alt="metadata.name"
       loading="lazy"
       decoding="async"
       @error="handleImageError"
@@ -751,7 +753,7 @@ async function restoreFocus() {
       </div>
       <div class="public-template-artwork-copy">
         <small>{{ t('gifts.fallback') }}</small>
-        <strong>{{ template.name }}</strong>
+        <strong>{{ metadata.name }}</strong>
       </div>
     </div>
     <Teleport
@@ -874,7 +876,7 @@ async function restoreFocus() {
       ref="viewerImage"
       class="public-template-artwork-viewer-image"
       :src="activeSource.url"
-      :alt="template.name"
+      :alt="metadata.name"
       decoding="async"
       @error="handleImageError"
     />

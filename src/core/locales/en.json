@@ -2259,5 +2259,10 @@
   "supportSession.bannerTitle": "Temporary support session active",
   "supportSession.bannerDescription": "This session lasts up to 30 minutes and blocks security and payment changes.",
   "supportSession.bannerDescriptionWithExpiry": "Temporary session with security and payment actions blocked. Expires: {expiresAt}.",
-  "supportSession.close": "Close support session"
+  "supportSession.close": "Close support session",
+  "Template name (ES)": "Template name (ES)",
+  "Template description (ES)": "Template description (ES)",
+  "Template name (EN)": "Template name (EN)",
+  "Template description (EN)": "Template description (EN)",
+  "No English translation": "No English translation"
 }

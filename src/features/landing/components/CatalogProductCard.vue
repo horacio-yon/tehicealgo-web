@@ -1,4 +1,5 @@
 <script setup>
+import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, ref } from 'vue'
 import { useLocale } from '@/core/i18n.js'
 import { formatPrice } from '@/shared/services/catalog.js'
@@ -15,6 +16,7 @@ const emit = defineEmits(['open', 'remember'])
 const artworkElement = ref(null)
 const pointerOverArtwork = ref(false)
 const { t, locale } = useLocale()
+const metadata = computed(() => templateMetadata(props.template, locale.value))
 const commercial = useCommercialCurrencyStore()
 const offer = computed(() => commercialPrice(props.template.prices, commercial.currency))
 const accessState = computed(() => {
@@ -39,10 +41,10 @@ const accessIcon = computed(
     })[accessState.value] || '',
 )
 const category = computed(() => props.template.category?.public_name?.trim())
-const detailLinkLabel = computed(() => `${props.template.name}, ${t('catalog.viewDetail')}`)
+const detailLinkLabel = computed(() => `${metadata.value.name}, ${t('catalog.viewDetail')}`)
 const description = computed(() => {
-  const copy = props.template.description?.trim()
-  const identity = [props.template.name, props.template.slug].map((value) =>
+  const copy = metadata.value.description?.trim()
+  const identity = [metadata.value.name, props.template.slug].map((value) =>
     value?.trim().toLowerCase(),
   )
   return copy && !identity.includes(copy.toLowerCase()) ? copy : t('catalog.genericDescription')
@@ -131,7 +133,7 @@ function leaveCard() {
       <span v-if="!shelf && category" class="template-category-label">{{ category }}</span>
       <div class="template-title">
         <component :is="heading">
-          {{ template.name }}
+          {{ metadata.name }}
         </component>
       </div>
       <p>{{ description }}</p>

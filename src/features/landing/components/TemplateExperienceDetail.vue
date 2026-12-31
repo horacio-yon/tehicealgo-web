@@ -1,4 +1,5 @@
 <script setup>
+import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -143,8 +144,11 @@ const singleOffer = computed(() => (offers.value.length === 1 ? offers.value[0] 
 
 const purchaseAvailable = computed(() => !showAccess.value && offers.value.some(offerHasCheckout))
 const canCreateGift = computed(() => isFree.value)
+const metadata = computed(() =>
+  templateMetadata({ ...props.template, ...experience.value?.template }, locale.value),
+)
 const detailValue = computed(() => {
-  const template = experience.value?.template
+  const template = { ...experience.value?.template, ...metadata.value }
   const description = template?.description?.trim()
   const identity = [template?.name, template?.slug]
     .filter(Boolean)
@@ -153,7 +157,7 @@ const detailValue = computed(() => {
     ? description
     : t('gift.detail.value')
 })
-const displayTitle = computed(() => experience.value?.template?.name || props.template.name)
+const displayTitle = computed(() => metadata.value.name)
 const activePurchasePriceId = ref(null)
 const culqiPublicKey = import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''
 let pollTimer = null
@@ -1891,7 +1895,7 @@ watch(
             </div>
           </div>
           <p class="experience-lede">
-            {{ experience ? detailValue : template.description || t('gift.detail.value') }}
+            {{ experience ? detailValue : metadata.description || t('gift.detail.value') }}
           </p>
         </div>
 

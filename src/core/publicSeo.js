@@ -1,3 +1,4 @@
+import { templateMetadata } from '../shared/services/templateMetadata.js'
 export const PUBLIC_SEO_CONTENT = Object.freeze({
   es: Object.freeze({
     title: 'Dedicatorias digitales personalizadas | Te hice algo',
@@ -225,6 +226,7 @@ export function applyPublicSeo(
   selectedLanguage,
   configuredOrigin,
   documentRef = globalThis.document,
+  template = null,
 ) {
   if (!documentRef) return null
   applyRobotsDirective(route, documentRef)
@@ -237,6 +239,11 @@ export function applyPublicSeo(
   const origin =
     normalizePublicSiteOrigin(configuredOrigin) ||
     normalizePublicSiteOrigin(documentRef.defaultView?.location?.origin)
+  if (template && seo.page === 'catalog') {
+    const metadata = templateMetadata(template, seo.language)
+    seo.title = `${metadata.name} | Te hice algo`
+    seo.description = metadata.description
+  }
   documentRef.title = seo.title
   documentRef.documentElement.lang = seo.language
   upsertMetaDescription(documentRef, seo.description)

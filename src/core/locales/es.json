@@ -2259,5 +2259,10 @@
   "supportSession.bannerTitle": "Acceso temporal de soporte activo",
   "supportSession.bannerDescription": "Esta sesión dura como máximo 30 minutos y tiene bloqueados los cambios de seguridad y pagos.",
   "supportSession.bannerDescriptionWithExpiry": "Sesión temporal con cambios de seguridad y pagos bloqueados. Vence: {expiresAt}.",
-  "supportSession.close": "Cerrar sesión de soporte"
+  "supportSession.close": "Cerrar sesión de soporte",
+  "Template name (ES)": "Nombre de plantilla (ES)",
+  "Template description (ES)": "Descripci\u00f3n de plantilla (ES)",
+  "Template name (EN)": "Nombre de plantilla (EN)",
+  "Template description (EN)": "Descripci\u00f3n de plantilla (EN)",
+  "No English translation": "Sin traducci\u00f3n al ingl\u00e9s"
 }

@@ -66,6 +66,8 @@ const defaults = () => ({
   name: '',
   slug: '',
   description: '',
+  name_en: null,
+  description_en: null,
   category_id: null,
   tag_ids: [],
   is_premium: false,
@@ -566,6 +568,8 @@ async function edit(item = null) {
     if (isTemplates.value) {
       Object.assign(form, {
         description: item.description,
+        name_en: item.name_en ?? null,
+        description_en: item.description_en ?? null,
         category_id: item.category?.id || null,
         tag_ids: item.tags.map((tag) => tag.id),
         is_premium: item.is_premium,
@@ -1625,9 +1629,39 @@ onUnmounted(() => {
             <p>{{ t('A clear identity for your collection.') }}</p>
           </div>
         </div>
+        <div v-if="isTemplates" class="field-grid">
+          <div class="form-field">
+            <label for="template-name-en">{{ t('Template name (EN)') }}</label>
+            <InputText
+              id="template-name-en"
+              v-model="form.name_en"
+              maxlength="160"
+              :placeholder="t('No English translation')"
+              :invalid="!!errors.name_en"
+            />
+            <small v-for="message in errors.name_en" :key="message" class="field-error">{{
+              t(message)
+            }}</small>
+          </div>
+          <div class="form-field">
+            <label for="template-description-en">{{ t('Template description (EN)') }}</label>
+            <Textarea
+              id="template-description-en"
+              v-model="form.description_en"
+              maxlength="10000"
+              :placeholder="t('No English translation')"
+              :invalid="!!errors.description_en"
+              rows="4"
+            />
+            <small v-for="message in errors.description_en" :key="message" class="field-error">{{
+              t(message)
+            }}</small>
+          </div>
+        </div>
         <div class="field-grid">
           <div class="form-field">
-            <label for="item-name">{{ t('Name') }} <span>*</span></label
+            <label for="item-name"
+              >{{ t(isTemplates ? 'Template name (ES)' : 'Name') }} <span>*</span></label
             ><InputText
               id="item-name"
               v-model="form.name"
@@ -1692,7 +1726,7 @@ onUnmounted(() => {
         </div>
         <template v-if="isTemplates"
           ><div class="form-field">
-            <label for="item-description">{{ t('Description') }} <span>*</span></label
+            <label for="item-description">{{ t('Template description (ES)') }} <span>*</span></label
             ><Textarea
               id="item-description"
               v-model="form.description"

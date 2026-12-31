@@ -1,4 +1,5 @@
 <script setup>
+import { templateMetadata } from '@/shared/services/templateMetadata.js'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocale } from '@/core/i18n.js'
@@ -16,6 +17,9 @@ const { t: localize } = useI18n({ useScope: 'global' })
 const group = ref(null)
 const stage = ref(null)
 const hoveredCard = ref(null)
+const localizedTemplates = computed(() =>
+  props.templates.map((item) => ({ ...item, ...templateMetadata(item, locale.value) })),
+)
 const count = computed(() => props.templates.length)
 const {
   active,
@@ -74,7 +78,7 @@ function price(item) {
       @dragstart.prevent
     >
       <li
-        v-for="(item, index) in templates"
+        v-for="(item, index) in localizedTemplates"
         :key="item.id"
         class="gift-cover-card"
         :class="{ 'is-current': index === active }"
@@ -140,7 +144,7 @@ function price(item) {
       </button>
       <div class="gift-cover-pages" role="group" :aria-label="t('gifts.coverflow.positions')">
         <button
-          v-for="(item, index) in templates"
+          v-for="(item, index) in localizedTemplates"
           :key="item.id"
           type="button"
           class="gift-cover-dot"
@@ -166,7 +170,7 @@ function price(item) {
         localize('gifts.coverflow.position', {
           index: active + 1,
           total: count,
-          name: templates[active]?.name,
+          name: localizedTemplates[active]?.name,
         })
       }}
     </p>

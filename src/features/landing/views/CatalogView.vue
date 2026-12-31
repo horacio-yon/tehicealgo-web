@@ -6,7 +6,8 @@ import Message from 'primevue/message'
 import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
 import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { useLocale } from '@/core/i18n.js'
-import { localizedPublicPath } from '@/core/publicSeo.js'
+import { templateMetadata } from '@/shared/services/templateMetadata.js'
+import { applyPublicSeo, localizedPublicPath } from '@/core/publicSeo.js'
 import {
   catalogService,
   formatPrice,
@@ -111,6 +112,20 @@ const tags = ref([])
 const templates = ref([])
 const meta = ref(null)
 const selected = ref(null)
+const selectedMetadata = computed(() => templateMetadata(selected.value, locale.value))
+watch(
+  [selected, locale, () => route.fullPath],
+  () => {
+    applyPublicSeo(
+      route,
+      locale.value,
+      import.meta.env.VITE_PUBLIC_SITE_URL,
+      document,
+      selected.value,
+    )
+  },
+  { flush: 'post' },
+)
 const detailTrigger = ref(null)
 const loading = ref(false)
 const detailLoading = ref(false)
@@ -912,8 +927,8 @@ onUnmounted(() => {
       <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
       <template v-if="selected"
         ><span class="public-eyebrow">{{ t('TEMPLATE DETAILS') }}</span>
-        <h1 id="template-detail-heading">{{ selected.name }}</h1>
-        <p>{{ selected.description }}</p>
+        <h1 id="template-detail-heading">{{ selectedMetadata.name }}</h1>
+        <p>{{ selectedMetadata.description }}</p>
         <p>
           {{ selected.category?.name || t('Uncategorized') }} ·
           {{ selected.tags.map((tag) => tag.name).join(', ') }}
