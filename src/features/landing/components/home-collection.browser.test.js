@@ -33,7 +33,7 @@ test(
       source: `
       const nativeFetch = window.fetch.bind(window);
       const params = new URLSearchParams(location.search);
-      const count = Number(params.get('count') ?? 6);
+      const count = Number(params.get('count') ?? 5);
       const gift = index => ({
         id: index + 1, slug: 'gift-' + (index + 1), name: 'Detalle ' + (index + 1),
         description: 'Una sorpresa especial para celebrar un gran momento.',
@@ -156,11 +156,11 @@ test(
 
     await go()
     await waitFor(ready, 'fixture cards')
-    assert.deepEqual(await evaluate('window.coverflowRequests'), ['6'])
-    assert.equal(await evaluate("document.querySelectorAll('.gift-cover-card').length"), 6)
+    assert.deepEqual(await evaluate('window.coverflowRequests'), ['5'])
+    assert.equal(await evaluate("document.querySelectorAll('.gift-cover-card').length"), 5)
     assert.equal(await evaluate("document.querySelectorAll('.gift-product[href]').length"), 1)
     await press('.gift-cover-arrow:first-child')
-    assert.equal(await index(), 5, 'reduced motion snaps immediately and wraps')
+    assert.equal(await index(), 4, 'reduced motion snaps immediately and wraps')
     await evaluate("document.querySelector('.gift-coverflow').focus()")
     await send('Input.dispatchKeyEvent', {
       type: 'keyDown',
@@ -266,6 +266,7 @@ test(
       () => evaluate("Boolean(document.querySelector('#collection [role=alert]'))"),
       'collection error',
     )
+    await viewport(1440)
     for (const count of [0, 1, 2, 3, 4, 5]) {
       await go(`?count=${count}`)
       await waitFor(
@@ -282,6 +283,10 @@ test(
       if (count > 1) {
         await press('.gift-cover-arrow:first-child')
         assert.equal(await index(), count - 1)
+      }
+      if (count > 0) {
+        const geometry = await centers()
+        assert.equal(geometry.visible, count < 5 ? Math.min(count, 3) : 5)
       }
       assert.deepEqual(await evaluate('window.coverflowErrors'), [])
     }

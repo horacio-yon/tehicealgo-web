@@ -33,7 +33,7 @@ let disposed = false
 let loadingTimer
 async function load() {
   const request = ++requestSequence
-  const filters = { per_page: 6 }
+  const filters = { per_page: 5 }
   clearTimeout(loadingTimer)
   loadingSlow.value = false
   const cached = catalogService.peekList(filters)

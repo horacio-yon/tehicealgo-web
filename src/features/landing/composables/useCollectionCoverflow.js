@@ -29,7 +29,7 @@ export function useCollectionCoverflow(stage, group, count) {
 
   function render() {
     const mobile = mode === 'mobile'
-    const visibleDistance = mode === 'desktop' ? 2.5 : 1.48
+    const visibleDistance = mode === 'desktop' && count() >= 5 ? 2.5 : 1.48
     const fadeEdge = Math.min(visibleDistance, count() > 2 ? count() / 2 : Infinity)
     slides.forEach((slide, index) => {
       const distance = offset(index, cursor.position)
