@@ -301,7 +301,7 @@
   "catalog.pageNumber": "Page {page}",
   "catalog.resultRange": "Showing {from}–{to} of {total} details",
   "catalog.availableCount": "0 details available | 1 detail available | {count} details available",
-  "catalog.viewDetail": "View detail",
+  "catalog.viewDetail": "View details",
   "catalog.genericDescription": "A digital gift to surprise someone special.",
   "catalog.detailAria": "Gift details",
   "catalog.loading": "Finding gifts…",

@@ -79,7 +79,7 @@ test(
     const screenshots = process.env.CATALOG_SCREENSHOT_DIR
     if (screenshots) await mkdir(screenshots, { recursive: true })
     for (const [width, columns] of [
-      [1440, 3],
+      [1440, 4],
       [800, 2],
       [390, 1],
       [320, 1],

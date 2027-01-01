@@ -126,6 +126,11 @@ The optional backend `WorkspaceDemoSeeder` defines additional Gold and Platinum 
 After the template upload/editor changes, the frontend suite passed 18 tests and the production build succeeded.
 Browser-based responsive and end-to-end verification remains outstanding.
 
+That build result predates the current catalog-card redesign and does not validate this working tree. The affected
+serial browser suite (4 tests), lint, formatting check, and `git diff --check` passed for the catalog changes. The
+production build remains pending until the deployment's definitive HTTPS origin is configured in
+`VITE_PUBLIC_SITE_URL`; then run `npm run build`.
+
 Manual review should cover session restoration, ES/EN and themes, mobile navigation, role/plan restrictions, template version upload, project creation, live property/image editing, stale-save conflicts, publication, isolated previews and authenticated downloads. Missing renderer output must display an unavailable state rather than a decorative fallback.
 
 ## Remaining work and limitations

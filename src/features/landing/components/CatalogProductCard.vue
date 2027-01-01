@@ -8,6 +8,7 @@ import { formatPrice } from '@/shared/services/catalog.js'
 import PublicTemplateArtwork from './PublicTemplateArtwork.vue'
 import AlternateCurrencyButton from './AlternateCurrencyButton.vue'
 import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import { templateDescriptionSegments } from '../services/templateExperience.js'
 
 const props = defineProps({
   template: { type: Object, required: true },
@@ -31,7 +32,9 @@ const accessLabel = computed(() =>
   accessState.value ? t(`catalog.access.${accessState.value}.label`) : '',
 )
 const accessDescription = computed(() =>
-  accessState.value ? t(`catalog.access.${accessState.value}.description`) : '',
+  accessState.value && accessState.value !== 'premium'
+    ? t(`catalog.access.${accessState.value}.description`)
+    : '',
 )
 const accessIcon = computed(
   () =>
@@ -51,6 +54,7 @@ const description = computed(() => {
   )
   return copy && !identity.includes(copy.toLowerCase()) ? copy : t('catalog.genericDescription')
 })
+const descriptionSegments = computed(() => templateDescriptionSegments(description.value))
 const price = computed(() =>
   props.template.is_premium === false
     ? t('Free')
@@ -60,7 +64,13 @@ const tags = computed(() =>
   (props.template.tags ?? [])
     .map((tag) => ({
       label: taxonomyName(tag, locale.value),
-      icon: tag.slug === 'responsive' ? 'pi-mobile' : 'pi-tag',
+      icon:
+        {
+          responsive: 'pi-desktop',
+          minimal: 'pi-minus',
+          interactive: 'pi-play-circle',
+          music: 'pi-volume-up',
+        }[tag.slug] || 'pi-tag',
     }))
     .filter((tag) => tag.label)
     .slice(0, 2),
@@ -117,22 +127,12 @@ function leaveCard() {
     <div ref="artworkElement" class="catalog-product-art">
       <PublicTemplateArtwork :template="template" :hover-intent="pointerOverArtwork" />
       <span
-        v-if="accessState && accessState !== 'included'"
+        v-if="accessState === 'premium'"
         class="catalog-product-badge"
         :class="`catalog-product-badge--${accessState}`"
-        :aria-label="`${accessLabel}. ${accessDescription}`"
       >
         <i class="pi" :class="accessIcon" aria-hidden="true"></i>{{ accessLabel }}
       </span>
-    </div>
-    <div v-if="accessState === 'included'" class="catalog-product-included-strip">
-      <span
-        class="catalog-product-badge catalog-product-badge--included"
-        :aria-label="`${accessLabel}. ${accessDescription}`"
-      >
-        <i class="pi" :class="accessIcon" aria-hidden="true"></i>{{ accessLabel }}
-      </span>
-      <span>{{ accessDescription }}</span>
     </div>
     <div class="template-card-body">
       <span v-if="!shelf && category" class="template-category-label">{{ category }}</span>
@@ -141,10 +141,22 @@ function leaveCard() {
           {{ metadata.name }}
         </component>
       </div>
-      <p>{{ description }}</p>
-      <p v-if="accessState && accessState !== 'included'" class="catalog-product-access-copy">
-        {{ accessDescription }}
+      <p class="catalog-product-description">
+        <template v-for="(segment, index) in descriptionSegments" :key="index">
+          <strong v-if="segment.type === 'strong'">{{ segment.text }}</strong>
+          <em v-else-if="segment.type === 'em'">{{ segment.text }}</em>
+          <template v-else>{{ segment.text }}</template>
+        </template>
       </p>
+      <div
+        v-if="['purchased', 'included', 'administrative_grant'].includes(accessState)"
+        class="catalog-product-access-strip"
+      >
+        <span class="catalog-product-badge" :class="`catalog-product-badge--${accessState}`">
+          <i class="pi" :class="accessIcon" aria-hidden="true"></i>{{ accessLabel }}
+        </span>
+        <span>{{ accessDescription }}</span>
+      </div>
       <div v-if="tags.length" class="catalog-product-tags">
         <span v-for="(tag, index) in tags" :key="index"
           ><i class="pi" :class="tag.icon" aria-hidden="true"></i>{{ tag.label }}</span

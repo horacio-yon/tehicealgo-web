@@ -40,6 +40,7 @@ test(
         { id: 2, slug: 'portfolios', name: 'Portfolios' },
         { id: 3, slug: 'business', name: 'Business' },
         { id: 4, slug: 'new-category', name: 'New real category' },
+        { id: 5, slug: 'special-events', name: 'Special events' },
       ];
       const gift = (category, index) => ({
         id: category.id * 100 + index, name: category.name + ' ' + (index + 1),
@@ -65,7 +66,7 @@ test(
           const size = Number(url.searchParams.get('per_page'));
           window.catalogShelfRequests.push({ slug, size });
           const category = categories.find(item => item.slug === slug) || categories[0];
-          const total = [8, 2, 1, 4][category.id - 1];
+          const total = [8, 2, 1, 4, 3][category.id - 1];
           return Promise.resolve(Response.json({
             data: Array.from({ length: Math.min(total, size) }, (_, index) => gift(category, index)),
             meta: { total, last_page: Math.ceil(total / size), current_page: 1 },
@@ -88,6 +89,26 @@ test(
         deviceScaleFactor: 1,
         mobile: false,
       })
+    const assertRailControlsMatchOverflow = async (width) => {
+      await viewport(width)
+      await waitFor(
+        () =>
+          evaluate(`(() => [...document.querySelectorAll('.catalog-rail-viewport[data-catalog-rail^="gifts-"]')].every(viewport => {
+            const controls = viewport.closest('.catalog-rail').querySelector('.catalog-rail-buttons');
+            const overflows = viewport.scrollWidth - viewport.clientWidth > 2;
+            return Boolean(controls) === overflows;
+          }))()`),
+        `carousel controls follow measured overflow at ${width}px`,
+      )
+      const states =
+        await evaluate(`([...document.querySelectorAll('.catalog-rail-viewport[data-catalog-rail^="gifts-"]')].map(viewport => ({
+        count: viewport.querySelectorAll('.catalog-product').length,
+        overflows: viewport.scrollWidth - viewport.clientWidth > 2,
+        controls: Boolean(viewport.closest('.catalog-rail').querySelector('.catalog-rail-buttons')),
+      })))`)
+      assert.ok(states.every(({ overflows, controls }) => overflows === controls))
+      return states
+    }
     const loaded = () => evaluate("Boolean(document.querySelector('.catalog-product--shelf'))")
     const screenshots = process.env.CATALOG_EDITORIAL_SCREENSHOT_DIR
     if (screenshots) {
@@ -137,8 +158,8 @@ test(
     })
     await send('Page.navigate', { url: origin + '/catalog' })
     await waitFor(
-      () => evaluate("document.querySelectorAll('.catalog-shelves .catalog-rail').length === 4"),
-      'four fixture categories',
+      () => evaluate("document.querySelectorAll('.catalog-shelves .catalog-rail').length === 5"),
+      'five fixture categories',
     )
     await waitFor(
       () =>
@@ -157,7 +178,7 @@ test(
         ),
       'cover animation cleanup when motion is reduced',
     )
-    assert.equal(await evaluate("document.querySelectorAll('[data-category-slug]').length"), 5)
+    assert.equal(await evaluate("document.querySelectorAll('[data-category-slug]').length"), 6)
     assert.equal(await evaluate("document.querySelector('.catalog-pagination')"), null)
     assert.match(
       await evaluate("document.querySelector('[data-category-slug=new-category]').textContent"),
@@ -174,7 +195,7 @@ test(
     )
     assert.deepEqual(
       await evaluate('window.catalogShelfRequests.sort((a, b) => a.slug.localeCompare(b.slug))'),
-      ['business', 'landing-pages', 'new-category', 'portfolios'].map((slug) => ({
+      ['business', 'landing-pages', 'new-category', 'portfolios', 'special-events'].map((slug) => ({
         slug,
         size: 8,
       })),
@@ -282,6 +303,19 @@ test(
       ),
       false,
     )
+    const desktopRailStates = await assertRailControlsMatchOverflow(1440)
+    assert.deepEqual(
+      desktopRailStates
+        .map(({ count, controls }) => ({ count, controls }))
+        .sort((left, right) => left.count - right.count),
+      [
+        { count: 1, controls: false },
+        { count: 2, controls: false },
+        { count: 3, controls: false },
+        { count: 4, controls: false },
+        { count: 8, controls: true },
+      ],
+    )
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
     })
@@ -310,7 +344,19 @@ test(
     await send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
     })
-    await viewport(390)
+    const mobileRailStates = await assertRailControlsMatchOverflow(390)
+    assert.deepEqual(
+      mobileRailStates
+        .map(({ count, controls }) => ({ count, controls }))
+        .sort((left, right) => left.count - right.count),
+      [
+        { count: 1, controls: false },
+        { count: 2, controls: true },
+        { count: 3, controls: true },
+        { count: 4, controls: true },
+        { count: 8, controls: true },
+      ],
+    )
     await waitFor(
       () =>
         evaluate(
