@@ -346,7 +346,7 @@ test(
                       { key: 'card', provider: 'mercadopago' },
                       { key: 'paypal', provider: 'paypal' },
                     ]
-                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state', 'hosted-failure', 'hosted-addon-total', 'permanent-duration'].includes(scenario)
+                  : ['hosted-mercadopago', 'hosted-mercadopago-usd', 'hosted-state', 'hosted-failure', 'hosted-addon-total', 'permanent-duration', 'feature-layout'].includes(scenario)
                   ? [{ key: 'card', provider: 'mercadopago' }]
                   : scenario === 'yape-direct'
                     ? [{ key: 'yape', provider: 'mercadopago' }]
@@ -382,9 +382,12 @@ test(
               offer_version: '${'a'.repeat(64)}',
               rights: { customize: true, publish: true, download: true },
               benefits: benefitRows,
-              included_benefit_snapshot: scenario === 'included' ? [{
+              included_benefit_snapshot: scenario === 'feature-layout' ? Array.from({ length: Number(fixture.get('features') || 0) }, (_, index) => ({ key: 'feature_' + index, label: 'Caracteristica ' + index + ' con una descripcion extensa que debe envolver naturalmente sin truncarse ni desbordar el contenedor.', label_en: 'Feature ' + index + ' with a long description that wraps naturally without clipping or overflowing its container.', assignment_type: 'included', value_type: 'boolean', value: true })) : scenario === 'included' ? [{
                 key: 'music_enabled',
+                label: 'MÃºsica personalizada',
+                label_en: 'Custom music',
                 assignment_type: 'included',
+                value_type: 'boolean',
                 value: true,
               }] : [],
               duration_packages: offeredDurationPackages,
@@ -561,7 +564,7 @@ test(
         return image.decode().then(() => image.naturalWidth)
       }),
     )`)
-    assert.deepEqual(illustrationWidths, [1312, 1536])
+    assert.deepEqual(illustrationWidths, [1536])
 
     const details = await evaluate(`(() => ({
       seal: document.querySelector('.template-experience-access-badge')?.innerText.trim(),
@@ -570,8 +573,11 @@ test(
       description: document.querySelector('.experience-purchased-copy p')?.textContent.trim(),
       enabled: document.querySelector('.experience-purchased-enabled')?.textContent.trim(),
       methods: document.querySelectorAll('.template-purchase-methods, .individual-license-list').length,
-      includesIllustration: document.querySelector('.experience-gift-decoration')?.getAttribute('src'),
-      includesObjectFit: getComputedStyle(document.querySelector('.experience-gift-decoration')).objectFit,
+      includesIllustration: document.querySelector('.experience-gift-decoration')?.getAttribute('src') ?? null,
+      includesObjectFit: (() => {
+        const image = document.querySelector('.experience-gift-decoration')
+        return image ? getComputedStyle(image).objectFit : null
+      })(),
       giftIllustration: document.querySelector('.experience-purchased-visual img')?.getAttribute('src'),
       purchasedBadgeIsFirst: document.querySelector('.experience-purchased-card')?.firstElementChild
         ?.classList.contains('template-experience-access-badge'),
@@ -610,8 +616,8 @@ test(
       'Personal\u00edzalo ahora y sorprende a esa persona especial.',
     )
     assert.equal(details.enabled, 'Acceso habilitado')
-    assert.equal(details.includesIllustration, '/gift-detail/gift-box-includes.webp')
-    assert.equal(details.includesObjectFit, 'contain')
+    assert.equal(details.includesIllustration, null)
+    assert.equal(details.includesObjectFit, null)
     assert.equal(details.giftIllustration, '/gift-detail/open-gift-box.webp')
     assert.equal(details.purchasedBadgeIsFirst, true)
     assert.ok(details.giftWidth <= 180)
@@ -1133,9 +1139,11 @@ test(
       [1440, 900, 'dark', 'en', 'USD'],
       [1366, 768, 'light', 'en', 'USD'],
       [1366, 650, 'light', 'es', 'PEN'],
+      [768, 1024, 'dark', 'es', 'PEN'],
       [1280, 720, 'dark', 'es', 'PEN'],
       [390, 844, 'light', 'es', 'PEN'],
       [390, 844, 'dark', 'en', 'USD'],
+      [360, 780, 'light', 'en', 'USD'],
     ]) {
       const mobile = width <= 430
       await send('Emulation.setDeviceMetricsOverride', {
@@ -1158,6 +1166,11 @@ test(
         'compact purchase card at ' + width + 'x' + height,
       )
       const initial = await evaluate(`(() => {
+        const hero = document.querySelector('.experience-hero')
+        const heroBox = hero.getBoundingClientRect()
+        const artBox = document.querySelector('.experience-art').getBoundingClientRect()
+        const copyBox = document.querySelector('.experience-panel').getBoundingClientRect()
+        const commerceBox = document.querySelector('.experience-commerce').getBoundingClientRect()
         const buttonElement = document.querySelector('#individual-license .hosted-checkout__template-action--ready button')
         const button = buttonElement.getBoundingClientRect()
         const checkout = document.querySelector('#inline-template-checkout').getBoundingClientRect()
@@ -1168,6 +1181,9 @@ test(
         return {
           viewport: { width: innerWidth, height: innerHeight },
           documentWidth: document.documentElement.scrollWidth,
+          heroColumns: getComputedStyle(hero).gridTemplateColumns.trim().split(/\\s+/).length,
+          heroTopAligned: Math.max(artBox.top, copyBox.top, commerceBox.top) - Math.min(artBox.top, copyBox.top, commerceBox.top) <= 1,
+          commerceShare: commerceBox.width / heroBox.width,
           scrollY,
           buttonTop: button.top,
           buttonBottom: button.bottom,
@@ -1189,6 +1205,7 @@ test(
           previewLoaded: (document.querySelector('.experience-art img')?.naturalWidth || 0) > 0,
           benefitCount: document.querySelectorAll('.experience-highlights li').length,
           includesVisible: (() => { const includes = document.querySelector('.experience-gift-includes'); return Boolean(includes && includes.getBoundingClientRect().height > 0) })(),
+          includeCount: document.querySelectorAll('.experience-gift-includes li').length,
           permanentBenefit: [...document.querySelectorAll('.experience-gift-includes li')].some(item => /permanent|permanente/i.test(item.textContent)),
           startButtons: document.querySelectorAll('#individual-license .hosted-checkout__template-action--ready button').length,
           wizard: Boolean(document.querySelector('.purchase-wizard-progress, .purchase-wizard-actions, .purchase-wizard-next')),
@@ -1200,6 +1217,15 @@ test(
           : null
       assert.deepEqual(initial.viewport, { width, height })
       assert.ok(initial.documentWidth <= width)
+      assert.equal(
+        initial.heroColumns,
+        width <= 700 ? 1 : width <= 1080 ? 2 : 3,
+        `hero columns fit ${width}px`,
+      )
+      if (width > 1080) {
+        assert.equal(initial.heroTopAligned, true, 'desktop columns share a top edge')
+        assert.ok(initial.commerceShare >= 0.2 && initial.commerceShare <= 0.29)
+      }
       assert.equal(initial.scrollY, 0)
       assert.ok(initial.buttonTop >= 0)
       assert.ok(Math.abs(initial.buttonWidth - initial.checkoutWidth) <= 1)
@@ -1225,10 +1251,7 @@ test(
         'the decorative bow does not cover the price, text, add-on controls or CTA',
       )
       assert.ok(initial.bow?.width >= 80 && initial.bow?.width <= 123)
-      assert.equal(
-        initial.ctaLabel,
-        locale === 'es' ? 'Pagar con Mercado Pago' : 'Pay with Mercado Pago',
-      )
+      assert.equal(initial.ctaLabel, locale === 'es' ? 'Comprar mi regalo' : 'Buy my gift')
       assert.equal(
         initial.redirectNotice,
         locale === 'es'
@@ -1245,7 +1268,8 @@ test(
         assert.equal(initial.descriptionVisible, true)
         assert.equal(initial.previewLoaded, true)
         assert.ok(initial.benefitCount > 0)
-        assert.equal(initial.includesVisible, true)
+        assert.equal(initial.includesVisible, false)
+        assert.equal(initial.includeCount, 0)
       }
       assert.equal(initial.startButtons, 1)
       assert.equal(initial.wizard, false)
@@ -1610,6 +1634,193 @@ test(
     )
     if (captures) await captureCommerce('compact-permanent-benefit.png')
 
+    const includedBenefitLayouts = []
+    for (const [width, height, theme, locale, currency] of [
+      [1920, 1080, 'light', 'es', 'PEN'],
+      [1440, 900, 'dark', 'en', 'PEN'],
+      [1366, 768, 'light', 'en', 'PEN'],
+      [768, 1024, 'dark', 'es', 'PEN'],
+      [390, 844, 'light', 'es', 'PEN'],
+      [360, 780, 'dark', 'en', 'PEN'],
+    ]) {
+      const mobile = width <= 430
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: mobile ? 2 : 1,
+        mobile,
+      })
+      await evaluate('sessionStorage.clear()')
+      await send('Page.navigate', {
+        url:
+          origin +
+          '/catalog?template=purchased-gift&' +
+          new URLSearchParams({ scenario: 'permanent-duration', theme, locale, currency }),
+      })
+      try {
+        await waitFor(
+          () =>
+            evaluate(
+              "Boolean(document.querySelector('.experience-gift-includes li')) && Boolean(document.querySelector('.experience-commerce'))",
+            ),
+          `verified include section at ${width}px (${locale}/${theme})`,
+        )
+      } catch (failure) {
+        const state = await evaluate(`(() => ({
+          url: location.href,
+          locale: document.documentElement.lang,
+          busy: document.querySelector('.template-experience')?.getAttribute('aria-busy'),
+          error: document.querySelector('.experience-message')?.innerText || null,
+          quote: document.querySelector('.experience-purchase-total')?.textContent || null,
+          offerNote: document.querySelector('.experience-offer-note')?.textContent || null,
+          body: document.querySelector('.template-experience')?.innerText.slice(0, 700) || null,
+          requests: window.__purchaseOfferRequests,
+        }))()`)
+        throw new Error(`${failure.message}: ${JSON.stringify(state)}`, { cause: failure })
+      }
+      const includeCopy = await evaluate(
+        "document.querySelector('.experience-gift-includes')?.textContent || ''",
+      )
+      assert.match(includeCopy, /permanent|permanente/i)
+      const layout = await evaluate(`(() => {
+        const hero = document.querySelector('.experience-hero')
+        const heroBox = hero.getBoundingClientRect()
+        const art = document.querySelector('.experience-gift-includes__art img')
+        const section = document.querySelector('.experience-gift-includes')
+        const sectionBox = section.getBoundingClientRect()
+        const list = section.querySelector('ul')
+        const commerce = document.querySelector('.experience-commerce').getBoundingClientRect()
+        return {
+          viewport: innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          heroColumns: getComputedStyle(hero).gridTemplateColumns.trim().split(/\\s+/).length,
+          heroTopAligned: Math.max(
+            document.querySelector('.experience-art').getBoundingClientRect().top,
+            document.querySelector('.experience-panel').getBoundingClientRect().top,
+            commerce.top,
+          ) - Math.min(
+            document.querySelector('.experience-art').getBoundingClientRect().top,
+            document.querySelector('.experience-panel').getBoundingClientRect().top,
+            commerce.top,
+          ) <= 1,
+          commerceShare: commerce.width / heroBox.width,
+          sectionStartsAfterHero: sectionBox.top >= heroBox.bottom,
+          sectionAlignsWithHero: Math.abs(sectionBox.left - heroBox.left) <= 1 && Math.abs(sectionBox.width - heroBox.width) <= 1,
+          itemCount: list.querySelectorAll('li').length,
+          listColumns: getComputedStyle(list).gridTemplateColumns.trim().split(/\\s+/).length,
+          listFits: list.scrollHeight <= list.clientHeight + 1,
+          decorationWidth: art.getBoundingClientRect().width,
+          decorationLoaded: art.complete && art.naturalWidth > 0,
+        }
+      })()`)
+      includedBenefitLayouts.push(layout)
+      assert.equal(layout.viewport, width)
+      assert.ok(layout.documentWidth <= width)
+      assert.equal(layout.sectionStartsAfterHero, true)
+      assert.equal(layout.sectionAlignsWithHero, true)
+      assert.equal(layout.itemCount, 1)
+      assert.equal(layout.listColumns, 1)
+      assert.equal(layout.listFits, true)
+      assert.ok(layout.decorationWidth > 0)
+      if (width > 1080) {
+        assert.equal(layout.heroColumns, 3)
+        assert.equal(layout.heroTopAligned, true)
+        assert.ok(layout.commerceShare >= 0.2 && layout.commerceShare <= 0.29)
+      } else if (width > 700) {
+        assert.equal(layout.heroColumns, 2)
+      } else {
+        assert.equal(layout.heroColumns, 1)
+      }
+
+      if (quoteCaptureDir && [1920, 768, 390].includes(width)) {
+        await evaluate(`(() => {
+          const image = document.querySelector('.experience-gift-includes__art img')
+          image.loading = 'eager'
+          return image.decode()
+        })()`)
+        await captureElement(
+          '.experience-gift-includes',
+          `gift-detail-includes-${width}-${theme}-${locale}.png`,
+        )
+        if (width === 1920)
+          await captureElement('.template-experience', 'gift-detail-redesign-desktop-1920.png')
+      }
+    }
+    assert.equal(includedBenefitLayouts.length, 6)
+    for (const width of [1440, 768, 390, 360]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: width < 700,
+      })
+      for (const count of [0, 1, 2, 3, 4, 5, 6, 7, 8, 11]) {
+        await evaluate('sessionStorage.clear()')
+        await send('Page.navigate', {
+          url:
+            origin +
+            '/catalog?template=purchased-gift&scenario=feature-layout&features=' +
+            count +
+            '&locale=' +
+            (width === 768 ? 'en' : 'es') +
+            '&theme=' +
+            (width === 768 ? 'dark' : 'light'),
+        })
+        await waitFor(
+          () =>
+            evaluate(
+              "Boolean(document.querySelector('#individual-license .hosted-checkout__template-action--ready button'))",
+            ),
+          'feature quote ready',
+        )
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelectorAll('.experience-gift-includes li').length === ${count}`,
+            ),
+          'feature list rendered',
+        )
+        const state = await evaluate(`(() => {
+          const section = document.querySelector('.experience-gift-includes')
+          const list = section?.querySelector('ul')
+          const items = [...(list?.querySelectorAll('li') || [])].map(item => { const r = item.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height, fits: item.scrollWidth <= item.clientWidth + 1 } })
+          const box = list?.getBoundingClientRect()
+          return { visible: Boolean(section), overflow: document.documentElement.scrollWidth > innerWidth, height: section?.getBoundingClientRect().height, artWidth: section?.querySelector('img').getBoundingClientRect().width, columns: list ? getComputedStyle(list).gridTemplateColumns.split(/\\s+/).length : 0, fits: !list || list.scrollHeight <= list.clientHeight + 1, items, box: box ? { right: box.right, bottom: box.bottom } : null }
+        })()`)
+        assert.equal(state.visible, count > 0)
+        assert.equal(state.overflow, false)
+        if (!count) continue
+        assert.equal(state.columns, width <= 700 || count <= 2 ? 1 : 2)
+        assert.equal(state.fits, true)
+        for (let i = 0; i < state.items.length; i++) {
+          const item = state.items[i]
+          assert.ok(
+            item.fits && item.right <= state.box.right + 1 && item.bottom <= state.box.bottom + 1,
+          )
+          for (const other of state.items.slice(i + 1))
+            assert.ok(
+              item.right <= other.x + 1 ||
+                other.right <= item.x + 1 ||
+                item.bottom <= other.y + 1 ||
+                other.bottom <= item.y + 1,
+            )
+        }
+        if (count === 8 && width > 700)
+          assert.equal(new Set(state.items.map((item) => Math.round(item.y))).size, 4)
+        if (count <= 2 && width > 1080) assert.ok(state.height < 190)
+        if (width <= 700) assert.ok(state.artWidth <= 72)
+        if (quoteCaptureDir && [1, 8, 11].includes(count) && [1440, 390].includes(width))
+          await captureElement('.experience-gift-includes', `features-${count}-${width}.png`)
+      }
+    }
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 960,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+
     await send('Page.navigate', {
       url:
         origin +
@@ -1692,6 +1903,11 @@ test(
     assert.equal(initialMusicAddonState.key.includes(702), false)
     assert.match(initialMusicAddonState.total, /10\.00/)
     assert.equal(
+      await evaluate("!!document.querySelector('.experience-gift-includes')"),
+      false,
+      'an optional music add-on is not advertised as included',
+    )
+    assert.equal(
       await evaluate("document.querySelector('.template-purchase-summary') !== null"),
       false,
     )
@@ -1715,6 +1931,11 @@ test(
     assert.equal(
       await evaluate('window.__purchaseOfferRequests.at(-1)?.selectedAddonIds.includes(702)'),
       true,
+    )
+    assert.equal(
+      await evaluate("!!document.querySelector('.experience-gift-includes')"),
+      false,
+      'selecting the paid music add-on does not turn it into an included benefit',
     )
     assert.equal(
       await evaluate(
@@ -2117,7 +2338,7 @@ test(
       await evaluate(
         "document.querySelector('#individual-license .hosted-checkout__template-action--ready button').innerText",
       ),
-      /Mercado Pago/,
+      /Comprar mi regalo/,
     )
     await evaluate(`(() => {
       const selector = document.querySelector('#inline-template-checkout select[aria-label="Medio de pago"]');
@@ -2393,9 +2614,7 @@ test(
     }))()`)
     assert.equal(
       guestButtonState.label,
-      guestButtonState.language.startsWith('es')
-        ? 'Pagar con Mercado Pago'
-        : 'Pay with Mercado Pago',
+      guestButtonState.language.startsWith('es') ? 'Comprar mi regalo' : 'Buy my gift',
     )
     if (quoteCaptureDir) {
       for (const [name, width, height, mobile] of [

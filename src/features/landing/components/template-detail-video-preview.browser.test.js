@@ -13,7 +13,7 @@ const previewTemplate = {
   id: 71,
   slug: 'christmas-pop-up-theater',
   name: 'Teatro Navideño Pop-Up',
-  description: 'Un regalo digital para sorprender a alguien especial.',
+  description: 'Un regalo **digital** para sorprender a alguien especial.',
   is_premium: true,
   catalog_access: 'none',
   category: { name: 'Regalo digital' },
@@ -234,6 +234,8 @@ test(
             frameHeight: frameBox.height,
             frameAspectRatio: frameBox.width / frameBox.height,
             videoAspectRatio: video.videoWidth / video.videoHeight,
+            videoBackground: getComputedStyle(video).backgroundColor,
+            videoPoster: video.getAttribute('poster'),
             heroWidth: document.querySelector('.experience-hero').getBoundingClientRect().width,
             clientWidth: document.documentElement.clientWidth,
             videoFrameVisible: document
@@ -263,8 +265,14 @@ test(
       })`)
       assert.equal(layout.stable, true, `${stage}: ${JSON.stringify(layout)}`)
       assert.ok(
-        Math.abs(layout.frameAspectRatio - layout.videoAspectRatio) < 0.01,
-        `${stage}: detail artwork frame should match its video ratio: ${JSON.stringify(layout)}`,
+        Math.abs(layout.frameAspectRatio - 16 / 9) < 0.01,
+        `${stage}: detail artwork frame should remain 16:9: ${JSON.stringify(layout)}`,
+      )
+      assert.equal(layout.videoBackground, 'rgb(0, 0, 0)', `${stage}: letterbox bars are black`)
+      assert.equal(
+        layout.videoPoster,
+        null,
+        `${stage}: video does not display the cover as a poster`,
       )
       return layout
     }
@@ -451,6 +459,8 @@ test(
         videoVisible: getComputedStyle(video).opacity === '1',
         videoObjectFit: getComputedStyle(video).objectFit,
         videoAspectRatio: video.videoWidth / video.videoHeight,
+        videoBackground: getComputedStyle(video).backgroundColor,
+        videoPoster: video.getAttribute('poster'),
         aspectRatio: Math.round((box.width / box.height) * 100) / 100,
         playLabel: button.getAttribute('aria-label'),
         playTarget: Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height),
@@ -464,9 +474,26 @@ test(
     assert.equal(initialVideoState.title, 'Teatro Navideño Pop-Up')
     assert.equal(initialVideoState.accessibleTitle, 'Teatro Navideño Pop-Up')
     assert.ok(initialVideoState.titleLines >= 1 && initialVideoState.titleLines <= 3)
+    const descriptionState = await evaluate(`(() => {
+      const description = document.querySelector('.experience-lede')
+      return {
+        text: description.textContent.trim(),
+        bold: description.querySelector('strong')?.textContent || null,
+        rawAsterisks: description.textContent.includes('**'),
+      }
+    })()`)
+    assert.deepEqual(descriptionState, {
+      text: 'Un regalo digital para sorprender a alguien especial.',
+      bold: 'digital',
+      rawAsterisks: false,
+    })
     assert.equal(initialVideoState.titleFits, true)
     assert.equal(initialVideoState.titleDivider, true)
     assert.equal(initialVideoState.titleDividerBelow, true)
+    assert.equal(initialVideoState.videoObjectFit, 'contain')
+    assert.equal(initialVideoState.videoBackground, 'rgb(0, 0, 0)')
+    assert.equal(initialVideoState.videoPoster, null)
+    assert.ok(Math.abs(initialVideoState.aspectRatio - 16 / 9) < 0.01)
     const expectedTheaterTitleSize = Math.min(
       1.9125 * initialVideoState.rootFontSize,
       Math.max(
@@ -482,7 +509,7 @@ test(
     assert.equal(initialVideoState.controls, false)
     assert.equal(initialVideoState.videoVisible, true)
     assert.equal(initialVideoState.videoObjectFit, 'contain')
-    assert.ok(Math.abs(initialVideoState.aspectRatio - initialVideoState.videoAspectRatio) < 0.01)
+    assert.ok(Math.abs(initialVideoState.videoAspectRatio - 4 / 3) < 0.01)
     assert.ok(initialVideoState.playTarget >= 44)
     assert.ok(
       Math.abs(initialVideoState.iconCenterOffsetX) <= 0.5,
@@ -729,9 +756,14 @@ test(
     const mobileArtworkAspectRatios = await evaluate(`(() => {
       const video = document.querySelector('.public-template-artwork-detail-video');
       const box = document.querySelector('.public-template-artwork--detail').getBoundingClientRect();
-      return { frame: box.width / box.height, video: video.videoWidth / video.videoHeight };
+      return {
+        frame: box.width / box.height,
+        frameWidth: box.width,
+        frameHeight: box.height,
+        video: video.videoWidth / video.videoHeight,
+      };
     })()`)
-    assert.ok(Math.abs(mobileArtworkAspectRatios.frame - mobileArtworkAspectRatios.video) < 0.01)
+    assert.ok(Math.abs(mobileArtworkAspectRatios.frame - 16 / 9) < 0.01)
     const mobileTitleFontSize = await evaluate(
       "Number.parseFloat(getComputedStyle(document.querySelector('#experience-title')).fontSize)",
     )
@@ -782,6 +814,13 @@ test(
       () => evaluate("document.querySelector('.public-template-artwork-detail-video').paused"),
       'mobile tap pausing inline preview',
     )
+    const pausedFrameSize = await evaluate(`(() => {
+      const box = document.querySelector('.public-template-artwork--detail').getBoundingClientRect();
+      return { width: box.width, height: box.height, ratio: box.width / box.height };
+    })()`)
+    assert.ok(Math.abs(pausedFrameSize.ratio - 16 / 9) < 0.01)
+    assert.ok(Math.abs(pausedFrameSize.width - mobileArtworkAspectRatios.frameWidth) < 0.5)
+    assert.ok(Math.abs(pausedFrameSize.height - mobileArtworkAspectRatios.frameHeight) < 0.5)
     const mobilePlayIconCenter = await evaluate(`(() => {
       const button = document.querySelector('.public-template-artwork-detail-toggle').getBoundingClientRect();
       const icon = document.querySelector('.public-template-artwork-detail-toggle i').getBoundingClientRect();

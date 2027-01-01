@@ -681,7 +681,7 @@ test('catalog and detail video previews resolve relative URLs against the API or
   assert.equal(catalogVideo.props.src, `${apiOrigin}${relativeVideoUrl}`)
 })
 
-test('detail preview resets the frame ratio when its video changes and adopts the new metadata', async (context) => {
+test('detail preview keeps its fixed frame when the video source changes', async (context) => {
   const view = await mountArtwork(
     {
       name: 'Changing detail video',
@@ -697,9 +697,9 @@ test('detail preview resets the frame ratio when its video changes and adopts th
       .nodes()
       .find((node) => String(node.props?.class || '').includes('public-template-artwork--detail'))
   let video = view.nodes().find((node) => node.type === 'video')
-  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 1280, videoHeight: 720 } })
-  await nextTick()
-  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '1280 / 720' })
+  assert.equal(artwork().props.style, undefined)
+  assert.equal(video.props.poster, undefined)
+  assert.equal(video.props.onLoadedmetadata, undefined)
 
   view.updatePreviewUrl('/media/second-preview.mp4')
   await nextTick()
@@ -707,9 +707,19 @@ test('detail preview resets the frame ratio when its video changes and adopts th
   assert.equal(artwork().props.style, undefined)
 
   video = view.nodes().find((node) => node.type === 'video')
-  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 720, videoHeight: 480 } })
+  assert.equal(video.props.onLoadedmetadata, undefined)
   await nextTick()
-  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '720 / 480' })
+  assert.equal(artwork().props.style, undefined)
+})
+
+test('detail video CSS reserves a fixed 16:9 frame with a black letterbox background', async () => {
+  const styles = await readFile(new URL('./public-template-artwork.css', import.meta.url), 'utf8')
+  const frame = styles.match(/\.public-template-artwork--detail\s*\{([^}]+)\}/)?.[1] || ''
+  const video = styles.match(/\.public-template-artwork-detail-video\s*\{([^}]+)\}/)?.[1] || ''
+
+  assert.match(frame, /aspect-ratio:\s*16\s*\/\s*9/)
+  assert.doesNotMatch(frame, /height\s*:/)
+  assert.match(video, /background(?:-color)?\s*:\s*(?:#000(?:000)?|black)\b/i)
 })
 
 test('reduced motion and data saver retain the cover until a manual play request', async (context) => {
@@ -929,9 +939,7 @@ test('a definitive detail video error returns to the static cover without media 
       .nodes()
       .find((node) => String(node.props?.class || '').includes('public-template-artwork--detail'))
   const video = view.nodes().find((node) => node.type === 'video')
-  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 720, videoHeight: 480 } })
-  await nextTick()
-  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '720 / 480' })
+  assert.equal(artwork().props.style, undefined)
 
   video.props.onError()
   await nextTick()

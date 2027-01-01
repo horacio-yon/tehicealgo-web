@@ -359,7 +359,9 @@ test(
     })
     await waitFor(
       () =>
-        evaluate("getComputedStyle(document.querySelector('.admin-body')).marginLeft === '0px'"),
+        evaluate(
+          "Boolean(document.querySelector('.admin-body') && getComputedStyle(document.querySelector('.admin-body')).marginLeft === '0px')",
+        ),
       'responsive admin shell transition',
     )
     await waitFor(

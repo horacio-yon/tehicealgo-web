@@ -17,6 +17,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useLocale } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { commercialPrice, useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
+import {
+  templateDescriptionSegments,
+  templateGiftIncludedBenefits,
+} from '../services/templateExperience.js'
 import AlternateCurrencyButton from '@/features/landing/components/AlternateCurrencyButton.vue'
 import { catalogService, formatPrice } from '@/shared/services/catalog.js'
 import {
@@ -157,6 +161,12 @@ const detailValue = computed(() => {
     ? description
     : t('gift.detail.value')
 })
+const descriptionSegments = computed(() =>
+  templateDescriptionSegments(
+    experience.value ? detailValue.value : metadata.value.description || t('gift.detail.value'),
+  ),
+)
+const includedFeatures = computed(() => templateGiftIncludedBenefits(offers.value, locale.value, t))
 const displayTitle = computed(() => metadata.value.name)
 const activePurchasePriceId = ref(null)
 const culqiPublicKey = import.meta.env?.VITE_CULQI_PUBLIC_KEY || ''
@@ -662,14 +672,6 @@ const selectedInlineOption = computed(
   () =>
     inlinePaymentOptions.value.find((option) => option.key === selectedInlineMethod.value) || null,
 )
-const inlinePurchaseButtonLabel = computed(() => {
-  const option = selectedInlineOption.value
-  if (!auth.user?.id && option?.kind === 'hosted' && option.provider === 'mercadopago') {
-    return 'Pay with Mercado Pago'
-  }
-
-  return option?.selectLabel || 'Continue with Mercado Pago'
-})
 const inlineDirectBusy = computed(
   () => checkoutBusy.value || ['tokenizing', 'processing'].includes(purchaseState.value),
 )
@@ -802,29 +804,6 @@ const includedRights = computed(() => {
     offers.value.every((offer) => offer.rights?.[right.key] === true),
   )
 })
-const includesCustomMusic = computed(
-  () =>
-    offers.value.length > 0 &&
-    offers.value.every((offer) =>
-      (offer.included_benefit_snapshot || []).some(
-        (benefit) =>
-          benefit.key === 'music_enabled' &&
-          benefit.assignment_type === 'included' &&
-          benefit.value === true,
-      ),
-    ),
-)
-const includesPermanentPage = computed(() =>
-  offers.value.some((offer) =>
-    (offer.selected_addon_snapshot || []).some(
-      (benefit) =>
-        benefit?.assignment_type === 'optional' &&
-        benefit.optional_product?.product_type === 'page_package' &&
-        benefit.optional_product?.is_permanent === true,
-    ),
-  ),
-)
-
 const failedPaymentBrands = ref([])
 const loadedPaymentBrands = ref([])
 const paymentBrandImages = {
@@ -1895,7 +1874,11 @@ watch(
             </div>
           </div>
           <p class="experience-lede">
-            {{ experience ? detailValue : metadata.description || t('gift.detail.value') }}
+            <template v-for="(segment, index) in descriptionSegments" :key="index">
+              <strong v-if="segment.type === 'strong'">{{ segment.text }}</strong>
+              <em v-else-if="segment.type === 'em'">{{ segment.text }}</em>
+              <template v-else>{{ segment.text }}</template>
+            </template>
           </p>
         </div>
 
@@ -1906,41 +1889,6 @@ watch(
             <span>{{ t('gift.detail.featureNote.' + right.key) }}</span>
           </li>
         </ul>
-
-        <section
-          v-if="experience"
-          class="experience-gift-includes"
-          aria-labelledby="gift-includes-title"
-        >
-          <h2 id="gift-includes-title">{{ t('gift.detail.offerTitle') }}</h2>
-          <ul>
-            <li>
-              <i class="pi pi-check-circle" aria-hidden="true"></i>
-              <strong>{{ t('gift.detail.digitalTemplate') }}</strong>
-            </li>
-            <li v-if="includesCustomMusic">
-              <i class="pi pi-check-circle" aria-hidden="true"></i>
-              <strong>{{ t('gift.detail.includes.customMusic') }}</strong>
-            </li>
-            <li v-if="includesPermanentPage">
-              <i class="pi pi-check-circle" aria-hidden="true"></i>
-              <strong>{{ t('gift.detail.includes.permanentPage') }}</strong>
-            </li>
-            <li v-for="right in includedRights" :key="right.key">
-              <i class="pi pi-check-circle" aria-hidden="true"></i>
-              <strong>{{ t('gift.detail.includes.' + right.key) }}</strong>
-            </li>
-          </ul>
-          <img
-            class="experience-gift-decoration"
-            src="/gift-detail/gift-box-includes.webp"
-            alt=""
-            width="1312"
-            height="1199"
-            loading="lazy"
-            decoding="async"
-          />
-        </section>
       </div>
 
       <aside
@@ -2104,7 +2052,7 @@ watch(
               </p>
               <Button
                 v-if="purchaseAvailable && !paymentOptionsVisible"
-                :label="t(inlinePurchaseButtonLabel)"
+                :label="t('gift.detail.purchaseAction')"
                 icon="pi pi-shopping-cart"
                 :disabled="offersLoading || checkoutBusy"
                 @click="continueToPurchase"
@@ -2328,6 +2276,11 @@ watch(
                     product="template"
                     :template-id="Number(template.id)"
                     :provider="selectedInlineOption.provider"
+                    :initial-label="
+                      selectedInlineOption.provider === 'mercadopago'
+                        ? t('gift.detail.purchaseAction')
+                        : null
+                    "
                     :allowed="
                       !checkoutBusy &&
                       !offersLoading &&
@@ -2536,6 +2489,34 @@ watch(
         </template>
       </aside>
     </div>
+
+    <section
+      v-if="includedFeatures.length"
+      class="experience-gift-includes"
+      :class="{ 'experience-gift-includes--compact': includedFeatures.length <= 2 }"
+      aria-labelledby="gift-includes-title"
+    >
+      <div class="experience-gift-includes__art" aria-hidden="true">
+        <img
+          class="experience-gift-decoration"
+          src="/gift-detail/gift-box-includes.webp"
+          alt=""
+          width="1312"
+          height="1199"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      <h2 id="gift-includes-title">{{ t('gift.detail.offerTitle') }}</h2>
+      <ul>
+        <li v-for="feature in includedFeatures" :key="feature.key">
+          <i class="pi pi-check-circle" aria-hidden="true"></i>
+          <span>
+            {{ feature.label }}<template v-if="feature.detail">: {{ feature.detail }}</template>
+          </span>
+        </li>
+      </ul>
+    </section>
 
     <section
       v-if="individualPurchaseAccess && giftSteps.length"

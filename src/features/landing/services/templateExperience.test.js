@@ -10,11 +10,154 @@ import { i18n } from '@/core/i18n.js'
 import { useAuthStore } from '@/shared/stores/auth.js'
 import { useCommercialCurrencyStore } from '@/shared/stores/commercialCurrency.js'
 import {
+  templateDescriptionSegments,
+  templateGiftIncludedBenefits,
   templateExperienceRuleState,
   templateExperienceSections,
   templateExperienceState,
   templateExperienceValue,
 } from './templateExperience.js'
+
+test('gift detail included benefits support any number of verified features', () => {
+  const translate = (key) => key
+
+  for (let count = 1; count <= 9; count++) {
+    const offer = {
+      included_benefit_snapshot: Array.from({ length: count }, (_, index) => ({
+        key: `verified_feature_${index + 1}`,
+        label: `Verified feature ${index + 1}`,
+        label_en: `Verified feature ${index + 1}`,
+        assignment_type: 'included',
+        value_type: 'boolean',
+        value: true,
+      })),
+    }
+
+    assert.equal(templateGiftIncludedBenefits([offer], 'en', translate).length, count)
+  }
+})
+
+test('gift detail includes only shared included benefits and a selected permanent package', () => {
+  const translate = (key) =>
+    ({
+      'gift.detail.includes.customMusic': 'Custom music included',
+      'gift.detail.includes.permanentPage': 'Permanent page duration',
+    })[key] || key
+  const makeOffer = (included, isPermanent) => ({
+    included_benefit_snapshot: included,
+    selected_addon_product_ids: [701],
+    selected_addon_snapshot: [
+      {
+        assignment_type: 'optional',
+        optional_product_id: 701,
+        optional_product: {
+          product_type: 'page_package',
+          is_permanent: isPermanent,
+        },
+      },
+      {
+        key: 'music_enabled',
+        assignment_type: 'optional',
+        value_type: 'boolean',
+        value: true,
+      },
+    ],
+  })
+  const music = {
+    key: 'music_enabled',
+    assignment_type: 'included',
+    value_type: 'boolean',
+    value: true,
+  }
+  const shared = {
+    key: 'custom_welcome',
+    label: 'Custom welcome',
+    label_en: 'Custom welcome',
+    assignment_type: 'included',
+    value_type: 'boolean',
+    value: true,
+  }
+  const offer = makeOffer(
+    [
+      music,
+      shared,
+      { ...shared, key: 'customize', label: 'Personalize', label_en: 'Personalize' },
+      { ...shared, key: 'publish', label: 'Share', label_en: 'Share' },
+      { ...shared, key: 'download', label: 'Download', label_en: 'Download' },
+      { ...shared, key: 'permanent_publications', label: 'Permanent', label_en: 'Permanent' },
+      { ...shared, key: 'disabled_feature', value: false },
+      { ...shared, key: 'optional_feature', assignment_type: 'optional' },
+    ],
+    true,
+  )
+  const mismatchedOffer = makeOffer([music], false)
+
+  assert.deepEqual(templateGiftIncludedBenefits([offer], 'en', translate), [
+    { key: 'music_enabled', label: 'Custom music included', detail: '' },
+    { key: 'custom_welcome', label: 'Custom welcome', detail: '' },
+    { key: 'permanent-page', label: 'Permanent page duration', detail: '' },
+  ])
+  assert.deepEqual(templateGiftIncludedBenefits([offer, mismatchedOffer], 'en', translate), [
+    { key: 'music_enabled', label: 'Custom music included', detail: '' },
+  ])
+})
+
+test('gift detail formats included numeric benefits and requires a selected permanent package', () => {
+  const translate = (key) => key
+  const benefit = {
+    key: 'max_images',
+    label: 'Imágenes por página',
+    label_en: 'Images per page',
+    assignment_type: 'included',
+    value_type: 'number',
+    value: 12,
+  }
+  const offer = {
+    included_benefit_snapshot: [benefit],
+    selected_addon_product_ids: [],
+    selected_addon_snapshot: [
+      {
+        assignment_type: 'optional',
+        optional_product_id: 701,
+        optional_product: { product_type: 'page_package', is_permanent: true },
+      },
+    ],
+  }
+
+  assert.deepEqual(templateGiftIncludedBenefits([offer], 'en', translate), [
+    { key: 'max_images', label: 'Images per page', detail: '12 images' },
+  ])
+})
+
+test('template description formatting renders markdown emphasis and preserves unmatched asterisks', () => {
+  assert.deepEqual(
+    templateDescriptionSegments('A **bold phrase**, *soft phrase*, and 2 * 3 plus **unfinished'),
+    [
+      { type: 'text', text: 'A ' },
+      { type: 'strong', text: 'bold phrase' },
+      { type: 'text', text: ', ' },
+      { type: 'em', text: 'soft phrase' },
+      { type: 'text', text: ', and 2 * 3 plus **unfinished' },
+    ],
+  )
+})
+
+test('gift detail uses safe description segments and the localized purchase action', async () => {
+  const component = await readFile(
+    new URL('../components/TemplateExperienceDetail.vue', import.meta.url),
+    'utf8',
+  )
+  const [english, spanish] = await Promise.all([
+    readFile(new URL('../../../core/locales/en.json', import.meta.url), 'utf8').then(JSON.parse),
+    readFile(new URL('../../../core/locales/es.json', import.meta.url), 'utf8').then(JSON.parse),
+  ])
+
+  assert.match(component, /v-for="\(segment, index\) in descriptionSegments"/)
+  assert.match(component, /:label="t\('gift\.detail\.purchaseAction'\)"/)
+  assert.doesNotMatch(component, /v-html=/)
+  assert.equal(english['gift.detail.purchaseAction'], 'Buy my gift')
+  assert.equal(spanish['gift.detail.purchaseAction'], 'Comprar mi regalo')
+})
 
 test('template experience shows loading, error, empty and ready states distinctly', () => {
   assert.equal(templateExperienceState({ loading: true, error: '', plans: [] }), 'loading')

@@ -35,6 +35,7 @@ import {
 
 const props = defineProps({
   price: { type: Object, required: true },
+  initialLabel: { type: String, default: null },
   product: { type: String, required: true },
   templateId: { type: Number, default: null },
   projectId: { type: Number, default: null },
@@ -157,6 +158,7 @@ const buttonLabel = computed(() => {
     return t(label, { plan: planName })
   }
 
+  if (props.initialLabel && !attempt.value?.uuid) return props.initialLabel
   return t(label.value)
 })
 const confirmedMessage = computed(() => {

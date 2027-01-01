@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function waitFor(check, description) {
-  for (let attempt = 0; attempt < 150; attempt++) {
+export async function waitFor(check, description, timeoutMs = 6_000) {
+  const attempts = Math.ceil(timeoutMs / 40)
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const result = await check()
     if (result) return result
     await delay(40)

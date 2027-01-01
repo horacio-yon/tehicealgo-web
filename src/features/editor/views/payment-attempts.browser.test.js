@@ -115,29 +115,29 @@ test(
 
     await send('Page.navigate', { url: origin + '/dashboard/purchases' })
     await waitFor(
-      () => evaluate("document.body.innerText.includes('Pagos por confirmar')"),
+      () => evaluate("document.body?.innerText.includes('Pagos por confirmar')"),
       'persistent payment attempts section',
     )
-    assert.equal(await evaluate("document.body.innerText.includes('Navidad 2')"), true)
-    assert.equal(await evaluate("document.body.innerText.includes('Navidad 4')"), true)
-    assert.equal(await evaluate("document.body.innerText.includes('PLUS')"), true)
-    assert.equal(await evaluate("document.body.innerText.includes('Verificando')"), true)
-    assert.equal(await evaluate("document.body.innerText.includes('En revisión')"), true)
+    assert.equal(await evaluate("document.body?.innerText.includes('Navidad 2')"), true)
+    assert.equal(await evaluate("document.body?.innerText.includes('Navidad 4')"), true)
+    assert.equal(await evaluate("document.body?.innerText.includes('PLUS')"), true)
+    assert.equal(await evaluate("document.body?.innerText.includes('Verificando')"), true)
+    assert.equal(await evaluate("document.body?.innerText.includes('En revisión')"), true)
     assert.equal(
       await evaluate(
-        "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+        "document.body?.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
       ),
       true,
     )
     assert.equal(
       await evaluate(
-        "document.body.innerText.includes('Pago confirmado · acceso en revisi\\u00f3n')",
+        "document.body?.innerText.includes('Pago confirmado · acceso en revisi\\u00f3n')",
       ),
       true,
     )
     assert.equal(
       await evaluate(
-        "document.body.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
+        "document.body?.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
       ),
       true,
     )
@@ -150,7 +150,7 @@ test(
     assert.equal(await evaluate('window.__paymentStatusReads[0].method'), 'GET')
     assert.equal(await evaluate('window.__paymentStatusResponses[0].status'), 'pending')
     await waitFor(
-      () => evaluate("document.body.innerText.includes('Consultando el estado del pago...')"),
+      () => evaluate("document.body?.innerText.includes('Consultando el estado del pago...')"),
       'pending attempt is shown as being verified',
     )
     await new Promise((resolve) => setTimeout(resolve, 5200))
@@ -159,7 +159,7 @@ test(
 
     await send('Page.navigate', { url: origin + '/dashboard/purchases' })
     await waitFor(
-      () => evaluate("document.body.innerText.includes('Pagos por confirmar')"),
+      () => evaluate("document.body?.innerText.includes('Pagos por confirmar')"),
       'Purchases reload before inspecting the review attempt',
     )
 
@@ -177,7 +177,7 @@ test(
     )
     assert.equal(
       await evaluate(
-        "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+        "document.body?.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
       ),
       true,
     )
@@ -206,7 +206,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.body.innerText.includes('El pago está confirmado y tu período de acceso está activo.')",
+          "document.body?.innerText.includes('El pago está confirmado y tu período de acceso está activo.')",
         ),
       'Laravel-confirmed success state',
     )
@@ -247,7 +247,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.body.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
+          "document.body?.innerText.includes('Recibimos y confirmamos el pago. El acceso est\\u00e1 en revisi\\u00f3n. No vuelvas a pagar mientras se completa la revisi\\u00f3n.')",
         ),
       'history status explains confirmed payment and access review',
     )
@@ -258,7 +258,7 @@ test(
     )
     assert.equal(
       await evaluate(
-        "document.body.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
+        "document.body?.innerText.includes('No pudimos confirmar el resultado. No vuelvas a pagar mientras lo revisamos')",
       ),
       false,
     )
@@ -351,7 +351,7 @@ test(
     await waitFor(
       () =>
         evaluate(
-          "document.body.innerText.includes('Pagos por confirmar') && document.body.innerText.includes('PLUS')",
+          "document.body?.innerText.includes('Pagos por confirmar') && document.body?.innerText.includes('PLUS')",
         ),
       'Purchases loads the pending PayPal attempt',
     )

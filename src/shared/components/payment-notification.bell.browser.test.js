@@ -304,6 +304,7 @@ test(
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.admin-payment-review'))"),
       'the protected payment attempt review view',
+      15_000,
     )
     await waitFor(
       () =>

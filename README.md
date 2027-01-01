@@ -18,6 +18,10 @@ coverage.
 - Vue I18n 11.4, with persisted language and light/dark preferences.
 - Laravel Sanctum SPA authentication through sessions, HttpOnly cookies and CSRF protection. The frontend does not use Bearer authentication tokens.
 
+## Running tests
+
+Run the full frontend suite with `npm test`. Browser-heavy tests can also run one test file at a time with `npm run test:serial`; this keeps the same tests and assertions while reducing simultaneous Chromium load. In Windows PowerShell, invoke it as `npm.cmd run test:serial`.
+
 ## Seasonal public theme
 
 `VITE_APP_SEASON` selects the public landing season without changing the original design or business logic:
