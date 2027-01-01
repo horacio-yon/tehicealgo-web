@@ -219,14 +219,19 @@ test(
     const waitForStableCoverLayout = async (stage) => {
       const layout = await evaluate(`new Promise(resolve => {
         const art = document.querySelector('.experience-art');
+        const frame = art.querySelector('.public-template-artwork--detail');
         let previous = null;
         let stableFrames = 0;
         let frameCount = 0;
         const measure = () => {
           const box = art.getBoundingClientRect();
+          const frameBox = frame.getBoundingClientRect();
           return {
             width: box.width,
             height: box.height,
+            frameWidth: frameBox.width,
+            frameHeight: frameBox.height,
+            frameAspectRatio: frameBox.width / frameBox.height,
             heroWidth: document.querySelector('.experience-hero').getBoundingClientRect().width,
             clientWidth: document.documentElement.clientWidth,
             videoFrameVisible: document
@@ -239,6 +244,8 @@ test(
           const isStable = previous &&
             Math.abs(previous.width - current.width) <= 0.1 &&
             Math.abs(previous.height - current.height) <= 0.1 &&
+            Math.abs(previous.frameWidth - current.frameWidth) <= 0.1 &&
+            Math.abs(previous.frameHeight - current.frameHeight) <= 0.1 &&
             Math.abs(previous.heroWidth - current.heroWidth) <= 0.1 &&
             previous.clientWidth === current.clientWidth;
           stableFrames = isStable ? stableFrames + 1 : 0;
@@ -253,6 +260,10 @@ test(
         sample();
       })`)
       assert.equal(layout.stable, true, `${stage}: ${JSON.stringify(layout)}`)
+      assert.ok(
+        Math.abs(layout.frameAspectRatio - 16 / 9) < 0.01,
+        `${stage}: detail artwork frame should stay 16:9: ${JSON.stringify(layout)}`,
+      )
       return layout
     }
     const captureViewport = async (filename) => {
@@ -410,7 +421,8 @@ test(
     }
     const initialVideoState = await evaluate(`(() => {
       const video = document.querySelector('.public-template-artwork-detail-video');
-      const box = document.querySelector('.experience-art').getBoundingClientRect();
+      const artwork = document.querySelector('.public-template-artwork--detail');
+      const box = artwork.getBoundingClientRect();
       const button = document.querySelector('.public-template-artwork-detail-toggle');
       const icon = button.querySelector('i').getBoundingClientRect();
       const buttonBox = button.getBoundingClientRect();
@@ -435,6 +447,7 @@ test(
         preload: video.preload,
         controls: video.controls,
         videoVisible: getComputedStyle(video).opacity === '1',
+        videoObjectFit: getComputedStyle(video).objectFit,
         aspectRatio: Math.round((box.width / box.height) * 100) / 100,
         playLabel: button.getAttribute('aria-label'),
         playTarget: Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height),
@@ -465,6 +478,8 @@ test(
     assert.equal(initialVideoState.preload, 'auto')
     assert.equal(initialVideoState.controls, false)
     assert.equal(initialVideoState.videoVisible, true)
+    assert.equal(initialVideoState.videoObjectFit, 'contain')
+    assert.ok(Math.abs(initialVideoState.aspectRatio - 16 / 9) < 0.01)
     assert.ok(initialVideoState.playTarget >= 44)
     assert.ok(
       Math.abs(initialVideoState.iconCenterOffsetX) <= 0.5,
@@ -708,6 +723,11 @@ test(
     await evaluate("document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)")
     await new Promise((resolve) => setTimeout(resolve, 260))
     assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false)
+    const mobileArtworkAspectRatio = await evaluate(`(() => {
+      const box = document.querySelector('.public-template-artwork--detail').getBoundingClientRect();
+      return box.width / box.height;
+    })()`)
+    assert.ok(Math.abs(mobileArtworkAspectRatio - 16 / 9) < 0.01)
     const mobileTitleFontSize = await evaluate(
       "Number.parseFloat(getComputedStyle(document.querySelector('#experience-title')).fontSize)",
     )
