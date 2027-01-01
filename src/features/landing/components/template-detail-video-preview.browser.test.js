@@ -220,6 +220,7 @@ test(
       const layout = await evaluate(`new Promise(resolve => {
         const art = document.querySelector('.experience-art');
         const frame = art.querySelector('.public-template-artwork--detail');
+        const video = art.querySelector('.public-template-artwork-detail-video');
         let previous = null;
         let stableFrames = 0;
         let frameCount = 0;
@@ -232,6 +233,7 @@ test(
             frameWidth: frameBox.width,
             frameHeight: frameBox.height,
             frameAspectRatio: frameBox.width / frameBox.height,
+            videoAspectRatio: video.videoWidth / video.videoHeight,
             heroWidth: document.querySelector('.experience-hero').getBoundingClientRect().width,
             clientWidth: document.documentElement.clientWidth,
             videoFrameVisible: document
@@ -261,8 +263,8 @@ test(
       })`)
       assert.equal(layout.stable, true, `${stage}: ${JSON.stringify(layout)}`)
       assert.ok(
-        Math.abs(layout.frameAspectRatio - 16 / 9) < 0.01,
-        `${stage}: detail artwork frame should stay 16:9: ${JSON.stringify(layout)}`,
+        Math.abs(layout.frameAspectRatio - layout.videoAspectRatio) < 0.01,
+        `${stage}: detail artwork frame should match its video ratio: ${JSON.stringify(layout)}`,
       )
       return layout
     }
@@ -448,6 +450,7 @@ test(
         controls: video.controls,
         videoVisible: getComputedStyle(video).opacity === '1',
         videoObjectFit: getComputedStyle(video).objectFit,
+        videoAspectRatio: video.videoWidth / video.videoHeight,
         aspectRatio: Math.round((box.width / box.height) * 100) / 100,
         playLabel: button.getAttribute('aria-label'),
         playTarget: Math.min(button.getBoundingClientRect().width, button.getBoundingClientRect().height),
@@ -479,7 +482,7 @@ test(
     assert.equal(initialVideoState.controls, false)
     assert.equal(initialVideoState.videoVisible, true)
     assert.equal(initialVideoState.videoObjectFit, 'contain')
-    assert.ok(Math.abs(initialVideoState.aspectRatio - 16 / 9) < 0.01)
+    assert.ok(Math.abs(initialVideoState.aspectRatio - initialVideoState.videoAspectRatio) < 0.01)
     assert.ok(initialVideoState.playTarget >= 44)
     assert.ok(
       Math.abs(initialVideoState.iconCenterOffsetX) <= 0.5,
@@ -723,11 +726,12 @@ test(
     await evaluate("document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)")
     await new Promise((resolve) => setTimeout(resolve, 260))
     assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth'), false)
-    const mobileArtworkAspectRatio = await evaluate(`(() => {
+    const mobileArtworkAspectRatios = await evaluate(`(() => {
+      const video = document.querySelector('.public-template-artwork-detail-video');
       const box = document.querySelector('.public-template-artwork--detail').getBoundingClientRect();
-      return box.width / box.height;
+      return { frame: box.width / box.height, video: video.videoWidth / video.videoHeight };
     })()`)
-    assert.ok(Math.abs(mobileArtworkAspectRatio - 16 / 9) < 0.01)
+    assert.ok(Math.abs(mobileArtworkAspectRatios.frame - mobileArtworkAspectRatios.video) < 0.01)
     const mobileTitleFontSize = await evaluate(
       "Number.parseFloat(getComputedStyle(document.querySelector('#experience-title')).fontSize)",
     )

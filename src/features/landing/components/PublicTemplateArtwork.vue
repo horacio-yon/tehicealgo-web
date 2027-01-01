@@ -34,6 +34,7 @@ const previewFailed = ref(false)
 const previewOrigin = ref('')
 const detailFrameReady = ref(false)
 const detailPreviewFailed = ref(false)
+const detailVideoAspectRatio = ref('')
 const detailPlaying = ref(false)
 let detailPlaybackOrigin = ''
 const detailPlayerVisible = ref(false)
@@ -76,6 +77,11 @@ const hasDetailPreview = computed(
 const previewEnvironmentEnabled = computed(() => canPreview.value || hasDetailPreview.value)
 const detailVideoUrl = computed(() =>
   hasDetailPreview.value ? apiUrl(presentationMedia.value.preview_video_url.trim()) : '',
+)
+const artworkStyle = computed(() =>
+  props.variant === 'detail' && detailVideoAspectRatio.value
+    ? { '--public-template-artwork-ratio': detailVideoAspectRatio.value }
+    : undefined,
 )
 const detailVideoVisible = computed(() => detailFrameReady.value && hasDetailPreview.value)
 const detailVideoPreload = computed(() => {
@@ -272,6 +278,13 @@ function handleDetailFrameReady() {
   detailFrameReady.value = true
 }
 
+function handleDetailMetadata(event) {
+  const { videoHeight, videoWidth } = event.currentTarget
+  if (videoWidth > 0 && videoHeight > 0) {
+    detailVideoAspectRatio.value = `${videoWidth} / ${videoHeight}`
+  }
+}
+
 function handleDetailVideoPlay() {
   detailPlaying.value = true
   if (!programmaticViewerStart && !viewerClosing) userPaused.value = false
@@ -292,6 +305,7 @@ function handleDetailVideoPause() {
 function handleDetailVideoError() {
   detailPreviewFailed.value = true
   detailFrameReady.value = false
+  detailVideoAspectRatio.value = ''
   detailPlaying.value = false
   detailPlaybackOrigin = ''
   if (viewerKind.value === 'video') viewerVisible.value = false
@@ -627,6 +641,7 @@ watch(
     if (viewerKind.value === 'video') viewerVisible.value = false
     detailFrameReady.value = false
     detailPreviewFailed.value = false
+    detailVideoAspectRatio.value = ''
     detailPlaying.value = false
     detailPlaybackOrigin = ''
     userPaused.value = false
@@ -715,6 +730,7 @@ async function restoreFocus() {
   <div
     ref="artworkRoot"
     :class="['public-template-artwork', `public-template-artwork--${variant}`]"
+    :style="artworkStyle"
     :tabindex="variant === 'detail' ? -1 : undefined"
     :aria-busy="busy"
     @pointerenter="variant !== 'home' && handlePointerEnter($event)"
@@ -784,6 +800,7 @@ async function restoreFocus() {
         :aria-hidden="viewerVisible && viewerKind === 'video' ? undefined : 'true'"
         :tabindex="viewerVisible && viewerKind === 'video' ? undefined : -1"
         playsinline
+        @loadedmetadata="handleDetailMetadata"
         @loadeddata="handleDetailFrameReady"
         @play="handleDetailVideoPlay"
         @pause="handleDetailVideoPause"

@@ -22,13 +22,16 @@ test('template cover uploads and removals use the authorized template cover endp
   await adminService.uploadCover(12, form)
   await adminService.removeCover(12)
 
-  const upload = requests.find(({ url }) => url === '/api/v1/admin/templates/12/cover')
+  const coverEndpoint = '/api/v1/admin/templates/12/cover?locale=es'
+  const upload = requests.find(({ url }) => url === coverEndpoint)
+  assert.ok(upload, `expected upload request to ${coverEndpoint}`)
   assert.equal(upload.options.method, 'POST')
   assert.equal(upload.options.body, form)
   assert.equal(upload.options.headers['Content-Type'], undefined)
   assert.ok(upload.options.headers['X-XSRF-TOKEN'])
   const remove = requests.find(
-    ({ url, options }) => url === '/api/v1/admin/templates/12/cover' && options.method === 'DELETE',
+    ({ url, options }) => url === coverEndpoint && options.method === 'DELETE',
   )
+  assert.ok(remove, `expected removal request to ${coverEndpoint}`)
   assert.equal(remove.options.method, 'DELETE')
 })

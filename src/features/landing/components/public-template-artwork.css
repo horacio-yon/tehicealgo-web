@@ -10,7 +10,7 @@
 
 .public-template-artwork--detail {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--public-template-artwork-ratio, 16 / 9);
   border: 0;
   border-radius: 16px;
   background: var(--public-soft);

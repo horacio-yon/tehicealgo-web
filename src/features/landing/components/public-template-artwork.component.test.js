@@ -681,6 +681,37 @@ test('catalog and detail video previews resolve relative URLs against the API or
   assert.equal(catalogVideo.props.src, `${apiOrigin}${relativeVideoUrl}`)
 })
 
+test('detail preview resets the frame ratio when its video changes and adopts the new metadata', async (context) => {
+  const view = await mountArtwork(
+    {
+      name: 'Changing detail video',
+      preview_video_url: '/media/first-preview.mp4',
+    },
+    'detail',
+  )
+  context.after(() => view.close())
+  await nextTick()
+
+  const artwork = () =>
+    view
+      .nodes()
+      .find((node) => String(node.props?.class || '').includes('public-template-artwork--detail'))
+  let video = view.nodes().find((node) => node.type === 'video')
+  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 1280, videoHeight: 720 } })
+  await nextTick()
+  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '1280 / 720' })
+
+  view.updatePreviewUrl('/media/second-preview.mp4')
+  await nextTick()
+  assert.equal(video.props.src, '/media/second-preview.mp4')
+  assert.equal(artwork().props.style, undefined)
+
+  video = view.nodes().find((node) => node.type === 'video')
+  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 720, videoHeight: 480 } })
+  await nextTick()
+  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '720 / 480' })
+})
+
 test('reduced motion and data saver retain the cover until a manual play request', async (context) => {
   const reduced = await mountArtwork(
     {
@@ -893,10 +924,19 @@ test('a definitive detail video error returns to the static cover without media 
   context.after(() => view.close())
   await nextTick()
   await delay(0)
+  const artwork = () =>
+    view
+      .nodes()
+      .find((node) => String(node.props?.class || '').includes('public-template-artwork--detail'))
   const video = view.nodes().find((node) => node.type === 'video')
+  video.props.onLoadedmetadata({ currentTarget: { videoWidth: 720, videoHeight: 480 } })
+  await nextTick()
+  assert.deepEqual(artwork().props.style, { '--public-template-artwork-ratio': '720 / 480' })
+
   video.props.onError()
   await nextTick()
 
+  assert.equal(artwork().props.style, undefined)
   assert.equal(
     view.nodes().some((node) => node.type === 'video'),
     false,
